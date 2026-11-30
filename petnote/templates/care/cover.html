@@ -1,6 +1,8 @@
 {% load static %}<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>펫노트</title>
 <link rel="stylesheet" href="{% static 'care/cover-a.css' %}?v=window-scroll">
 <link rel="stylesheet" href="{% static 'care/cover-assembly.css' %}?v=stats-scroll-rise">
+<link rel="stylesheet" href="{% static 'care/cover-spaces.css' %}?v=spaces-spacing">
+<script src="{% static 'care/cover-guide.js' %}?v=neutral-guide" defer></script>
 <script src="{% static 'care/cover-source.js' %}?v=window-scroll" defer></script>
 <script src="{% static 'care/cover-assembly.js' %}?v=stats-scroll-rise-85" defer></script></head><body>
 
@@ -9,13 +11,24 @@
 <symbol id="dog" viewBox="0 0 32 32"><g fill="#fff" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M8.4 9.6C3.8 8.6 1.6 13.6 2.6 19c.5 2.6 3.4 2.9 4.6.7Z"/><path d="M23.6 9.6c4.6-1 6.8 4 5.8 9.4-.5 2.6-3.4 2.9-4.6.7Z"/><circle cx="16" cy="18" r="11"/></g><path fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" d="M10.6 22.4c0-3.4 2.6-4.8 5.4-4.8s5.4 1.4 5.4 4.8c0 2.6-2.4 3.6-5.4 3.6s-5.4-1-5.4-3.6Z"/><g fill="currentColor"><circle cx="12" cy="15" r="1.2"/><circle cx="20" cy="15" r="1.2"/><ellipse cx="16" cy="20" rx="1.9" ry="1.3"/></g><path fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" d="M16 21.3v1.5M16 22.8c-.6.9-1.8 1-2.4.4M16 22.8c.6.9 1.8 1 2.4.4"/></symbol>
 <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 2l16 9-7 2-3 7Z" fill="currentColor" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></symbol></svg>
 
-<main class="cover-story"><div class="cover-viewport"><section class="hero">
+<main><div class="cover-story"><div class="cover-viewport"><section class="hero">
   <nav class="nav"><span class="brand"><svg><use href="#logo"/></svg>펫노트</span></nav>
   <div class="stage">
     <div class="copy">
       <h1>함께 쓰는<br>반려동물 돌봄 기록</h1>
       <p>밥, 산책, 약, 병원 기록이 모이면<br>체중과 생활이 어떻게 달라졌는지 한 화면에서 보여 드려요.</p>
-      <div class="ctas"><a class="go" href="{% url 'home' %}?start=1">시작하기</a></div>
+      <div class="ctas">
+        {% if user.is_authenticated %}
+          <a class="go" href="#spaces">시작하기</a>
+        {% elif public_demo %}
+          <a class="go" href="{% url 'public_demo_enter' %}">시작하기</a>
+        {% elif demo_mode and local_mode %}
+          <form action="{% url 'demo_login' %}" method="post">{% csrf_token %}<button class="go" name="identity" value="admin">시작하기</button></form>
+        {% else %}
+          <form action="{% url 'google_start' %}" method="post">{% csrf_token %}<button class="go" {% if not google_configured %}disabled{% endif %}>시작하기</button></form>
+        {% endif %}
+      </div>
+      {% if not user.is_authenticated and not demo_mode and not google_configured %}<small>현재 Google 로그인을 사용할 수 없어요.</small>{% endif %}
     </div>
     <article class="card k-weight"><header><h4>체중 변화</h4><div class="fig"><i class="original-style-2 sk"></i><i class="original-style-3 sk"></i></div></header>
       <div class="split"><div data-chart="w"></div><div class="skrows"><div><i class="original-style-4 sk"></i></div><div><i class="original-style-5 sk"></i><i class="original-style-6 sk"></i></div><div><i class="original-style-6 sk"></i><i class="original-style-5 sk"></i></div><div><i class="original-style-7 sk"></i><i class="original-style-8 sk"></i></div><div><i class="original-style-8 sk"></i><i class="original-style-9 sk"></i></div></div></div></article>
@@ -60,4 +73,6 @@
   </div>
 </section>
 
-</div></div></div></main></body></html>
+</div></div></div></div>
+{% include 'care/cover_spaces.html' %}
+</main></body></html>

@@ -76,6 +76,15 @@ class WorkspaceCase(CareCase):
 
 
 class PetSettingsTests(WorkspaceCase):
+    def test_registered_species_appear_with_their_space_thumbnails(self):
+        for species in ("bird", "reptile", "amphibian"):
+            with self.subTest(species=species):
+                created = self.client.post(reverse("room_new"), {"name": species, "species": species})
+                self.assertEqual(created.status_code, 302)
+                home = self.client.get(reverse("home"))
+                self.assertContains(home, f'space-illustrations.svg?v=species#{species}"')
+                self.assertContains(home, f'href="{created.url}"')
+
     def test_registration_retry_returns_original_room_and_rejects_changed_form(self):
         url = reverse("room_new")
         data = {"name": "첫 공간", "species": "cat", "request_token": str(uuid.uuid4())}

@@ -327,6 +327,9 @@ dialog::backdrop{background:var(--scrim)}
 .input-form-status{font-size:0.8125rem;color:var(--ink-2)}
 .input-discard{display:grid;gap:0.5rem;padding:0.75rem 0.875rem;border-radius:0.625rem;background:var(--warn-soft);font-size:0.8438rem}
 .field{display:grid;align-content:start;gap:0.4375rem;min-width:0}
+.pet-species-choice{display:flex;align-items:center;gap:12px}
+.pet-species-choice select{min-width:0;flex:1}
+.pet-species-thumb:not([hidden]){display:grid;place-items:center;flex:none;width:64px;height:64px;border-radius:12px;background:#f7f7f8;color:#48494c}
 .field-wide{grid-column:1/-1}
 .field>label,.field legend,fieldset>legend{font-size:0.8125rem;font-weight:650;color:var(--ink-2);padding:0}
 fieldset{margin:0;padding:0;border:0;min-width:0}
