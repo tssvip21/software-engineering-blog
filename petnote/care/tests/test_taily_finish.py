@@ -30,11 +30,20 @@ class OverviewDisclosureTests(TailyCase):
         self.assertNotContains(response, "data-summary-primary")
         for term in ("중앙값", "MAD", "기울기", "계산 방법과 한계"):
             self.assertNotContains(response, term)
-        # The old pattern engine remains covered; the new screen uses typed module comparisons.
+        # Legacy analysis links remain accessible alongside the five integrated views.
         for item in context["status_cards"]:
             self.assertEqual(self.client.get(item["url"]).status_code, 200)
-        self.assertContains(response, "측정값 비교")
-        self.assertContains(response, "함께 살펴볼 기록")
+        cards = response.context["report"]["integrated"]["cards"]
+        self.assertEqual([card["key"] for card in cards], ["weight", "balance", "pattern", "condition", "care"])
+        for title in ("체중 변화", "생활 균형", "생활 패턴", "몸 상태", "돌봄 변화"):
+            self.assertContains(response, title)
+        self.assertContains(response, "모듈별 상세")
+        self.assertContains(response, "다섯 항목의 근거")
+        self.assertContains(response, 'aria-labelledby="today-observations-title"')
+        self.assertContains(response, '오늘 기록은 위 기간 비교에 포함하지 않았어요.')
+        self.assertContains(response, '<details class="integrated-evidence-section" id="integrated-evidence">')
+        for key in response.context["report"]["enabled"]:
+            self.assertContains(response, f'<details class="integrated-module" data-module-detail="{key}">')
         for card in response.context["report"]["module_cards"]:
             self.assertContains(response, card["name"])
             for metric in card["metrics"]:
@@ -62,7 +71,13 @@ class OverviewDisclosureTests(TailyCase):
         self.assertEqual(context["summary_additional"], [])
         self.assertEqual(context["record_count"], 0)
         response = self.client.get(reverse("overview", args=[self.room.pk]))
-        self.assertContains(response, '이 기간에는 비교할 기록이 없어요')
+        self.assertContains(response, '아직 종합해 비교할 기록이 없어요')
+        cards = response.context["report"]["integrated"]["cards"]
+        self.assertEqual(len(cards), 5)
+        for card in cards:
+            self.assertFalse(card["has_data"])
+            self.assertEqual(card["value"], "—")
+            self.assertEqual(card["series"], [])
         self.assertNotContains(response, 'class="summary-more"')
 
     def test_summary_detail_links_keep_same_room_and_period(self):

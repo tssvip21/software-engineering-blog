@@ -1,0 +1,31 @@
+{% load overview_charts l10n %}{% overview_focus report as view %}{% source_charts view report as chart_data %}{% localize off %}
+<section class="focus-board" data-board-design="1" data-layout="A" aria-label="종합 통계">{{ chart_data|json_script:"source-chart-data" }}<div class="screen"><div class="top"><div><h1>최근 통계</h1><small>{{ room.name }} · {{ report.start|date:'m.d' }}–{{ report.end|date:'m.d' }} · 이전 {{ report.days }}일과 비교</small></div><nav class="seg" aria-label="통계 기간">{% for p in report.periods %}<a href="{{ p.url }}" {% if p.selected %}class="on" aria-current="page"{% endif %}>{{ p.label }}</a>{% endfor %}</nav></div>
+<aside class="ask focus-advice">
+    <div><small>함께 살펴보면 {% if demo_mode or public_demo %}<span class="ex">예시</span>{% endif %}</small>
+      <p>{% for item in report.integrated.advice %}{{ item.text }}{% if not forloop.last %} {% endif %}{% empty %}{% if view.weight.observation %}{{ view.weight.observation }}{% elif report.integrated.coverage.observed_days %}이번 기간에는 함께 확인할 뚜렷한 변화가 없어요.{% else %}아직 종합해 비교할 기록이 없어요.{% endif %}{% endfor %}</p>
+    </div><a href="#integrated-evidence" data-open-evidence aria-label="통합 조언의 기록 근거 보기"><i>→</i></a>
+  </aside>
+<div class="g A">
+<article class="card k-weight focus-panel" data-focus="weight"><header><div><h4><a data-analysis-open="weight" href="#analysis-weight">체중 변화</a></h4><p class="q">체중 추이와 섭취·활동량의 관계</p></div><div class="fig"><b>{{ view.cards.weight.value }}<small>{{ view.cards.weight.unit }}</small></b><span>{{ view.weight.note }}</span></div></header>
+      <div class="split weight-body"><div data-source-chart="weight"></div><div class="tbl weight-table"><h3>이전 · 최근 {{ report.days }}일</h3><dl>{% for label,val in view.weight.rows %}<div><dt>{{ label }}</dt><dd>{{ val }}</dd></div>{% endfor %}</dl></div>
+      </div>
+      {% if view.weight.graph.dots or view.weight.graph.tracks %}<div class="leg focus-legend weight-legend">{% if view.weight.graph.dots %}<span><i class="sw-weight"></i>체중</span>{% endif %}{% for track in view.weight.graph.tracks %}<span><i class="sw-{{ track.key }}"></i>{{ track.label }}</span>{% endfor %}<span class="weight-note">점선 {{ view.weight.graph.boundary_label }} 최근 기간 시작</span></div>{% endif %}
+    </article>
+<article class="card k-balance focus-panel" data-focus="balance"><header><div><h4><a data-analysis-open="balance" href="#analysis-balance">생활 균형</a></h4><p class="q">식사·간식·활동·휴식의 양과 구성</p></div><div class="fig"><b>{{ view.balance.value }}<small>{{ view.balance.unit }}</small></b><span>{{ view.balance.caption }}</span></div></header>
+      <div data-source-chart="balance"></div><p class="foot">{{ view.cards.balance.summary }}</p>
+    </article>
+<article class="card k-pattern focus-panel" data-focus="pattern"><header><div><h4><a data-analysis-open="pattern" href="#analysis-pattern">생활 패턴</a></h4><p class="q">시간대와 규칙성</p></div><div class="fig"><b>{{ view.cards.pattern.value }}</b><span>{{ view.cards.pattern.chart.label }}</span></div></header>
+      <div data-source-chart="pattern"></div><p class="foot">{{ view.cards.pattern.summary }}</p>
+    </article>
+<article class="card k-condition focus-panel" data-focus="condition"><header><div><h4><a data-analysis-open="condition" href="#analysis-condition">몸 상태</a></h4><p class="q">배변·식욕·활력의 컨디션 변화</p></div><div class="fig"><b>{{ view.cards.condition.value }}<small>{{ view.cards.condition.unit }}</small></b><span>{% if view.cards.condition.unit == "일" %}평소와 다른 날 · {{ view.cards.condition.coverage.observed_days }}일 확인{% else %}{{ view.cards.condition.change }}{% endif %}</span></div></header>
+      {% if view.condition.rows %}<div data-source-chart="condition"></div><div class="leg focus-legend condition-legend"><span><i class="state-usual"></i>평소 같음</span><span><i class="state-different"></i>평소와 다름</span><span><i class="state-unknown"></i>확인 안 함</span>{% if view.condition.conflict %}<span><i class="state-conflict"></i>관찰 엇갈림</span>{% endif %}</div>
+      
+      {% else %}<p class="focus-empty">상태를 확인한 날짜가 없어요.</p>{% endif %}
+    </article>
+<article class="card k-care focus-panel" data-focus="care"><header><div><h4><a data-analysis-open="care" href="#analysis-care">돌봄 변화</a></h4><p class="q">진료·투약·환경 변경 전후의 변화</p></div><div class="fig"><b>{{ view.cards.care.value }}<small>{{ view.cards.care.unit }}</small></b><span>실제 돌봄 · {{ view.care.date_count }}일</span></div></header>
+      {% if view.care.dots %}<div data-source-chart="care"></div><div class="leg focus-legend">{% for kind,label,count in view.care.legend %}<span><i class="event-{{ kind }}"></i>{{ label }} {{ count }}</span>{% endfor %}</div>
+      {% else %}<p class="focus-empty">이 기간에 확인한 돌봄 이력이 없어요.</p>{% endif %}
+      {% if view.care.event %}<p class="foot">{{ view.care.date }} {{ view.care.event }}{% if view.care.span %} 전후 {{ view.care.span }}일의 기록을 함께 살펴봐요.{% else %} 기록이 있어요.{% endif %}</p>{% endif %}
+    </article>
+</div></div></section>
+{% endlocalize %}

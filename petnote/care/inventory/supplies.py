@@ -91,7 +91,7 @@ def require_record_access(member, record, *, hidden_names=None):
 
 
 class SupplyForm(ProductForm):
-    track_stock=forms.BooleanField(label='이 물품의 재고 관리',required=False,help_text='실제 사용량을 남길 때만 차감해요. 등록만으로 재고나 사용 기록을 만들지 않아요.')
+    track_stock=forms.BooleanField(label='이 물품의 재고 관리',required=False,help_text='기록한 사용량과 켜 둔 자동 기록의 설정량을 차감해요. 자동 기록을 포함한 잔량은 추정값으로 표시해요.')
     class Meta(ProductForm.Meta):
         fields=['name','brand','category','notes','package_label','package_amount','package_unit',*ProductForm.Meta.fields[3:]]
         labels={**ProductForm.Meta.labels,'name':'물품 이름','category':'물품 종류','notes':'물품 메모 (선택)','active':'기록에서 선택할 수 있게 하기'}

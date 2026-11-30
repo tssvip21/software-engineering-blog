@@ -1,0 +1,909 @@
+"""Five complementary views of one animal's *recorded* life.
+
+This module never fills observation gaps, estimates calorie expenditure, assigns a
+health score, or converts temporal proximity into a cause. Every plotted point
+and every suggested action retains the records that support it. Automatic routine
+entries are a separate source of provision settings, not actual observations.
+"""
+from collections import Counter, defaultdict
+from datetime import datetime, time, timedelta
+from decimal import Decimal
+from statistics import median
+from urllib.parse import urlencode
+from zoneinfo import ZoneInfo
+
+from django.urls import reverse
+from django.utils import timezone
+
+from care import services
+from care.inventory.supplies import filter_rows
+from care.models import Activity
+from care.modules import MODULES, SELECTABLE_MODULES, compact
+from care.services.schedule import logical_module
+
+from .module_reports import MASS, WEIGHT, chronology, mass_amount, value
+from .stats import bounds, union_seconds
+
+ZERO = Decimal(0)
+ACTIVITY = ("walk", "play", "training")
+FOOD = ("meal", "treat")
+TITLES = (("weight", "체중 변화"), ("balance", "생활 균형"),
+          ("pattern", "생활 패턴"), ("condition", "몸 상태"), ("care", "돌봄 변화"))
+EVENT_KINDS = {"food_change", "environment_change", "care_change", "growth"}
+
+
+def source(row):
+    return "automatic" if (row.payload.get("_provenance") or {}).get("source") == "automatic" else "observed"
+
+
+def actual_time(row, zone=None):
+    """Older backfilled routine completions also used the scheduled time."""
+    p = row.payload
+    provenance = p.get("_provenance") or {}
+    if source(row) == "automatic" or provenance.get("time_basis") == "scheduled":
+        return False
+    if p.get("_entry_kind") == "schedule":
+        return False
+    if provenance.get("time_basis") == "actual":
+        return True
+    schedule = p.get("_schedule") or {}
+    if schedule and schedule.get("date"):
+        zone = zone or row.occurred_at.tzinfo
+        if schedule["date"] != row.created_at.astimezone(zone).date().isoformat():
+            return False
+    return True
+
+
+def direction(before, recent):
+    if before is None or recent is None:
+        return "insufficient"
+    return "increase" if recent > before else "decrease" if recent < before else "unchanged"
+
+
+def signed(n):
+    return ("+" if n > 0 else "−" if n < 0 else "") + compact(abs(n))
+
+
+def unique(items):
+    return list(dict.fromkeys(items))
+
+
+def clock_text(minutes):
+    minute = int(round(float(minutes))) % 1440
+    return f"{minute // 60:02d}:{minute % 60:02d}"
+
+
+def clock_distance(a, b):
+    # Decimal's remainder follows the dividend's sign, unlike integer modulo.
+    return ((a - b + 720) % 1440 + 1440) % 1440 - 720
+
+
+def clock_center(values):
+    # A circular medoid cannot turn 23:50 and 00:10 into noon.
+    pivot = min(values, key=lambda x: sum(abs(clock_distance(y, x)) for y in values))
+    center = pivot + Decimal(str(median([clock_distance(x, pivot) for x in values])))
+    return (center % 1440 + 1440) % 1440
+
+
+def point(day, number, ids, *, group, unit, label=None):
+    return {"date": day.isoformat(), "value": float(number), "label": label or compact(number),
+            "group": group, "unit": unit, "ids": unique(ids)}
+
+
+class Context:
+    def __init__(self, member, report, rows, now):
+        self.member, self.room = member, member.room
+        self.start, self.end, self.days = report["start"], report["end"], report["days"]
+        self.previous_start = self.start - timedelta(days=self.days)
+        self.previous_end = self.start - timedelta(days=1)
+        self.tz = ZoneInfo(self.room.timezone)
+        self.lower, self.upper = bounds(self.room, self.previous_start, self.end)
+        self.now = now
+        self.enabled = set(report["enabled"])
+        self.rows = rows
+        self.actual = [a for a in rows if source(a) == "observed"]
+        self.window = [a for a in rows if self.previous_start <= self.day(a) <= self.end]
+        self.actual_window = [a for a in self.window if source(a) == "observed"]
+        self.by_id = {str(a.pk): a for a in rows}
+        self.root = reverse("records", args=[self.room.pk])
+        self.facts = []
+        self.advice = []
+
+    def day(self, row):
+        return row.occurred_at.astimezone(self.tz).date()
+
+    def url(self, modules=None, start=None, end=None):
+        query = {"state": "done", "start": (start or self.previous_start).isoformat(),
+                 "end": (end or self.end).isoformat()}
+        if modules:
+            query["modules"] = ",".join(sorted(modules))
+        return self.root + "?" + urlencode(query)
+
+    def evidence(self, ids):
+        result = []
+        for ident in unique(ids):
+            a = self.by_id.get(ident)
+            if a is None:
+                continue
+            result.append({"id": ident, "url": reverse("record_detail", args=[self.room.pk, a.pk]),
+                           "date": self.day(a).isoformat(), "module": logical_module(a.module),
+                           "label": MODULES[a.module].name, "source": source(a)})
+        return result
+
+    def card(self, key, title, *, ids=(), series=None, breakdown=None, state="insufficient",
+             value_text="—", unit="", change="비교할 기록이 더 필요해요", summary="", kind="line",
+             facts=(), events=None, modules=()):
+        ids = unique(ids)
+        recent_days = {self.day(self.by_id[i]) for i in ids if i in self.by_id and self.start <= self.day(self.by_id[i]) <= self.end}
+        before_days = {self.day(self.by_id[i]) for i in ids if i in self.by_id and self.previous_start <= self.day(self.by_id[i]) < self.start}
+        series = series or []
+        comparisons, bars = [], []
+        for fact in facts:
+            comparisons.append({"key": fact["key"], "label": fact["label"],
+                                "before": float(fact["before"]["value"]) if fact["before"]["value"] is not None else None,
+                                "recent": float(fact["recent"]["value"]) if fact["recent"]["value"] is not None else None,
+                                "unit": fact["unit"], "basis": fact["basis"], "comparable": fact["comparable"]})
+            for period in ("before", "recent"):
+                n = fact[period]["value"]
+                if n is not None:
+                    bars.append({"label": fact["label"], "value": float(n), "unit": fact["unit"],
+                                 "group": fact["key"], "period": period})
+        return {"key": key, "title": title, "label": title, "value": value_text, "unit": unit,
+                "change": change, "comparison": change, "summary": summary, "state": state, "status": state,
+                "has_data": bool(ids), "chart_kind": kind, "series": series, "breakdown": breakdown or [],
+                "chart": {"kind": kind, "points": series, "series": series, "bars": bars,
+                          "events": events or [], "comparisons": comparisons, "unit": unit, "label": title},
+                "evidence_ids": ids, "evidence_url": self.url(modules), "evidence": self.evidence(ids),
+                "coverage": {"observed_days": len(recent_days), "comparison_days": len(before_days),
+                             "modules": sorted(modules), "missing": sum(f.get("missing", 0) for f in facts)},
+                "findings": [{"key": f["key"], "change": f["direction"], "comparable": f["comparable"],
+                              "sufficient": f["sufficient"], "reason": f["reason"], "evidence_ids": f["ids"]} for f in facts]}
+
+    def suggest(self, key, text, ids, cards, *, kind="check", priority=5):
+        ids = unique(ids)
+        if ids:
+            self.advice.append({"key": key, "action_key": key, "text": text, "evidence_ids": ids,
+                                "card_keys": list(cards), "kind": kind, "priority": priority,
+                                "evidence_url": self.url(), "evidence": self.evidence(ids)})
+
+
+def period_data(points, lo, hi):
+    chosen = [p for p in points if lo <= p["date"] <= hi]
+    number = sum((p["value"] for p in chosen), ZERO) / len(chosen) if chosen else None
+    if chosen and all("numerator" in p and "denominator" in p for p in chosen):
+        denominator = sum((p["denominator"] for p in chosen), ZERO)
+        number = sum((p["numerator"] for p in chosen), ZERO) / denominator * 100 if denominator else None
+    elif chosen and all(p.get("aggregation") == "latest" for p in chosen):
+        number = chosen[-1]["value"]
+    return {"value": number,
+            "total": sum((p["value"] for p in chosen), ZERO) if chosen else None,
+            "days": len(chosen), "points": chosen, "ids": unique(i for p in chosen for i in p["ids"]),
+            "scope": set(m for p in chosen for m in p.get("scope", ())),
+            "sources": set(s for p in chosen for s in p.get("sources", ("observed",)))}
+
+
+def make_fact(ctx, key, label, unit, points, *, family, modules, basis="기록일 평균", missing=0,
+              comparison_scope=True, advice=True):
+    before = period_data(points, ctx.previous_start, ctx.previous_end)
+    recent = period_data(points, ctx.start, ctx.end)
+    reason = ""
+    if before["value"] is None or recent["value"] is None:
+        reason = "한쪽 기간의 값이 없어요"
+    elif before["sources"] != recent["sources"]:
+        reason = "기록 출처가 달라요"
+    elif comparison_scope and before["scope"] != recent["scope"]:
+        reason = "기록한 종류가 달라요"
+    comparable = not reason
+    # Two distinct days are the minimum for a repeated observation, not a
+    # statistical-significance threshold. Single observations remain visible.
+    sufficient = comparable and min(before["days"], recent["days"]) >= 2 and not missing and advice
+    result = {"key": key, "label": label, "unit": unit, "family": family, "basis": basis,
+              "modules": set(modules), "points": points, "before": before, "recent": recent,
+              "ids": unique(before["ids"] + recent["ids"]), "missing": missing,
+              "comparable": comparable, "sufficient": sufficient, "reason": reason,
+              "direction": direction(before["value"], recent["value"]) if comparable else "insufficient"}
+    ctx.facts.append(result)
+    return result
+
+
+def rows_fact(ctx, key, label, unit, rows, extractor, *, family, modules, basis="기록일 평균",
+              reducer="sum", advice=True, scope=None):
+    grouped = defaultdict(list)
+    for a in rows:
+        grouped[ctx.day(a)].append(a)
+    points, missing = [], 0
+    for day, items in sorted(grouped.items()):
+        known = [(a, extractor(a)) for a in items]
+        if any(n is None for _, n in known):
+            missing += sum(n is None for _, n in known)
+            continue
+        number = known[-1][1] if reducer == "last" else sum((n for _, n in known), ZERO)
+        if reducer == "mean":
+            number /= len(known)
+        points.append({"date": day, "value": number, "ids": [str(a.pk) for a, _ in known],
+                       "scope": {scope(a) if scope else logical_module(a.module) for a, _ in known},
+                       "sources": {source(a) for a, _ in known}})
+    return make_fact(ctx, key, label, unit, points, family=family, modules=modules, basis=basis,
+                     missing=missing, advice=advice)
+
+
+def interval_fact(ctx, rows, key, label, *, family="activity"):
+    intervals, ids, scopes = defaultdict(list), defaultdict(set), defaultdict(set)
+    missing = 0
+    for a in rows:
+        minutes = value(a.payload.get("minutes"))
+        if not actual_time(a, ctx.tz) or minutes is None or a.payload.get("_entry_kind") == "schedule":
+            if a.payload.get("_entry_kind") != "schedule":
+                missing += 1
+            continue
+        begin = a.occurred_at.timestamp()
+        finish = a.ended_at.timestamp() if a.ended_at else begin + float(minutes) * 60
+        if finish > ctx.now.timestamp() or finish <= begin:
+            missing += 1
+            continue
+        begin, finish = max(begin, ctx.lower.timestamp()), min(finish, ctx.upper.timestamp())
+        if finish <= begin:
+            continue
+        day = datetime.fromtimestamp(begin, ctx.tz).date()
+        while datetime.combine(day, time.min, ctx.tz).timestamp() < finish:
+            left = datetime.combine(day, time.min, ctx.tz).timestamp()
+            right = datetime.combine(day + timedelta(days=1), time.min, ctx.tz).timestamp()
+            astart, aend = max(begin, left), min(finish, right)
+            if aend > astart:
+                intervals[day].append((astart, aend))
+                ids[day].add(str(a.pk))
+                scopes[day].add(a.module)
+            day += timedelta(days=1)
+    points = [{"date": d, "value": union_seconds(parts) / 60, "ids": sorted(ids[d]),
+               "scope": scopes[d], "sources": {"observed"}} for d, parts in sorted(intervals.items())]
+    return make_fact(ctx, key, label, "분", points, family=family, modules={a.module for a in rows}, missing=missing)
+
+
+def quantitative_facts(ctx):
+    for module in FOOD:
+        rows = [a for a in ctx.window if a.module == module]
+        for src in ("observed", "automatic"):
+            chosen = [a for a in rows if source(a) == src]
+            if not chosen:
+                continue
+            prefix = "자동 설정 " if src == "automatic" else ""
+            for consumed, suffix in ((False, "제공"), (True, "확인 섭취")):
+                if consumed and src == "automatic":
+                    continue
+                # Only one physical unit within a fact. Non-mass inputs remain
+                # usable, with piece counts kept separate by food identity.
+                units = set("g" if mass_amount(a, consumed=consumed) is not None else a.payload.get("unit") for a in chosen)
+                for unit in sorted(u for u in units if u in ("g", "ml", "piece")):
+                    subset = [a for a in chosen if (mass_amount(a, consumed=consumed) is not None if unit == "g" else a.payload.get("unit") == unit and mass_amount(a, consumed=consumed) is None)]
+                    if unit == "g":
+                        # A missing amount in a mass-based record makes that
+                        # day's sum partial, rather than invisibly smaller.
+                        subset += [a for a in chosen if a not in subset and a.payload.get("unit") in MASS]
+                    if not subset:
+                        continue
+                    extractor = (lambda a, c=consumed: mass_amount(a, consumed=c)) if unit == "g" else (lambda a, c=consumed: value(a.payload.get("consumed" if c else "quantity")))
+                    if not any(extractor(a) is not None for a in subset):
+                        continue
+                    products = defaultdict(list)
+                    for a in subset:
+                        identity = str(a.payload.get("product_id") or a.payload.get("food_name") or "제품 미상") if unit == "piece" else ""
+                        products[identity].append(a)
+                    for identity, product_rows in sorted(products.items()):
+                        product_label = str(product_rows[-1].payload.get("food_name") or "제품 미상")
+                        fact = rows_fact(ctx, f"{module}_{'consumed' if consumed else 'provided'}_{unit}_{src}" + (":" + identity if identity else ""),
+                                        prefix + MODULES[module].name + " " + suffix + (" · " + product_label if identity else ""),
+                                        "개" if unit == "piece" else unit, product_rows, extractor,
+                                        family="consumed" if consumed else "provided", modules={module}, advice=src == "observed")
+                        if identity == "제품 미상":
+                            fact.update(comparable=False, sufficient=False, direction="insufficient", reason="같은 제품인지 확인할 수 없어요")
+            paired = [a for a in chosen if source(a) == "observed" and mass_amount(a) is not None
+                      and mass_amount(a, consumed=True) is not None and mass_amount(a, consumed=True) <= mass_amount(a)]
+            if paired:
+                for kind, label, extract in (
+                    ("offered", "같은 급여의 제공량", lambda a: mass_amount(a)),
+                    ("eaten", "같은 급여의 확인 섭취", lambda a: mass_amount(a, consumed=True)),
+                    ("left", "같은 급여의 남긴 양", lambda a: mass_amount(a) - mass_amount(a, consumed=True)),
+                ):
+                    fact = rows_fact(ctx, f"{module}_paired_{kind}", MODULES[module].name + " " + label,
+                                     "g", paired, extract, family="paired", modules={module}, basis="제공·섭취를 모두 확인한 기록일 평균")
+                    # A growing/shrinking subset of meals with known consumption
+                    # must not masquerade as the animal's changing intake.
+                    unpaired = len(chosen) - len(paired)
+                    if unpaired:
+                        fact["missing"] += unpaired
+                        fact["sufficient"] = False
+    for src in ("observed", "automatic"):
+        food_rows = [a for a in ctx.window if a.module in FOOD and source(a) == src]
+        if len({a.module for a in food_rows}) < 2:
+            continue
+        for consumed in (False, True):
+            if consumed and src == "automatic":
+                continue
+            if not any(mass_amount(a, consumed=consumed) is not None for a in food_rows):
+                continue
+            rows_fact(ctx, f"food_total_{'consumed' if consumed else 'provided'}_{src}",
+                      ("자동 설정 " if src == "automatic" else "") + ("주식·간식 확인 섭취" if consumed else "주식·간식 제공"),
+                      "g", food_rows, lambda a, c=consumed: mass_amount(a, consumed=c),
+                      family="food_total", modules={a.module for a in food_rows}, advice=src == "observed")
+    activity = [a for a in ctx.actual if a.module in ACTIVITY and a.occurred_at < ctx.upper and
+                (a.occurred_at >= ctx.lower - timedelta(days=1))]
+    if activity:
+        interval_fact(ctx, activity, "activity_total", "겹침을 뺀 활동 시간")
+        for module in ACTIVITY:
+            selected = [a for a in activity if a.module == module]
+            if selected:
+                interval_fact(ctx, selected, module + "_time", MODULES[module].name)
+    rest = [a for a in ctx.actual if a.module == "sleep" and a.payload.get("_entry_kind") != "schedule"
+            and ctx.lower - timedelta(days=3) <= a.occurred_at < ctx.upper]
+    if rest:
+        interval_fact(ctx, rest, "rest_time", "직접 관찰한 수면·휴식", family="rest")
+    measured = [a for a in ctx.actual_window if a.module == "water" and a.payload.get("kind") == "measured"]
+    if measured:
+        def water(a):
+            n, u = value(a.payload.get("amount")), a.payload.get("unit")
+            return n * (1000 if u == "l" else 1) if n is not None and u in ("ml", "l") else None
+        rows_fact(ctx, "water_measured", "직접 측정한 음수", "ml", measured, water,
+                  family="water", modules={"water"})
+    responses = defaultdict(list)
+    environments = defaultdict(list)
+    for a in ctx.actual_window:
+        p = a.payload
+        if a.module == "play":
+            responses[("reaction", str(p.get("kind") or "종류 미기록"))].append(a)
+        elif a.module == "training" and str(p.get("skill") or "").strip():
+            responses[("training", str(p["skill"]).strip())].append(a)
+        elif a.module == "environment":
+            environments[(p.get("metric"), str(p.get("location") or "위치 미기록"))].append(a)
+    for (family, task), rows in sorted(responses.items()):
+        days = defaultdict(list)
+        missing = 0
+        for a in rows:
+            if family == "reaction":
+                if a.payload.get("reaction") not in ("engaged", "neutral", "little"):
+                    missing += 1
+                    continue
+                numerator, denominator = Decimal(a.payload["reaction"] == "little"), Decimal(1)
+            else:
+                numerator, denominator = value(a.payload.get("successes")), value(a.payload.get("attempts"))
+                if numerator is None or not denominator or numerator > denominator:
+                    missing += 1
+                    continue
+            days[ctx.day(a)].append((a, numerator, denominator))
+        points = []
+        for day, items in sorted(days.items()):
+            numerator = sum((n for _, n, _ in items), ZERO)
+            denominator = sum((d for _, _, d in items), ZERO)
+            points.append({"date": day, "value": numerator / denominator * 100,
+                           "numerator": numerator, "denominator": denominator,
+                           "ids": [str(a.pk) for a, _, _ in items], "scope": {task}, "sources": {"observed"}})
+        if points:
+            make_fact(ctx, family + ":" + task, ("관심 적음 비율 · " if family == "reaction" else "훈련 성공/시도 · ") + task,
+                      "%", points, family=family, modules={"play" if family == "reaction" else "training"},
+                      missing=missing, basis="확인 반응 건수 중 비율" if family == "reaction" else "같은 과제의 성공 합계/시도 합계")
+    for (metric, location), rows in sorted(environments.items(), key=lambda item: str(item[0])):
+        if metric not in ("temperature", "humidity", "light", "ph"):
+            continue
+        label, unit = {"temperature": ("온도", "°C"), "humidity": ("습도", "%"), "light": ("조명 시간", "시간"), "ph": ("수질 pH", "pH")}[metric]
+        def env_value(a, metric=metric):
+            n, u = value(a.payload.get("value"), negative=metric == "temperature"), a.payload.get("unit")
+            if n is None:
+                return None
+            if metric == "temperature":
+                return (n - 32) * Decimal(5) / 9 if u == "F" else n if u == "C" else None
+            return n if u == {"humidity": "percent", "light": "hours", "ph": "ph"}[metric] else None
+        fact = rows_fact(ctx, f"environment:{metric}:{location}", label + " · " + location, unit,
+                         rows, env_value, family="environment", modules={"environment"}, reducer="last" if metric == "ph" else "mean",
+                         basis="같은 위치의 마지막 측정" if metric == "ph" else "같은 위치의 측정일 평균", advice=False)
+        if metric == "ph":
+            for p in fact["points"]:
+                p["aggregation"] = "latest"
+            for side, lo, hi in (("before", ctx.previous_start, ctx.previous_end), ("recent", ctx.start, ctx.end)):
+                fact[side] = period_data(fact["points"], lo, hi)
+            fact["direction"] = direction(fact["before"]["value"], fact["recent"]["value"]) if fact["comparable"] else "insufficient"
+
+
+def fact_breakdown(fact):
+    n = fact["recent"]["value"]
+    delta = n - fact["before"]["value"] if fact["comparable"] else None
+    return {"key": fact["key"], "label": fact["label"], "value": compact(n) if n is not None else "—",
+            "unit": fact["unit"], "change": signed(delta) if delta is not None else fact["reason"],
+            "state": fact["direction"], "basis": fact["basis"],
+            "before_days": fact["before"]["days"], "recent_days": fact["recent"]["days"]}
+
+
+def fact_series(fact):
+    return [point(p["date"], p["value"], p["ids"], group=fact["key"], unit=fact["unit"])
+            for p in fact["points"]]
+
+
+def balance_card(ctx):
+    facts = [f for f in ctx.facts if f["family"] in ("provided", "consumed", "food_total", "activity", "rest", "water")]
+    displayed = [f for f in facts if not (f["family"] == "activity" and f["key"] != "activity_total")]
+    activity = next((f for f in facts if f["key"] == "activity_total"), None)
+    components = [f for f in facts if f["family"] == "activity" and f["key"] != "activity_total"]
+    activity_composition = bool(activity and activity["direction"] == "unchanged"
+                                and {f["direction"] for f in components} >= {"increase", "decrease"})
+    food_composition = False
+    for total in (f for f in facts if f["family"] == "food_total" and f["direction"] == "unchanged" and "automatic" not in f["key"]):
+        basis = "consumed" if "consumed" in total["key"] else "provided"
+        parts = [f for f in facts if f["key"] in {f"{m}_{basis}_g_observed" for m in FOOD}]
+        food_composition |= {f["direction"] for f in parts} >= {"increase", "decrease"}
+    composition = activity_composition or food_composition
+    changed = [f for f in displayed if f["direction"] in ("increase", "decrease")]
+    if composition:
+        summary = "기록된 전체 활동 시간은 같고, 활동 종류의 구성이 바뀌었어요." if activity_composition else "기록된 주식·간식의 총량은 같고, 제공 또는 확인 섭취의 구성이 바뀌었어요."
+        state, change = "ready", "구성 변화"
+    elif changed:
+        pieces = [f["label"] + (" 증가" if f["direction"] == "increase" else " 감소") for f in changed[:2]]
+        summary = " · ".join(pieces) + ". 같은 단위와 기록일 기준의 비교예요."
+        state, change = ("ready" if all(f["sufficient"] for f in changed) else "partial"), "양의 변화"
+    elif any(f["comparable"] for f in facts):
+        summary, state, change = "비교 가능한 기록의 양은 이전과 같아요.", "unchanged", "변화 없음"
+    elif facts:
+        summary, state, change = "확인된 기록을 보여줘요. 한쪽 자료나 기록 종류가 달라 전체 변화를 판단하지 않아요.", "partial", "비교 범위 확인"
+    else:
+        summary, state, change = "제공량이나 실제 활동 시간이 기록되면 서로의 변화를 함께 볼 수 있어요.", "insufficient", "자료 부족"
+    primary = activity if activity and activity["recent"]["value"] is not None else next((f for f in displayed if f["recent"]["value"] is not None), None)
+    shown = compact(primary["recent"]["value"]) if primary else "—"
+    ids = unique(i for f in facts for i in f["ids"])
+    out = ctx.card("balance", "생활 균형", ids=ids, series=fact_series(primary) if primary else [],
+                   breakdown=[fact_breakdown(f) for f in facts], state=state, value_text=shown,
+                   unit=primary["unit"] if primary else "", change=change, summary=summary, kind="bars",
+                   facts=facts, modules=set().union(*(f["modules"] for f in facts)) if facts else set())
+    out["chart"]["label"] = primary["label"] if primary else "기록된 생활량"
+    # These observations share a calendar with the weight chart, each with its own unit.
+    indexes = {f["key"]: f for f in facts}
+    intake = next((indexes[key] for key in ("food_total_consumed_observed", "meal_consumed_g_observed", "treat_consumed_g_observed")
+                   if key in indexes and indexes[key]["recent"]["days"]), None)
+    out["daily_context"] = [{"key": fact["key"], "label": fact["label"], "unit": fact["unit"],
+                             "points": fact_series(fact)} for fact in (intake, activity) if fact]
+    out["changes"] = ["composition"] if composition else ["amount"] if changed else ["unchanged"] if state == "unchanged" else ["insufficient"]
+    out["coverage"]["automatic_records"] = sum(source(a) == "automatic" for a in ctx.window if a.module in FOOD)
+    for module in FOOD:
+        paired = {f["key"].rsplit("_", 1)[-1]: f for f in ctx.facts if f["key"].startswith(module + "_paired_")}
+        if len(paired) != 3 or not all(f["sufficient"] for f in paired.values()):
+            continue
+        offered, eaten, left = (paired[k] for k in ("offered", "eaten", "left"))
+        if left["direction"] == "increase" and offered["direction"] == "increase" and eaten["direction"] == "unchanged":
+            ctx.suggest("review_food_portion_" + module,
+                        "먹은 양은 같은데 더 제공해 남긴 양이 늘었어요. 해당 급여 설정의 제공량이 바뀌었는지 확인해 주세요.",
+                        left["ids"], ("balance", "weight"), priority=2)
+        elif left["direction"] == "increase" and offered["direction"] == "unchanged" and eaten["direction"] == "decrease":
+            ctx.suggest("review_intake_" + module,
+                        "제공량은 같은데 확인한 섭취량이 줄었어요. 먹은 양이 줄기 시작한 날짜의 식욕·배변 메모를 함께 확인해 주세요.",
+                        left["ids"], ("balance", "condition"), priority=1)
+        elif offered["direction"] in ("increase", "decrease") and eaten["direction"] in ("increase", "decrease") and offered["direction"] != eaten["direction"]:
+            ctx.suggest("review_intake_" + module,
+                        "제공량과 실제 먹은 양이 서로 다른 방향으로 바뀌었어요. 제공 설정과 실제 섭취 기록을 구분해 확인해 주세요.",
+                        offered["ids"] + eaten["ids"], ("balance", "condition"), kind="conflict", priority=0)
+            out["changes"].append("conflict")
+    return out
+
+
+def weight_card(ctx):
+    rows = [a for a in ctx.actual if a.module == "weight" and value(a.payload.get("weight"))
+            and a.payload.get("unit") in WEIGHT]
+    if not rows:
+        return ctx.card("weight", "체중 변화", summary="확인된 체중 측정이 없어요. 생활 기록으로 체중을 추정하지 않아요.", modules={"weight"} & ctx.enabled)
+    values = [(a, value(a.payload["weight"]) * WEIGHT[a.payload["unit"]] / 1000) for a in rows]
+    latest, n = values[-1]
+    previous, old = values[-2] if len(values) > 1 else (None, None)
+    delta = n - old if old is not None else None
+    trend = direction(old, n)
+    chart_values = [(a, v) for a, v in values if ctx.previous_start <= ctx.day(a) <= ctx.end]
+    if not chart_values:
+        chart_values = values[-2:]
+    ids = [str(a.pk) for a, _ in chart_values]
+    if previous:
+        ids += [str(previous.pk), str(latest.pk)]
+    change = (signed(delta) + " kg") if delta is not None else "측정 1회"
+    summary = f"{ctx.day(latest).strftime('%m.%d')} 측정값이에요."
+    breakdown = []
+    if previous:
+        summary += f" 직전 측정과 {max(0, (ctx.day(latest)-ctx.day(previous)).days)}일 간격으로 {change} 달라졌어요." if delta else " 직전 측정과 같아요."
+        interval = [a for a in ctx.actual if previous.occurred_at < a.occurred_at <= latest.occurred_at]
+        for module in FOOD:
+            selected = [a for a in interval if a.module == module]
+            if not selected:
+                continue
+            for consumed, basis in ((False, "제공"), (True, "확인 섭취")):
+                numbers = [mass_amount(a, consumed=consumed) for a in selected]
+                if all(v is not None for v in numbers):
+                    breakdown.append({"label": "두 측정 사이 " + MODULES[module].name + " " + basis,
+                                      "value": compact(sum(numbers, ZERO)), "unit": "g",
+                                      "change": "관련 기록 · 원인 판단 아님", "state": "context"})
+                    ids += [str(a.pk) for a in selected]
+        activity_intervals, activity_ids = [], []
+        for a in ctx.actual:
+            if a.module not in ACTIVITY or not actual_time(a, ctx.tz):
+                continue
+            minutes = value(a.payload.get("minutes"))
+            if minutes is None:
+                continue
+            begin = a.occurred_at.timestamp()
+            finish = a.ended_at.timestamp() if a.ended_at else begin + float(minutes) * 60
+            if finish > ctx.now.timestamp():
+                continue
+            clipped = max(begin, previous.occurred_at.timestamp()), min(finish, latest.occurred_at.timestamp())
+            if clipped[1] > clipped[0]:
+                activity_intervals.append(clipped)
+                activity_ids.append(str(a.pk))
+        if activity_intervals:
+            breakdown.append({"label": "두 측정 사이 겹침을 뺀 활동", "value": compact(union_seconds(activity_intervals) / 60),
+                              "unit": "분", "change": "실제 시각을 확인한 구간", "state": "context"})
+            ids += activity_ids
+    else:
+        summary += " 한 번의 측정으로 변화 방향을 정하지 않아요."
+    bcs = [(a, int(a.payload["bcs"])) for a, _ in values if str(a.payload.get("bcs", "")) in {str(i) for i in range(1, 10)} and a.payload.get("bcs_by") in ("guardian", "vet")]
+    if bcs and ctx.room.species in ("dog", "cat"):
+        a, score = bcs[-1]
+        breakdown.append({"label": "직접 평가한 체형", "value": str(score), "unit": "/9",
+                          "change": ctx.day(a).isoformat(), "state": "observed"})
+        ids.append(str(a.pk))
+    state = "unchanged" if trend == "unchanged" else "ready" if len(values) >= 3 else "partial"
+    out = ctx.card("weight", "체중 변화", ids=ids,
+                   series=[point(ctx.day(a), v, [str(a.pk)], group="weight", unit="kg") for a, v in chart_values],
+                   breakdown=breakdown, state=state, value_text=compact(n), unit="kg", change=change, summary=summary,
+                   modules={"weight"} | {a.module for a in ctx.actual_window if a.module in FOOD + ACTIVITY})
+    out["changes"] = [trend]
+    out["measurement_date"] = ctx.day(latest).isoformat()
+    out["coverage"]["stale"] = ctx.day(latest) < ctx.start
+    out["chart"]["comparisons"] = [{"key": "weight", "label": "실측 체중",
+                                    "before": float(old) if old is not None else None, "recent": float(n),
+                                    "unit": "kg", "basis": "직전·최근 실제 측정", "comparable": previous is not None}]
+    if len(values) >= 3:
+        last = values[-3:]
+        directions = [direction(a[1], b[1]) for a, b in zip(last, last[1:])]
+        if len({ctx.day(a) for a, _ in last}) == 3 and len(set(directions)) == 1 and directions[0] in ("increase", "decrease") and ctx.day(latest) >= ctx.start:
+            ctx.suggest("review_weight_measurements",
+                        "체중이 여러 측정에서 " + ("늘었어요." if directions[0] == "increase" else "줄었어요.") + " 측정 조건이 같았는지 확인하고, 그 사이 급여·활동 기록을 함께 살펴봐 주세요.",
+                        [str(a.pk) for a, _ in last], ("weight", "balance"), priority=4)
+    return out
+
+
+def timing_card(ctx):
+    groups = defaultdict(lambda: defaultdict(list))
+    excluded = 0
+    for a in ctx.actual_window:
+        if a.module not in FOOD + ACTIVITY + ("sleep",):
+            continue
+        if not actual_time(a, ctx.tz):
+            excluded += 1
+            continue
+        if a.module == "sleep" and value(a.payload.get("minutes")) is None:
+            continue
+        groups[a.module][ctx.day(a)].append(a)
+    facts, series, gaps = [], [], []
+    for module, days in sorted(groups.items()):
+        points = []
+        for day, records in sorted(days.items()):
+            records.sort(key=chronology)
+            a = records[0]
+            local = a.occurred_at.astimezone(ctx.tz)
+            minute = Decimal(local.hour * 60 + local.minute) + Decimal(local.second) / 60
+            points.append({"date": day, "value": minute, "ids": [str(a.pk)], "scope": {module}, "sources": {"observed"}})
+            series.append(point(day, minute, [str(a.pk)], group=module, unit="시각", label=clock_text(minute)))
+            if module == "meal" and len(records) >= 2:
+                intervals = [Decimal(str((b.occurred_at - a.occurred_at).total_seconds())) / 60 for a, b in zip(records, records[1:])]
+                gaps.append({"date": day, "value": sum(intervals, ZERO) / len(intervals), "ids": [str(a.pk) for a in records],
+                             "scope": {module}, "sources": {"observed"}})
+        fact = make_fact(ctx, "time_" + module, MODULES[module].name + " 첫 기록", "시각", points,
+                         family="timing", modules={module}, basis="날짜별 첫 실제 기록의 대표 시각")
+        for side in ("before", "recent"):
+            numbers = [p["value"] for p in fact[side]["points"]]
+            if numbers:
+                center = clock_center(numbers)
+                fact[side]["value"] = center
+                fact[side]["spread"] = sum(abs(clock_distance(n, center)) for n in numbers) / len(numbers)
+        if fact["comparable"]:
+            fact["shift"] = clock_distance(fact["recent"]["value"], fact["before"]["value"])
+            fact["direction"] = "later" if fact["shift"] > 0 else "earlier" if fact["shift"] < 0 else "unchanged"
+            fact["spread_change"] = direction(fact["before"]["spread"], fact["recent"]["spread"])
+        facts.append(fact)
+    gap_fact = make_fact(ctx, "meal_gaps", "같은 날 기록된 급여 간격", "분", gaps,
+                         family="timing_gap", modules={"meal"}, basis="하루 두 번 이상 기록한 날의 관측 간격") if gaps else None
+    changed = [f for f in facts if f["comparable"] and f["direction"] != "unchanged"]
+    spread_changed = [f for f in facts if f["comparable"] and f["spread_change"] != "unchanged"]
+    if changed:
+        summary = " · ".join(f["label"].replace(" 첫 기록", "") + (" 늦어짐" if f["direction"] == "later" else "빨라짐") for f in changed[:2]) + ". 양의 변화와 따로 읽는 시간 변화예요."
+        lead, state, change = changed[0], "ready" if all(f["sufficient"] for f in changed) else "partial", "시간대 이동"
+    elif spread_changed:
+        lead, state, change = spread_changed[0], "partial", "시각 편차 변화"
+        summary = lead["label"] + (" 시각이 더 들쭉날쭉해졌어요." if lead["spread_change"] == "increase" else " 시각의 편차가 줄었어요.")
+    elif gap_fact and gap_fact["comparable"] and gap_fact["direction"] != "unchanged":
+        lead = next((f for f in facts if f["recent"]["value"] is not None), None)
+        state, change = "ready" if gap_fact["sufficient"] else "partial", "급여 간격 변화"
+        summary = "하루 두 번 이상 기록한 날의 급여 간격이 " + ("길어졌어요." if gap_fact["direction"] == "increase" else "짧아졌어요.") + " 첫 급여 시각과 구분해서 비교해요."
+    elif any(f["comparable"] for f in facts):
+        lead = next(f for f in facts if f["comparable"])
+        state, change, summary = "unchanged", "시간대 유지", "비교 가능한 첫 기록의 시간대는 같아요."
+    else:
+        lead = next((f for f in facts if f["recent"]["value"] is not None), None)
+        state, change, summary = "partial" if facts else "insufficient", "비교 자료 부족", "실제 시각이 확인되는 첫 기록을 보여줘요. 기록하지 않은 끼니·활동의 시각은 알 수 없어요."
+    breakdown = []
+    for f in facts:
+        breakdown.append({"label": f["label"], "value": clock_text(f["recent"]["value"]) if f["recent"]["value"] is not None else "—",
+                          "unit": "", "change": signed(f["shift"]) + "분" if f["comparable"] else f["reason"], "state": f["direction"]})
+    if gap_fact:
+        breakdown.append(fact_breakdown(gap_fact))
+    else:
+        breakdown.append({"label": "급여 간격", "value": "보류", "unit": "", "change": "하루 두 번 이상의 실제 급여 시각이 필요해요", "state": "insufficient"})
+    ids = unique(i for f in facts + ([gap_fact] if gap_fact else []) for i in f["ids"])
+    out = ctx.card("pattern", "생활 패턴", ids=ids, series=series, breakdown=breakdown, state=state,
+                   value_text=clock_text(lead["recent"]["value"]) if lead and lead["recent"]["value"] is not None else "—",
+                   unit="시각", change=change, summary=summary, kind="line", facts=facts + ([gap_fact] if gap_fact else []),
+                   modules=set(groups))
+    out["chart"]["label"] = lead["label"] if lead else "첫 실제 기록 시각"
+    out["coverage"].update(excluded_scheduled_times=excluded, meal_interval_days=len(gaps))
+    out["changes"] = ["time"] if changed or spread_changed or (gap_fact and gap_fact["comparable"] and gap_fact["direction"] != "unchanged") else ["unchanged"] if state == "unchanged" else ["insufficient"]
+    shifting = [f for f in changed if f["sufficient"] and f.get("spread_change") == "increase"]
+    if len(shifting) >= 2 and len({f["direction"] for f in shifting}) == 1:
+        names = "·".join(f["label"].replace(" 첫 기록", "") for f in shifting[:2])
+        ctx.suggest("review_routine_timing", names + "의 첫 기록 시간대가 함께 바뀌고 시각 편차도 커졌어요. 생활 시간이 바뀐 것인지, 기록 시각이 달라진 것인지 확인해 주세요.",
+                    [i for f in shifting for i in f["ids"]], ("pattern",), priority=5)
+    return out
+
+
+def observation_rows(ctx):
+    known, notes = defaultdict(list), []
+    for a in ctx.actual_window:
+        p = a.payload
+        if a.module == "toilet":
+            kind = p.get("kind", "observed")
+            label = {"stool": "대변", "urine": "소변", "observed": "배변"}.get(kind, "배변")
+            known[("toilet:" + kind, label)].append((a, p.get("condition", "unknown")))
+        elif a.module == "observation" and not event_kind(a):
+            category = p.get("category", "other")
+            label = {"appetite": "식욕", "energy": "활동성", "behavior": "행동", "skin": "피부·털", "other": "기타 관찰"}.get(category, "기타 관찰")
+            known[("observation:" + category, label)].append((a, p.get("condition", "unknown")))
+            if p.get("detail") or a.note:
+                notes.append(a)
+        elif a.module == "shedding":
+            notes.append(a)
+        elif a.module == "reproduction" and not event_kind(a):
+            # Retired life-event records retain their original text/meaning.
+            # An old egg/heat field is not an automatically inferred symptom.
+            notes.append(a)
+    return known, notes
+
+
+def condition_card(ctx):
+    grouped, notes = observation_rows(ctx)
+    facts, conflicts, daily_changed, daily_known = [], [], defaultdict(set), defaultdict(set)
+    unknown = 0
+    observation_grid = []
+    for (key, label), records in grouped.items():
+        observed_states = defaultdict(set)
+        for record, state in records:
+            date = ctx.day(record)
+            if ctx.start <= date <= ctx.end:
+                observed_states[date.isoformat()].add(state)
+        if observed_states:
+            observation_grid.append({"key": key, "label": label, "days": {
+                date: ("conflict" if {"usual", "different"} <= states else
+                       "different" if "different" in states else "usual" if "usual" in states else "unknown")
+                for date, states in sorted(observed_states.items())}})
+        days = defaultdict(list)
+        for a, condition in records:
+            if condition not in ("usual", "different"):
+                unknown += 1
+                continue
+            days[ctx.day(a)].append((a, condition))
+        points = []
+        for day, values in sorted(days.items()):
+            conditions = {state for _, state in values}
+            ids = [str(a.pk) for a, _ in values]
+            if conditions == {"usual", "different"}:
+                conflicts += ids
+            changed = "different" in conditions
+            daily_known[day].update(ids)
+            if changed:
+                daily_changed[day].update(ids)
+            points.append({"date": day, "value": Decimal(100 if changed else 0), "ids": ids,
+                           "scope": {key}, "sources": {"observed"}})
+        if not points:
+            continue
+        fact = make_fact(ctx, key, label + " 변화 관찰일 비율", "%", points,
+                         family="condition", modules={key.split(":", 1)[0]}, basis="상태를 확인한 날짜 중 변화가 기록된 날짜")
+        facts.append(fact)
+    changed_dates = [d for d in daily_changed if ctx.start <= d <= ctx.end]
+    known_dates = [d for d in daily_known if ctx.start <= d <= ctx.end]
+    recent_notes = [a for a in notes if ctx.start <= ctx.day(a) <= ctx.end]
+    supplemental = [f for f in ctx.facts if f["family"] in ("reaction", "training", "environment")]
+    response_changes = [f for f in supplemental if f["family"] in ("reaction", "training") and f["direction"] in ("increase", "decrease")]
+    ids = unique(i for f in facts + supplemental for i in f["ids"]) + [str(a.pk) for a in notes]
+    if changed_dates:
+        value_text, unit, state = str(len(changed_dates)), "일", "partial" if conflicts else "ready"
+        summary = f"상태를 확인한 {len(known_dates)}일 중 {len(changed_dates)}일에 평소와 다른 관찰이 있어요. 같은 증상이나 연속 지속으로 단정하지 않아요."
+    elif known_dates:
+        value_text, unit, state = "0", "일", "unchanged"
+        summary = f"상태를 확인한 {len(known_dates)}일의 기록에는 평소와 다른 표시가 없어요. 관찰하지 않은 날의 상태는 알 수 없어요."
+    elif response_changes:
+        value_text, unit, state = "반응 변화", "", "partial"
+        summary = "같은 놀이·훈련의 기록된 반응이 달라졌어요. 참여·수행 기록이며 건강 상태 판정은 아니에요."
+    elif recent_notes:
+        value_text, unit, state = str(len(recent_notes)), "건", "partial"
+        summary = "직접 남긴 메모·털갈이 관찰을 날짜와 함께 보여줘요. 원문을 증상으로 자동 분류하지 않아요."
+    elif supplemental:
+        value_text, unit, state = "관련 기록", "", "partial"
+        summary = "확인된 활동 반응이나 환경 측정이 있어요. 몸 상태를 직접 관찰한 기록과 구분해 보여줘요."
+    else:
+        value_text, unit, state = "—", "", "insufficient"
+        summary = "상태를 확인한 관찰이 없어요. 미상이나 미기록을 정상으로 판단하지 않아요."
+    events = [{"date": ctx.day(a).isoformat(), "label": str(a.payload.get("detail") or a.note or MODULES[a.module].name)[:180],
+               "ids": [str(a.pk)], "module": a.module} for a in recent_notes]
+    series = [point(day, len({ctx.by_id[i].module + ":" + str(ctx.by_id[i].payload.get("category") or ctx.by_id[i].payload.get("kind")) for i in daily_changed.get(day, ())}),
+                    sorted(ids_for_day), group="observations", unit="종류") for day, ids_for_day in sorted(daily_known.items())]
+    change = "같은 날 관찰이 엇갈림" if conflicts else "여러 날짜에 관찰" if len(changed_dates) >= 2 else "직접 관찰"
+    shifts = [f for f in facts if f["direction"] in ("increase", "decrease")]
+    if shifts and not conflicts:
+        change = "관찰 비율 변화"
+        summary += " " + " · ".join(f["label"] + (" 증가" if f["direction"] == "increase" else " 감소") for f in shifts[:2]) + "."
+    out = ctx.card("condition", "몸 상태", ids=ids, series=series, breakdown=[fact_breakdown(f) for f in facts + supplemental],
+                   state=state, value_text=value_text, unit=unit, change=change, summary=summary, kind="timeline",
+                   facts=facts + supplemental, events=events, modules={a.module for a in ctx.actual_window if a.module in ("toilet", "observation", "shedding", "play", "training", "environment")})
+    out["observation_grid"] = observation_grid
+    out["chart"]["unit"] = "종류"
+    out["chart"]["label"] = "날짜별 평소와 다른 관찰 종류"
+    out["coverage"].update(unknown_records=unknown, observed_days=len(known_dates), conflict_records=len(set(conflicts)))
+    out["changes"] = ["conflict"] if conflicts else unique((["repeated"] if len(changed_dates) >= 2 else []) +
+        [f["direction"] for f in shifts] + (["response"] if response_changes else [])) or (["observation"] if ids else ["insufficient"])
+    if conflicts:
+        ctx.suggest("review_observation", "같은 날 같은 항목의 관찰이 엇갈려요. 각각의 기록 시각과 내용을 함께 확인해 주세요.", conflicts, ("condition", "care"), kind="conflict", priority=0)
+    elif len(changed_dates) >= 2:
+        repeated_ids = unique(i for day in changed_dates for i in daily_changed[day])
+        ctx.suggest("review_observation", "평소와 다른 관찰이 여러 날짜에 남았어요. 같은 내용이 반복됐는지 원문과 그날의 급여·활동 기록을 함께 확인해 주세요.",
+                    repeated_ids, ("condition", "care"), priority=3)
+    return out
+
+
+def event_kind(a):
+    p = a.payload
+    kind = p.get("event_kind") or p.get("change_kind") or p.get("_event_kind") or p.get("category")
+    if a.module == "reproduction":
+        kind = p.get("kind")
+    if a.module in ("observation", "reproduction") and kind in EVENT_KINDS:
+        return kind
+    if a.module == "medication":
+        return "medication" if p.get("result") == "given" else None
+    if logical_module(a.module) in ("veterinary", "hygiene", "cleaning"):
+        return logical_module(a.module)
+    return None
+
+
+def care_card(ctx):
+    events = [(a, event_kind(a)) for a in ctx.actual_window if ctx.start <= ctx.day(a) <= ctx.end]
+    events = [(a, k) for a, k in events if k]
+    counts = Counter(ctx.day(a) for a, _ in events)
+    ids = [str(a.pk) for a, _ in events]
+    timeline = [{"date": ctx.day(a).isoformat(), "label": str(a.payload.get("routine_title") or a.payload.get("detail") or a.note or MODULES[a.module].name)[:150],
+                 "kind": k, "ids": [str(a.pk)], "module": a.module} for a, k in events]
+    if not events:
+        return ctx.card("care", "돌봄 변화", summary="확인된 돌봄·변경 사건이 없어요. 전후 변화를 임의로 만들지 않아요.", kind="timeline")
+    order = {"food_change": 0, "environment_change": 0, "care_change": 0, "growth": 0,
+             "veterinary": 1, "medication": 2, "hygiene": 3, "cleaning": 3}
+    selected, kind = min(events, key=lambda x: (order[x[1]], -x[0].occurred_at.timestamp()))
+    event_day = ctx.day(selected)
+    span = min(ctx.days, (ctx.end - event_day).days)
+    related = {
+        "food_change": {"provided", "consumed", "condition"},
+        "environment_change": {"water", "rest", "condition", "environment"},
+        "care_change": {"provided", "consumed", "activity", "rest", "condition"},
+        "growth": {"provided", "consumed", "activity", "condition"},
+        "veterinary": {"consumed", "activity", "condition"},
+        "medication": {"consumed", "condition"},
+        "hygiene": {"condition"},
+        "cleaning": set(),  # No common location ID: do not invent that link.
+    }[kind]
+    paired = []
+    if span >= 1:
+        for f in ctx.facts:
+            if f["family"] not in related or "automatic" in f["key"]:
+                continue
+            if kind == "hygiene" and f["key"] != "observation:skin":
+                continue
+            if kind == "food_change" and f["family"] == "condition" and not (f["key"].startswith("toilet:") or f["key"] == "observation:appetite"):
+                continue
+            before = period_data(f["points"], event_day - timedelta(days=span), event_day - timedelta(days=1))
+            after = period_data(f["points"], event_day + timedelta(days=1), event_day + timedelta(days=span))
+            if before["value"] is None and after["value"] is None:
+                continue
+            comparable = before["value"] is not None and after["value"] is not None and before["scope"] == after["scope"] and before["sources"] == after["sources"]
+            pair = {**f, "before": before, "recent": after, "ids": unique(before["ids"] + after["ids"]),
+                    "comparable": comparable, "sufficient": comparable and min(before["days"], after["days"]) >= 2 and not f["missing"],
+                    "direction": direction(before["value"], after["value"]) if comparable else "insufficient",
+                    "reason": "전후 관찰이 부족해요" if not comparable else "", "basis": f"사건일 제외 전후 각 {span}일의 기록일 평균"}
+            paired.append(pair)
+    paired.sort(key=lambda f: (f["direction"] in ("insufficient", "unchanged"), f["key"]))
+    usable = [f for f in paired if f["comparable"]]
+    if usable:
+        changed = [f for f in usable if f["direction"] != "unchanged"]
+        summary = f"{event_day.strftime('%m.%d')} 돌봄 전후 " + (" · ".join(f["label"] + (" 증가" if f["direction"] == "increase" else " 감소") for f in changed[:2]) if changed else "비교 가능한 값은 같아요") + ". 시간상 전후 관계이며 효과를 뜻하지 않아요."
+        state, change = "ready" if all(f["sufficient"] for f in usable) else "partial", "전후 변화" if changed else "전후 값 유지"
+    else:
+        summary = f"{event_day.strftime('%m.%d')} 실제 돌봄 이력이 있어요. 전후의 같은 기준 관찰이 부족해 경과 판단은 보류해요."
+        state, change = "partial", "실제 이력"
+    for f in paired:
+        ids += f["ids"]
+    out = ctx.card("care", "돌봄 변화", ids=ids,
+                   series=[point(day, n, [str(a.pk) for a, _ in events if ctx.day(a) == day], group="care", unit="건") for day, n in sorted(counts.items())],
+                   breakdown=[fact_breakdown(f) for f in paired[:4]], state=state, value_text=str(len(events)), unit="건",
+                   change=change, summary=summary, kind="timeline", facts=paired, events=timeline,
+                   modules={a.module for a, _ in events})
+    out["event"] = {"id": str(selected.pk), "kind": kind, "date": event_day.isoformat(), "window_days": span}
+    out["changes"] = unique(f["direction"] for f in usable) or ["insufficient"]
+    out["coverage"]["overlapping_events"] = sum(event_day - timedelta(days=span) <= ctx.day(a) <= event_day + timedelta(days=span) and a.pk != selected.pk for a, _ in events)
+    repeated_after = [f for f in usable if f["family"] == "condition" and f["sufficient"] and f["direction"] == "increase"
+                      and sum(p["value"] > 0 for p in f["recent"]["points"]) >= 2]
+    if repeated_after:
+        ctx.suggest("review_observation", f"{event_day.strftime('%m.%d')} 돌봄 뒤 평소와 다른 관찰이 여러 날짜에 있어요. 돌봄 이력과 관찰 원문을 함께 확인해 주세요.",
+                    [str(selected.pk)] + [i for f in repeated_after for i in f["ids"]], ("care", "condition"), priority=2)
+    return out
+
+
+def integrated_advice(ctx, cards):
+    # Different cards may use the same signal. Actions, not cards, own advice.
+    # Ordering is a fixed interaction priority, not a health/risk score.
+    merged = []
+    for item in sorted(ctx.advice, key=lambda a: (a["priority"], a["key"])):
+        same = next((a for a in merged if a["action_key"] == item["action_key"] or
+                     (a["text"] == item["text"] and a["kind"] == item["kind"])), None)
+        if same:
+            same["evidence_ids"] = unique(same["evidence_ids"] + item["evidence_ids"])
+            same["card_keys"] = unique(same["card_keys"] + item["card_keys"])
+            same["evidence"] = ctx.evidence(same["evidence_ids"])
+        else:
+            merged.append(dict(item))
+    selected, actions, evidence_sets = [], set(), []
+    for item in merged:
+        ids = frozenset(item["evidence_ids"])
+        if item["action_key"] in actions or any(ids <= old for old in evidence_sets):
+            continue
+        actions.add(item["action_key"])
+        evidence_sets.append(ids)
+        selected.append({k: v for k, v in item.items() if k != "priority"})
+        if len(selected) == 2:
+            break
+    return selected
+
+
+def build_integrated(member, report, *, records=None, now=None, _authorized=False):
+    """Build afresh from authorized rows so edits affect both comparison periods.
+
+    _authorized is private to build_report, which has just refreshed permission
+    and filtered the rows. Standalone callers receive the same checks here.
+    """
+    now = now or timezone.now()
+    if not _authorized:
+        member = services.read_member(member)
+    room = member.room
+    allowed = set(services.visible_modules(member))
+    enabled = set(report["enabled"]) if _authorized else {s.key for s in services.read_module_settings(room) if s.enabled and s.key in allowed and s.key in SELECTABLE_MODULES}
+    enabled &= set(report["enabled"])
+    _, upper = bounds(room, report["start"], report["end"])
+    if records is None:
+        records = Activity.objects.filter(room=room, module__in=allowed, voided=False, status="done",
+                                          occurred_at__lt=upper, occurred_at__lte=now).order_by("occurred_at", "created_at", "id")
+    rows = sorted({str(a.pk): a for a in records if a.room_id == room.pk and a.module in allowed
+                   and logical_module(a.module) in enabled and not a.voided and a.status == "done"
+                   and a.occurred_at < upper and a.occurred_at <= now and (not a.ended_at or a.ended_at <= now)}.values(), key=chronology)
+    if not _authorized:
+        rows = filter_rows(member, rows)
+    ctx = Context(member, {**report, "enabled": enabled}, rows, now)
+    quantitative_facts(ctx)
+    weight = weight_card(ctx)
+    balance = balance_card(ctx)
+    pattern = timing_card(ctx)
+    condition = condition_card(ctx)
+    care = care_card(ctx)
+    cards = [weight, balance, pattern, condition, care]
+    advice = integrated_advice(ctx, cards)
+    evidence_ids = unique(i for card in cards for i in card["evidence_ids"])
+    return {"cards": cards, "advice": advice, "version": 1,
+            "period": {"start": ctx.start.isoformat(), "end": ctx.end.isoformat(),
+                       "previous_start": ctx.previous_start.isoformat(), "previous_end": ctx.previous_end.isoformat(), "days": ctx.days},
+            "coverage": {"modules": sorted(enabled), "records": len(ctx.actual_window),
+                         "automatic_records": sum(source(a) == "automatic" for a in ctx.window),
+                         "observed_days": len({ctx.day(a) for a in ctx.actual_window if ctx.start <= ctx.day(a) <= ctx.end}),
+                         "basis": "기록된 범위 안의 비교", "room_revision": room.revision},
+            "evidence_ids": evidence_ids}

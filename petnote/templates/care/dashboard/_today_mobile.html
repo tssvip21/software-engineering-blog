@@ -10,7 +10,7 @@
   <article class="pn-row{% if row.skipped %} is-skipped{% endif %}" data-schedule-key="{{ row.key }}">
     <div class="pn-row-text"><strong>{{ row.name }}</strong><small><time>{{ row.at|date:'H:i' }}</time> · {{ row.spec.name }}{% if row.skipped or row.paused or row.active %} · {{ row.state }}{% endif %}</small></div>
     {% if row.late %}<span class="pn-badge">늦음</span>{% endif %}
-    {% if row.record_url %}<a class="pn-check" href="{{ row.record_url }}" aria-label="{{ row.name }} 진행 기록 보기">{% icon 'arrow' %}</a>{% elif not row.paused and not row.skipped %}<button type="button" class="pn-check" data-action7="routine_done" data-module="{{ row.module }}" data-routine-item="{{ row.item_id }}" data-date="{{ row.date|date:'Y-m-d' }}" {% if row.preset_id %}data-preset="{{ row.preset_id }}"{% endif %} aria-label="{{ row.name }} 완료 기록">{% icon 'check' %}</button>{% endif %}
+    {% if row.confirm_url %}<a class="pn-check" href="{{ row.confirm_url }}" aria-label="{{ row.name }} 실제 수행 확인">확인</a>{% elif row.record_url %}<a class="pn-check" href="{{ row.record_url }}" aria-label="{{ row.name }} 진행 기록 보기">{% icon 'arrow' %}</a>{% elif not row.paused and not row.skipped %}<button type="button" class="pn-check" data-action7="routine_done" data-module="{{ row.module }}" data-routine-item="{{ row.item_id }}" data-date="{{ row.date|date:'Y-m-d' }}" {% if row.preset_id %}data-preset="{{ row.preset_id }}"{% endif %} aria-label="{{ row.name }} 완료 기록">{% icon 'check' %}</button>{% endif %}
     <p class="flow-feedback" data-action-feedback7 role="status" hidden></p>
   </article>
   {% endfor %}
@@ -40,6 +40,6 @@
 
 <section class="pn-card" aria-labelledby="pn-log-title">
   <div class="pn-card-head"><h2 id="pn-log-title">오늘 기록 <span data-today-count>{{ today_count }}</span>건</h2><a class="quiet-link" href="{% url 'records' room.id %}?view=day">기록 탭에서 보기</a></div>
-  {% if latest_record %}<a class="pn-row" href="{% url 'record_detail' room.id latest_record.pk %}"><time class="pn-time">{{ latest_record.occurred_at|date:'H:i' }}</time><span class="pn-row-text"><strong>{{ latest_record.brief|default:latest_record.spec.name }}</strong><small>마지막 기록 · {{ latest_record.spec.name }} · {% firstof latest_record.performer.display_name latest_record.author.display_name %}</small></span></a>{% else %}<p class="pn-empty-line">아직 남긴 기록이 없어요.</p>{% endif %}
+  {% if latest_record %}<a class="pn-row" href="{% url 'record_detail' room.id latest_record.pk %}"><time class="pn-time">{{ latest_record.occurred_at|date:'H:i' }}</time><span class="pn-row-text"><strong>{{ latest_record.brief|default:latest_record.spec.name }}</strong><small>마지막 기록{% if latest_record.origin_label %} · {{ latest_record.origin_label }}{% endif %} · {{ latest_record.spec.name }} · {% firstof latest_record.performer.display_name latest_record.author.display_name %}</small></span></a>{% else %}<p class="pn-empty-line">아직 남긴 기록이 없어요.</p>{% endif %}
 </section>
 </div>

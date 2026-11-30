@@ -326,6 +326,10 @@ def context_notes(room,rows,start,end):
 
 def latest_weight_context(room,rows,enabled,start,end):
     if 'weight' not in enabled:return {}
+    # A historical report must never pull a measurement (or BCS) from after
+    # its selected end date, even though the overview also loads older stock.
+    upper=bounds(room,start,end)[1]
+    rows=[a for a in rows if a.occurred_at<upper and (a.payload.get('_provenance') or {}).get('source')!='automatic']
     weights=[]
     for a in rows:
         if a.module!='weight':continue
@@ -440,7 +444,10 @@ def build_report(member,days=7,*,end=None,records=None,module=None):
         records=list(query.order_by('occurred_at','created_at','id'))
     from care.inventory.supplies import filter_rows
     rows=filter_rows(member,eligible(records,room.pk,allowed,now))
-    metrics,grouped=build_measurements(room,rows,enabled,start,end,days,now)
+    # Scheduled automatic entries are not observations or completed care.
+    # The integrated report presents their provision settings separately.
+    observed_rows=[a for a in rows if (a.payload.get('_provenance') or {}).get('source')!='automatic']
+    metrics,grouped=build_measurements(room,observed_rows,enabled,start,end,days,now)
     module_cards=[]
     priority=['weight','walk','meal','treat','water','play','training','sleep','environment']
     for key in priority:
@@ -461,20 +468,22 @@ def build_report(member,days=7,*,end=None,records=None,module=None):
             'previous_end':start-timedelta(days=1),'today':today,
             'module_cards':module_cards,'measurements':metrics,'enabled':enabled,
         })
-    notes=context_notes(room,rows,start,end) if 'observation' in enabled else []
+    notes=context_notes(room,observed_rows,start,end) if 'observation' in enabled else []
     inventory=inventory_report(room,rows,start,end,days) if 'inventory' in enabled else {'items':[],'issues':[]}
-    weight=latest_weight_context(room,rows,enabled,start,end)
+    weight=latest_weight_context(room,observed_rows,enabled,start,end)
     schedule=completion_summary(member,start,end,now=now)
     result={'days':days,'start':start,'end':end,'previous_start':start-timedelta(days=days),'previous_end':start-timedelta(days=1),
             'today':today,'module_cards':module_cards,'measurements':metrics,'notes':notes,
-            'counts':counted_modules(room,rows,enabled,start,end,days),'inventory':inventory,
+            'counts':counted_modules(room,observed_rows,enabled,start,end,days),'inventory':inventory,
             'expenses':expense_report(room,rows,start,end,days) if 'expense' in enabled else [],
-            'training_rates':training_rates(rows,start,end,days,room) if 'training' in enabled else [],
+            'training_rates':training_rates(observed_rows,start,end,days,room) if 'training' in enabled else [],
             'schedule':schedule,'relations':relationships(metrics,enabled,notes,inventory,weight),
             'periods':[{'days':n,'label':f'{n}일','url':'?days='+str(n),'selected':n==days} for n in (7,30,90)],
             'enabled':enabled,'selected_module_count':len(enabled),'comparison_module_count':len(module_cards),
             'record_count':sum(start<=row_date(a,ZoneInfo(room.timezone))<=end for a in rows),
-            'today_observations':[{'date':a.occurred_at,'text':str(a.payload.get('detail') or a.note or '직접 남긴 변화 관찰'),'url':reverse('record_detail',args=[room.pk,a.pk])} for a in reversed(rows) if a.module in ('observation','toilet') and a.payload.get('condition')=='different' and row_date(a,ZoneInfo(room.timezone))==today][:5],
+            'today_observations':[{'date':a.occurred_at,'text':str(a.payload.get('detail') or a.note or '직접 남긴 변화 관찰'),'url':reverse('record_detail',args=[room.pk,a.pk])} for a in reversed(observed_rows) if a.module in ('observation','toilet') and a.payload.get('condition')=='different' and row_date(a,ZoneInfo(room.timezone))==today][:5],
             'profile_url':reverse('room_settings',args=[room.pk]),'can_edit_profile':member.can_manage,**weight}
+    from .integrated import build_integrated
+    result['integrated']=build_integrated(member,result,records=rows,now=now,_authorized=True)
     from .display_values import decorate_report
     return decorate_report(result)

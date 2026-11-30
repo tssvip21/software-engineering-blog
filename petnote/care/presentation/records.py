@@ -15,6 +15,11 @@ def record_card(activity, member, *, hidden_names=None):
     if activity.module == "medication" and activity.status == "planned" and activity.payload.get("result") == "given":
         activity.brief = activity.brief.removesuffix("투약함") + "투약 예정"
     activity.display_status = "취소됨" if activity.voided else activity.get_status_display()
+    origin = activity.payload.get('_provenance', {})
+    activity.origin_label = {'automatic': '자동 기록 · 설정값', 'confirmed': '자동 기록 · 수행 확인'}.get(origin.get('source'), '')
+    activity.scheduled_time = origin.get('time_basis') == 'scheduled'
+    if activity.origin_label and not activity.voided:
+        activity.display_status = activity.origin_label
     return activity
 
 

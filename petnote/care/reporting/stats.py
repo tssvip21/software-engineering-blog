@@ -15,6 +15,10 @@ from ..services import local_date, visible_modules
 ZERO = Decimal(0)
 
 
+def is_automatic(activity):
+    return (activity.payload.get("_provenance") or {}).get("source") == "automatic"
+
+
 def bounds(room, start, end):
     tz = ZoneInfo(room.timezone)
     return datetime.combine(start, time.min, tz), datetime.combine(end + timedelta(days=1), time.min, tz)
@@ -102,13 +106,19 @@ def get_statistics(room, module, start, end, all_records=None, *, member=None):
     if member is not None:
         from care.inventory.supplies import filter_rows
         all_records = filter_rows(member, all_records)
-    completed = [a for a in all_records if a.status == "done" and (not a.ended_at or a.ended_at <= timezone.now())]
+    automatic = [a for a in all_records if is_automatic(a) and a.status == "done"
+                 and lower <= a.occurred_at < upper]
+    # Scheduled generated values are bookkeeping settings, not measured values
+    # or human confirmation. Keep their source visible without mixing the axes.
+    observed_records = [a for a in all_records if not is_automatic(a)]
+    completed = [a for a in observed_records if a.status == "done" and (not a.ended_at or a.ended_at <= timezone.now())]
     rows = [a for a in completed if lower <= a.occurred_at < upper]
     day_of = lambda a: a.occurred_at.astimezone(tz).date()
     count_daily = Counter(day_of(a) for a in rows)
     stats = {"key": module, "spec": MODULES[module], "count": len(rows), "has_data": bool(rows), "metrics": [], "breakdown": [], "charts": [],
              "notes": [], "primary": "미기록", "primary_unit": "", "primary_label": "기간 내 완료 기록", "reference": None,
-             "reference_note": "기록한 내용과 완료 이력을 보여드려요. 외부 평균과 비교하는 항목은 아니에요."}
+             "reference_note": "기록한 내용과 완료 이력을 보여드려요. 외부 평균과 비교하는 항목은 아니에요.",
+             "automatic_count": len(automatic), "automatic_summary": []}
     add = lambda label, value, unit="", note="": stats["metrics"].append(metric(label, value, unit, note))
     def primary(value, unit=""):
         stats["_primary_value"] = value
@@ -128,6 +138,25 @@ def get_statistics(room, module, start, end, all_records=None, *, member=None):
     if rows:
         primary(len(rows), "회")
     add("완료 기록", len(rows) if rows else None, "건")
+    if automatic:
+        add("자동 생성 · 수행 미확인", len(automatic), "건", "설정으로 생성한 기록이며 실제 수행·측정에 합산하지 않아요.")
+        if module in ("meal", "treat"):
+            settings = defaultdict(lambda: ZERO)
+            for a in automatic:
+                n, unit = decimal(a.payload.get("quantity")), a.payload.get("unit")
+                if n is None or unit not in ("g", "kg", "oz", "ml", "piece"):
+                    continue
+                if unit in ("g", "kg", "oz"):
+                    n *= {"g": Decimal(1), "kg": Decimal(1000), "oz": Decimal("28.349523125")}[unit]
+                    unit = "g"
+                # Piece counts for unlike products have no common quantity.
+                name = str(a.payload.get("food_name") or "제품 미상") if unit == "piece" else ""
+                settings[(unit, name)] += n
+            for (unit, name), n in sorted(settings.items()):
+                label = "자동 설정 제공량" + (" · " + name if name else "")
+                add(label, n, UNIT_LABELS.get(unit, unit), "실제 제공·섭취량이 아닌 루틴 설정값")
+                stats["automatic_summary"].append({"label": label, "value": compact(n), "unit": UNIT_LABELS.get(unit, unit)})
+        stats["notes"].append("자동 생성 건수와 설정 제공량을 별도로 표시해요. 직접 수행 확인 전에는 완료·실측 차트에 넣지 않아요.")
     if module in ("meal", "treat"):
         known = [a for a in rows if a.nutrition.get("kcal") is not None]
         kcal = sum((decimal(a.nutrition["kcal"]) for a in known), ZERO)
@@ -380,8 +409,8 @@ def get_statistics(room, module, start, end, all_records=None, *, member=None):
         stats["events"] = [{"date": day_of(a), "kind": label_choice(module, "kind", a.payload.get("kind")), "detail": a.payload.get("detail", ""), "id": a.pk} for a in reversed(rows)]
         groups("kind")
     elif module == "shedding":
-        ongoing = [a for a in all_records if a.status == "active" and not a.voided]
-        add("진행 중", len(ongoing) if all_records else None, "건")
+        ongoing = [a for a in observed_records if a.status == "active" and not a.voided]
+        add("진행 중", len(ongoing) if observed_records else None, "건")
         durations = [Decimal(str((a.ended_at.astimezone(dt_timezone.utc) - a.occurred_at.astimezone(dt_timezone.utc)).total_seconds())) / Decimal(86400) for a in rows if a.ended_at]
         add("종료 기록 평균 기간", sum(durations, ZERO) / len(durations) if durations else None, "일", "시작과 종료 시각이 모두 있는 기록만 사용")
         groups("kind")
@@ -405,8 +434,8 @@ def get_statistics(room, module, start, end, all_records=None, *, member=None):
             amount, unit = display_quantity(item["balance"], item["unit"])
             low += int(item["low"])
             stats["breakdown"].append({"label": item["name"] + (" · 구매 필요" if item["low"] else ""), "value": amount, "_raw_value": item["balance"], "_minimum_value":item["minimum"], "_complete":item["complete"], "unit": unit,
-                "note": ("사용자 기준 " + compact(item["minimum"]) if item["minimum"] is not None else "구매 기준 미설정") + (" · 사용량 미확인 기록 있음" if not item["complete"] else "")})
-            add(item["name"] + " 기간 사용량", movement["used"], unit, "직접 사용 기록과 연결된 급여 제공량을 한 번씩 합산")
+                "note": ("사용자 기준 " + compact(item["minimum"]) if item["minimum"] is not None else "구매 기준 미설정") + (" · 사용량 미확인 기록 있음" if not item["complete"] else "") + (" · 자동 설정 사용량 포함 · 추정 잔량" if item.get('estimated') else "")})
+            add(item["name"] + " 기간 사용량", movement["used"], unit, "연결된 제공·사용량을 한 번씩 합산" + (" · 자동 설정 사용량 포함" if movement.get('automatic_records') else ""))
             if item["unit"] == "g":
                 add(item["name"] + " kg 잔량", item["balance"] / 1000, "kg")
             daily = {}
@@ -499,11 +528,13 @@ def routine_schedule(member, day):
                 continue
             run = runs.get(item["id"])
             activity = run.activity if run and run.activity and not run.activity.voided else None
+            automatic = bool(activity and is_automatic(activity))
+            done = bool(activity and activity.status == "done" and not automatic)
             skipped = bool(run and run.skipped_at and not activity)
             paused = key not in enabled and activity is None and not skipped
             items.append({"skipped": skipped, "id": item["id"], "key": key, "spec": MODULES[key], "activity": activity,
-                          "paused": paused, "done": bool(activity and activity.status == "done"),
-                          "status": "완료" if activity and activity.status == "done" else "진행 중" if activity else "건너뜀" if skipped else "기능 사용 안 함" if paused else "완료 기록 없음"})
+                          "paused": paused, "done": done, "automatic": automatic,
+                          "status": "자동 기록 · 수행 미확인" if automatic else "완료" if done else "진행 중" if activity else "건너뜀" if skipped else "기능 사용 안 함" if paused else "완료 기록 없음"})
         if not items:
             continue
         pending_count = sum(not i["done"] and not i["paused"] and not i["skipped"] for i in items)

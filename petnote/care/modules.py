@@ -99,7 +99,7 @@ MODULE_LIST = (
         text("instruction", "처방·지시 내용", False, "약의 용량은 처방·지시받은 대로 적어 주세요. 테일리가 용량을 정하지는 않아요."),
     ), ("done", "planned"), True),
     ModuleSpec("observation", "특이사항 메모", "건강 기록", "eye", "상태나 생활에서 달라진 점을 자유롭게 남겨요.", (
-        choice("category", "관찰 항목", (("appetite", "식욕"), ("energy", "활동성"), ("behavior", "행동"), ("skin", "피부·털"), ("other", "기타"))),
+        choice("category", "관찰 항목", (("appetite", "식욕"), ("energy", "활동성"), ("behavior", "행동"), ("skin", "피부·털"), ("food_change", "먹이 변경"), ("environment_change", "생활환경 변경"), ("other", "기타"))),
         choice("condition", "평소와 비교", (("usual", "평소와 같음"), ("different", "변화 있음"), ("unknown", "판단하기 어려움"))),
         text("detail", "관찰 내용"),
     )),

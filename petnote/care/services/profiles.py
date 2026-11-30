@@ -169,6 +169,9 @@ def save_preferences(member,form):
         personal=actor.notices_enabled!=data['notices_enabled']
         if personal:actor.notices_enabled=data['notices_enabled'];actor.save(update_fields=['notices_enabled'])
         if fields:room.settings_version+=1;room.full_clean();room.save(update_fields=[*fields,'settings_version'])
+        if 'timezone' in fields:
+            from care.services.automation import sync_timezone_automation
+            sync_timezone_automation(actor)
         if fields or personal:services.bump(room,actor,'preferences.updated',{'shared_fields':fields,'personal_notice_changed':personal})
         return {'id':str(room.pk),'version':room.settings_version,'changed':bool(fields or personal)}
     return apply_once(member,form,'preferences.update',change)
