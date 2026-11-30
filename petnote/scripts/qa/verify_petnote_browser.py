@@ -362,8 +362,10 @@ def check_sharing(browser, page, root, saved, passed):
 def check_summary(page, root, passed):
     for days in (7, 30, 90):
         go(page, root + "overview/?days=" + str(days))
-        expect(page.locator('.statistics-periods [aria-current="page"]')).to_contain_text(str(days))
-        expect(page.locator("#measurements7")).to_be_visible()
+        board = page.locator('.focus-board[data-layout="A"]')
+        expect(board.get_by_role("navigation", name="통계 기간").locator('[aria-current="page"]')).to_contain_text(str(days))
+        expect(board.locator("[data-focus]")).to_have_count(5)
+        expect(board.get_by_role("link", name="체중 변화")).to_be_visible()
         passed(f"최근 {days}일 통계 기간 선택")
     go(page, root + "supplies/?tab=stock")
     expect(page.locator(".stock-reading").first).to_have_text(re.compile(r"^\s*(2\s*kg|2,?000\s*g)\s*$"))
