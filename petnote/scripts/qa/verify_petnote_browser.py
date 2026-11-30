@@ -365,6 +365,8 @@ def check_summary(page, root, passed):
         periods = page.get_by_role("navigation", name="통계 기간", exact=True)
         expect(periods.locator('[aria-current="page"]')).to_have_text(f"{days}일")
         board = page.get_by_role("region", name="종합 통계", exact=True)
+        expect(board).to_have_attribute("data-layout", "A")
+        expect(board.get_by_role("link", name="체중 변화", exact=True)).to_be_visible()
         expect(board.locator("[data-focus]")).to_have_count(5)
         for title in ("체중 변화", "생활 균형", "생활 패턴", "몸 상태", "돌봄 변화"):
             expect(board.get_by_role("heading", name=title, exact=True)).to_be_visible()
