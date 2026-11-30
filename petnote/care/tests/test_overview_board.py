@@ -49,3 +49,4 @@ class OverviewBoardTests(CareCase):
             self.assertContains(response, 'data-focus="', count=5)
             self.assertContains(response, 'class="ask focus-advice"')
             self.assertContains(response, '<details class="integrated-modules overview-module-disclosure"')
+            self.assertContains(response, f'class="on" aria-current="page">{days}일</a>', count=1)
