@@ -50,4 +50,6 @@
   .guide-card[open] p { position: static; margin: 0; padding: 0 20px 20px; font-size: 14px; line-height: 1.5; }
   .space-list { grid-template-columns: repeat(auto-fit,minmax(min(240px,100%),1fr)); }
 }
-@media (prefers-reduced-motion: reduce) { .guide-card { transition: none; } }
+@media (max-width: 1023px), (hover: none) and (pointer: coarse), (prefers-reduced-motion: reduce) {
+  .guide-card { transition: none; }
+}

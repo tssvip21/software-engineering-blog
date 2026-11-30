@@ -15,23 +15,39 @@
   background: transparent;
 }
 .window-surface .win { height: 52.8cqw; aspect-ratio: 1200 / 880; font-size: .96cqw; }
-@media (max-width: 1023px) {
-  .window-surface { --frame-unit: min(calc((100cqw - 16px) / 1200), calc((100svh - 32px) / 1080)); }
-}
-@media (max-width: 760px) {
-  /* These cards form one scaled dashboard even when the cover stacks. */
-  .window-surface .card { padding: 1.3cqw; border-radius: 1.1cqw; font-size: .86cqw; }
-  .window-surface .card h4 { font-size: 1.05cqw; }
-  .window-surface .lead .ask { padding: 1.1cqw 1.2cqw; border-radius: 1.1cqw; font-size: inherit; }
-  .window-surface .ask small { font-size: .78cqw; }
-  .window-surface .ask > i { width: 2.4cqw; height: 2.4cqw; font-size: 1cqw; }
-}
 .cover-story .copy h1 { font-size: 3.44cqw; }
 .cover-story .copy p { font-size: max(11.2px, 1.04cqw); }
 
-@media (max-width: 760px) {
-  .cover-story .copy h1 { font-size: 27.2px; }
-  .cover-story .copy p { font-size: 12px; }
+@media (max-width: 1023px), (hover: none) and (pointer: coarse) {
+  .cover-story .stage {
+    display: grid;
+    place-items: center;
+    aspect-ratio: auto;
+    padding: clamp(48px, 9svh, 88px) 16px clamp(56px, 10svh, 96px);
+  }
+  .stage > .card, .stage > .ask, .stage > .cur { display: none; }
+  .cover-story .copy { position: static; width: 100%; transform: none; }
+  .cover-story .copy h1 { font-size: clamp(28px, 5vw, 40px); }
+  .cover-story .copy p { margin-top: 16px; font-size: 14px; }
+  .cover-story .copy .ctas { margin-top: 22px; }
+  .cover-story .go { display: inline-grid; place-items: center; min-height: 44px; padding: 8px 22px; }
+
+  .cover-destination { padding: 0 clamp(8px, 3vw, 24px) clamp(36px, 6vw, 64px); }
+  .window-surface { width: 100%; max-width: 760px; padding: 0; }
+  .window-surface .after { width: 100%; left: auto; transform: none; }
+  .window-surface .win { display: block; width: 100%; height: auto; aspect-ratio: auto; border-radius: 16px; }
+  .win .side, .win .cur, .win .bar, .win .eyebrow, .win .recent { display: none; }
+  .window-surface .main { padding: clamp(14px, 3vw, 24px); }
+  .main #cover-stats-title { margin: 0 0 14px; font-size: clamp(20px, 4vw, 28px); }
+  .win .lead { display: block; margin-bottom: 12px; }
+  .window-surface .lead .ask { padding: 10px 12px; border-radius: 10px; }
+  .window-surface .lead small { font-size: 12px; }
+  .window-surface .lead .ask > i { width: 24px; height: 24px; font-size: 12px; }
+  .win .wgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .win .wgrid .k-weight { grid-column: 1 / -1; }
+  .win .wgrid .card { padding: clamp(10px, 2.6vw, 18px); border-radius: 12px; }
+  .win .wgrid h4 { font-size: clamp(12px, 3vw, 16px); }
+  .win .card svg { margin-top: 8px; }
 }
 
 .cover-story.is-pinned {

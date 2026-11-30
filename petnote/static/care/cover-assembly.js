@@ -21,7 +21,7 @@
     return { start: find(cover), end: find(win), x, y, width };
   });
 
-  const desktop = matchMedia('(min-width: 1024px)');
+  const desktop = matchMedia('(min-width: 1024px) and (hover: hover) and (pointer: fine)');
   const clamp = value => Math.max(0, Math.min(1, value));
   const fade = value => { const t = clamp(value); return t * t * (3 - 2 * t); };
   const scrubMs = /^((?!chrome|android).)*safari/i.test(navigator.userAgent) ? 600 : 800;
