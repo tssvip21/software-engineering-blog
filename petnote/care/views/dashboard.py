@@ -24,7 +24,7 @@ from care.presentation.records import record_cards
 from care.reporting import module_reports
 from care.reporting.stats import get_statistics
 from care.services import cadences, organization, record_actions, schedule
-from care.services.presets import PRESET_MODULES, PresetForm, save_preset
+from care.services.presets import PRESET_MODULES, PresetForm, save_preset, visible_presets
 from care.views.workspace import schedule_context
 
 
@@ -69,7 +69,7 @@ def board_data(member, *, module=None, enabled_only=False, pinned_only=False):
         and (not pinned_only or setting.pinned)
     ]
     presets_by_module = defaultdict(list)
-    presets = RecordPreset.objects.filter(room=room, active=True, module__in=[row['spec'].key for row in settings_rows]).select_related('product')
+    presets = visible_presets(member).filter(active=True, module__in=[row['spec'].key for row in settings_rows]).select_related('product')
     for preset in presets:
         presets_by_module[preset.module].append(preset)
 
@@ -236,7 +236,7 @@ def entry(request,room_id,module):
             preset_id = uuid.UUID(request.GET['preset'])
         except ValueError:
             raise Http404()
-        preset=get_object_or_404(RecordPreset,pk=preset_id,room=room,module=module,active=True)
+        preset=get_object_or_404(visible_presets(member),pk=preset_id,module=module,active=True)
         initial.update(preset.data)
         if preset.product_id:initial['product']=str(preset.product_id)
     if request.method=='GET' and request.GET.get('product'):
@@ -273,7 +273,7 @@ def presets(request,room_id,module):
     room,member=services.get_room(request,room_id);services.require_module(member,module)
     if module not in PRESET_MODULES:raise Http404()
     return render(request,'care/records/presets.html',{'title':MODULES[module].name+' 저장 설정','spec':MODULES[module],'active_tab':'modules',
-        'presets':RecordPreset.objects.filter(room=room,module=module).select_related('product')})
+        'presets':visible_presets(member).filter(module=module).select_related('product')})
 
 
 @require_http_methods(['GET','POST'])
@@ -322,6 +322,7 @@ def dismiss_notice(request,room_id):
         return JsonResponse({'ok':True,'changed':changed,'message':'이 안내만 닫았어요. 일정 자체는 관리 목록에 그대로 있어요.'})
     except (InvalidJSON,AttributeError):return JsonResponse({'ok':False,'message':'안내 요청을 확인해 주세요.'},status=400)
     except ValidationError as exc:return JsonResponse({'ok':False,'message':' '.join(exc.messages)},status=409)
+    except OperationalError:return JsonResponse({'ok':False,'message':'지금은 안내를 닫을 수 없어요. 잠시 후 다시 시도해 주세요.'},status=503)
 
 
 @require_http_methods(['GET','POST'])

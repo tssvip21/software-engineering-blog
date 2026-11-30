@@ -275,6 +275,73 @@ def layout_preferences(browser, root, cookie, flows, passed):
 
 
 
+def history_write_budget(browser, root, cookie, flows, passed):
+    """Ordinary links must not exhaust the browser's shared navigation budget."""
+    context = browser.new_context(
+        locale="ko-KR", timezone_id="Asia/Seoul", viewport={"width": 1440, "height": 950}
+    )
+    context.add_cookies([cookie])
+    context.add_init_script("""(() => {
+        const counts = window.navigationHistoryWrites = {push: 0, replace: 0, restoration: 0};
+        for (const [method, key] of [['pushState', 'push'], ['replaceState', 'replace']]) {
+            const original = History.prototype[method];
+            History.prototype[method] = function(...args) {
+                counts[key]++;
+                return original.apply(this, args);
+            };
+        }
+        const descriptor = Object.getOwnPropertyDescriptor(History.prototype, 'scrollRestoration');
+        Object.defineProperty(History.prototype, 'scrollRestoration', {
+            ...descriptor, set(value) {
+                counts.restoration++;
+                return descriptor.set.call(this, value);
+            }
+        });
+    })()""")
+    page = context.new_page()
+    page.set_default_timeout(6000)
+    blocked = []
+    page.on("console", lambda message: blocked.append(message.text)
+            if "Too many attempts to navigate" in message.text else None)
+    try:
+        for category in ("nutrition", "activity", "wellbeing", "living") * 2:
+            flows.go(page, root + "records/?layout=desktop")
+            page.locator(f'.record-categories [data-category="{category}"]').click()
+            expect(page).to_have_url(re.compile(r"[?&]category=" + category + r"(?:&|$)"))
+            expect(page.locator(".category-history")).to_have_attribute("data-category", category)
+            assert page.evaluate("window.navigationHistoryWrites") == {
+                "push": 0, "replace": 0, "restoration": 0
+            }
+        passed("일반 기록 분류 연속 이동에서 불필요한 History 쓰기 없음")
+
+        page.evaluate("window.navigationBudgetDocument = true")
+        destinations = ("modules/", "routines/") * 8
+        for suffix in destinations:
+            page.locator('#sidebar nav a[href="' + root + suffix + '"]').click()
+            expect(page).to_have_url(flows.BASE + root + suffix)
+            page.wait_for_function("() => !document.body.hasAttribute('data-navigation-pending')")
+            assert page.evaluate("window.navigationBudgetDocument === true")
+        counts = page.evaluate("window.navigationHistoryWrites")
+        assert counts["push"] == len(destinations), counts
+        assert counts["replace"] <= 1 and counts["restoration"] <= 1, counts
+        assert not blocked, blocked
+        passed("빠른 부분 전환 16회에서 동일 위치·복원 설정의 중복 쓰기 없음")
+
+        page.reload()
+        page.go_back(wait_until="domcontentloaded")
+        expect(page).to_have_url(flows.BASE + root + "modules/")
+        page.wait_for_function("() => !document.body.hasAttribute('data-navigation-pending')")
+        page.go_forward(wait_until="domcontentloaded")
+        expect(page).to_have_url(flows.BASE + root + "routines/")
+        page.wait_for_function("() => !document.body.hasAttribute('data-navigation-pending')")
+        passed("새 문서에서 기존 부분 전환 이력의 뒤로·앞으로 이동 보존")
+    except Exception:
+        capture_failure(page, flows, "history-write-budget")
+        raise
+    finally:
+        context.close()
+
+
 def accelerated_tabs(page, root, flows, passed):
     for layout in ("mobile", "desktop"):
         page.set_viewport_size({"width": 390 if layout == "mobile" else 1440, "height": 950})
@@ -514,6 +581,7 @@ def exercise_navigation(browser, root, cookie, flows, passed, failed):
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     checks = [
+        ("History write budget", lambda: history_write_budget(browser, root, cookie, flows, passed)),
         ("Accelerated tab navigation", lambda: accelerated_tabs(page, root, flows, passed)),
         ("Navigation history", lambda: accelerated_history(page, root, flows, passed)),
         ("Navigation races", lambda: accelerated_races(page, root, flows, passed)),
