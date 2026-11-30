@@ -54,6 +54,20 @@ h1,h2,h3,p{margin:0}
 @media (max-width:900px){.A,.B,.C{grid-template-columns:minmax(0,1fr)}.A .k-weight,.B .k-weight,.C .k-weight{grid-column:auto;grid-row:auto}.split{grid-template-columns:minmax(0,1fr)}.screen{padding:16px}}
 
 .top h1{line-height:1.5}.ask a,.seg a,.card h4 a{color:inherit;text-decoration:none}.tbl dl,.tbl dd,.tbl dt {margin:0}.tbl h3{font-size:12.5px}.tbl dl>div:first-child{border-top:1px solid color-mix(in srgb,currentColor 14%,transparent);padding-top:7px}.weight-svg{width:100%}.leg .sw-weight{background:currentColor}.leg .sw-intake{background:var(--mid)}.leg .sw-activity{background:currentColor;opacity:.22}.leg .state-usual{background:#7FB898}.leg .state-different{background:#E0884F}.leg .state-unknown{background:#151917;opacity:.1}.leg .state-conflict{background:#ab643e}.leg .event-medication{background:#3A72C4}.leg .event-hygiene{background:#7FA8E0}.leg .event-cleaning{background:#B9C9E6}.leg .event-environment_change{background:#E0884F}.leg .event-food_change{background:#bd845b}.leg .event-veterinary{background:#836cb0}.leg .event-growth{background:#a9759c}.leg .event-care_change{background:#599a83}
+@media (min-width:901px) and (max-height:900px){
+  .screen{padding:16px}
+  .top{margin-bottom:8px}
+  .ask{padding:10px 14px;margin-bottom:8px}
+  .g{gap:10px}
+  .card{padding:12px;gap:8px}
+  .card .q,.card .foot{display:none}
+  .card header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:3px 8px}
+  .card header>div:first-child{grid-column:1;grid-row:1}
+  .card .fig{display:contents}
+  .card .fig b{grid-column:2;grid-row:1;text-align:right;font-size:28px;line-height:1}
+  .card .fig span{grid-column:1/-1;grid-row:2;text-align:right;font-size:11px;line-height:1.35;margin:0;white-space:normal}
+  .split{gap:14px}
+}
 @media (max-width:700px){
   .screen{padding:12px;border-radius:14px}
   .top{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:3px 8px;margin-bottom:9px}
