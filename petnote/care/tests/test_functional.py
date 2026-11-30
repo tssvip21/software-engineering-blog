@@ -524,6 +524,7 @@ class GoogleAuthTests(CareCase):
         with patch("care.views.auth.requests.post",return_value=response),patch("care.views.auth.id_token.verify_oauth2_token",return_value=claims):
             result=client.get(reverse("google_callback"),{"code":"one-time-code","state":attempt["state"]})
         self.assertEqual(result.status_code,302)
+        self.assertEqual(result.url, reverse("home") + "#spaces")
         linked=GoogleAccount.objects.get(subject="verified-subject")
         self.guest.refresh_from_db();a.refresh_from_db()
         self.assertEqual(self.guest.user_id,linked.user_id)

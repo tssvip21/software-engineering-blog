@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+<symbol id="cat" viewBox="0 0 120 120"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+<path d="M38 50 36 20l22 16M82 50l2-30-22 16"/><path d="M60 34c-18 0-30 12-30 28 0 18 13 30 30 30s30-12 30-30c0-16-12-28-30-28Z"/>
+<path d="M48 60c2-3 6-3 8 0M64 60c2-3 6-3 8 0"/><path d="M57 70h6l-3 3Z"/><path d="M60 73v3c0 3-6 4-8 1M60 76c0 3 6 4 8 1"/>
+<path d="M30 68l14 2M31 76l13-3M90 68l-14 2M89 76l-13-3"/><path d="M42 90c-6 6-8 14-6 20h48c2-6 0-14-6-20M84 108c10 0 16-6 14-14"/></g></symbol>
+<symbol id="dog" viewBox="0 0 120 120"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+<path d="M40 34c-14-4-22 10-18 26 2 8 10 8 13 2M80 34c14-4 22 10 18 26-2 8-10 8-13 2"/><path d="M60 30c-16 0-26 10-26 26 0 20 11 34 26 34s26-14 26-34c0-16-10-26-26-26Z"/>
+<path d="M44 74c0-10 8-14 16-14s16 4 16 14c0 8-7 11-16 11s-16-3-16-11Z"/><circle cx="50" cy="54" r="2" fill="currentColor"/><circle cx="70" cy="54" r="2" fill="currentColor"/>
+<ellipse cx="60" cy="68" rx="5" ry="3.4" fill="currentColor"/><path d="M60 71v4M60 75c-2 3-6 3-8 1M60 75c2 3 6 3 8 1"/><path d="M40 92c-6 6-7 12-5 18h50c2-6 1-12-5-18"/></g></symbol>
+<symbol id="mail" viewBox="0 0 120 120"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="26" y="40" width="68" height="46" rx="4"/><path d="M26 44l34 24 34-24M26 84l24-20M94 84 70 64"/><path d="M80 28l4-8M90 34l8-4M70 26v-8"/></g></symbol>
+<symbol id="bird" viewBox="0 0 120 120"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><title>앵무새</title>
+<path d="M54 33c-3-8 0-15 7-18M61 32c2-8 8-12 15-11M66 34c5-5 11-6 16-3"/>
+<circle cx="60" cy="56" r="24"/>
+<circle cx="50" cy="52" r="4.5"/><circle cx="70" cy="52" r="4.5"/>
+<circle cx="50" cy="52" r="1.6" fill="currentColor"/><circle cx="70" cy="52" r="1.6" fill="currentColor"/>
+<path d="M54 61c0-6 12-6 12 0 0 6-3 10-6 13-3-3-6-7-6-13Z"/><path d="M56 68c2 2 6 2 8 0"/>
+<path d="M44 82c-5 8-6 18-4 28h40c2-10 1-20-4-28"/><path d="M45 90c6 4 9 11 9 20M75 90c-6 4-9 11-9 20"/>
+</g></symbol>
+<symbol id="reptile" viewBox="0 0 120 120"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><title>파충류</title>
+<path d="M60 12c-7 0-11 7-11 14 0 6 4 10 11 10s11-4 11-10c0-7-4-14-11-14Z"/>
+<circle cx="54.5" cy="23" r="1.4" fill="currentColor"/><circle cx="65.5" cy="23" r="1.4" fill="currentColor"/>
+<path d="M53 35c-4 10-5 26-2 38 2 8 4 12 9 12s7-4 9-12c3-12 2-28-2-38"/>
+<path d="M60 85c0 10-4 18-12 22-6 3-12 0-10-5"/>
+<path d="M53 46c-8-2-14-6-17-12M36 34l-4-2M36 34l-1-4M36 34l-4 2M67 46c8-2 14-6 17-12M84 34l4-2M84 34l1-4M84 34l4 2"/>
+<path d="M52 70c-8 2-14 8-16 14M36 84h-4M36 84l-2 3M36 84l1 4M68 70c8 2 14 8 16 14M84 84h4M84 84l2 3M84 84l-1 4"/>
+<circle cx="60" cy="50" r="1.4"/><circle cx="57" cy="60" r="1.4"/><circle cx="63" cy="66" r="1.4"/>
+</g></symbol>
+<symbol id="amphibian" viewBox="0 0 120 120"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><title>양서류</title>
+<circle cx="42" cy="38" r="10"/><circle cx="78" cy="38" r="10"/>
+<circle cx="42" cy="38" r="3" fill="currentColor"/><circle cx="78" cy="38" r="3" fill="currentColor"/>
+<path d="M33 43c-7 6-8 18 0 26 7 7 17 10 27 10s20-3 27-10c8-8 7-20 0-26"/><path d="M52 42c5-2 11-2 16 0"/>
+<circle cx="56" cy="54" r=".9" fill="currentColor"/><circle cx="64" cy="54" r=".9" fill="currentColor"/>
+<path d="M39 61c12 8 30 8 42 0"/>
+<path d="M44 79c0 13 5 24 16 24s16-11 16-24"/>
+<path d="M42 82c-7 5-10 13-9 21M33 103h-5M33 103l-3 4M33 103l2 4M78 82c7 5 10 13 9 21M87 103h5M87 103l3 4M87 103l-2 4"/>
+</g></symbol>
+</svg>

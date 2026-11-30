@@ -60,6 +60,7 @@
     const species=get('species'),breed=get('breed_key'),sex=get('sex'),maturity=get('maturity'),size=get('size'),source=get('size_origin'),custom=get('subspecies');
     if(!species||!breed||!size||!source)return;
     const hint=form.querySelector('[data-size-suggestion]');
+    const thumbnail = form.querySelector('[data-species-art]');
     const field=input=>input?.closest('[data-field]');
     const specials=[['','나중에 선택'],['mixed','믹스'],['unknown','품종 미상'],['custom','목록에 없음 · 직접 입력']];
     const names={small:'소형',medium:'중형',large:'대형'};
@@ -73,6 +74,12 @@
       if(field(custom))field(custom).hidden=Boolean(chosen);
     }
     function kinds(changed=false) {
+      if (thumbnail) {
+        thumbnail.hidden = !species.value || species.value === 'other';
+        const use = thumbnail.querySelector('use');
+        if (thumbnail.hidden) use.removeAttribute('href');
+        else use.setAttribute('href', thumbnail.dataset.speciesArt + '#' + species.value);
+      }
       const old=breed.value,valid=breeds.find(x=>x.key===old);
       const compatible=!valid||valid.species===species.value;
       breed.replaceChildren(...specials.map(([v,t])=>new Option(t,v)),...breeds.filter(x=>x.species===species.value).map(x=>new Option(x.ko+' · '+x.en,x.key)));

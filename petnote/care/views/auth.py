@@ -13,6 +13,7 @@ from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.http import Http404
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_GET, require_POST
 from google.auth.exceptions import GoogleAuthError
 from google.auth.transport.requests import Request as GoogleRequest
@@ -34,7 +35,7 @@ class BoundedGoogleRequest(GoogleRequest):
 @require_POST
 def google_start(request):
     if request.user.is_authenticated:
-        return redirect("home")
+        return redirect(reverse("home") + "#spaces")
     if settings.DEMO_MODE or not settings.GOOGLE_CONFIGURED:
         messages.error(request, "구글 로그인 연결이 아직 준비되지 않았어요. 운영자의 설정이 필요해요.")
         return redirect("home")
@@ -118,7 +119,7 @@ def google_callback(request):
         login(request, user, backend="django.contrib.auth.backends.ModelBackend")
         request.session.pop("guest_identity", None)
         messages.success(request, "로그인했어요. 연결한 반려동물의 기록을 이어서 볼 수 있어요.")
-        return redirect("home")
+        return redirect(reverse("home") + "#spaces")
     except (ValueError, requests.RequestException, GoogleAuthError, KeyError, TypeError):
         return render(request, "care/error.html", {"title": "로그인하지 못했어요", "detail": "연결 상태를 확인하고 다시 로그인해 주세요. 계속 안 되면 운영자에게 알려 주세요. 기존 기록은 바뀌지 않았어요."}, status=400)
 
@@ -144,4 +145,4 @@ def demo_login(request):
     logout(request)
     login(request, user, backend="django.contrib.auth.backends.ModelBackend")
     messages.info(request, "시연 계정으로 접속했어요. 실제 구글 인증을 거친 계정은 아니에요.")
-    return redirect("home")
+    return redirect(reverse("home") + "#spaces")

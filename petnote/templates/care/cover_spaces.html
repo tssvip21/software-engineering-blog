@@ -1,0 +1,60 @@
+{% load static %}
+<section class="care-guide" aria-labelledby="guide-heading">
+  <div class="spaces-wrap">
+    <h2 class="guide-title" id="guide-heading">돌봄 공간은 이렇게 써요</h2>
+    <div class="guide-cards">
+      <details class="guide-card guide-record" name="care-guide">
+        <summary>
+          <span class="guide-label">하루의 돌봄을 기록해요</span>
+          <svg class="guide-art" aria-hidden="true"><use href="{% static 'care/space-illustrations.svg' %}#cat"/></svg>
+        </summary>
+        <p>밥을 얼마나 먹었는지, 산책은 얼마나 했는지 남겨요. 기록이 쌓이면 최근 통계에서 체중과 생활이 어떻게 달라졌는지 함께 볼 수 있어요.</p>
+      </details>
+      <details class="guide-card guide-pets" name="care-guide">
+        <summary>
+          <span class="guide-label">여러 마리도 따로 봐요</span>
+          <svg class="guide-art" aria-hidden="true"><use href="{% static 'care/space-illustrations.svg' %}#dog"/></svg>
+        </summary>
+        <p>반려동물마다 공간이 하나씩 있어요. 같은 계정에서 아이를 골라 그 아이의 일정과 지난 기록을 확인해요.</p>
+      </details>
+      <details class="guide-card guide-invite" name="care-guide">
+        <summary>
+          <span class="guide-label">초대로 함께 돌봐요</span>
+          <svg class="guide-art" aria-hidden="true"><use href="{% static 'care/space-illustrations.svg' %}#mail"/></svg>
+        </summary>
+        <p>가족이 보낸 초대 코드로 같은 공간에 참여해요. 누가 밥을 줬고 어떤 돌봄이 남았는지 함께 확인할 수 있어요.</p>
+      </details>
+    </div>
+  </div>
+</section>
+
+<section class="my-spaces" id="spaces" aria-labelledby="spaces-heading" tabindex="-1">
+  <div class="spaces-wrap">
+    <div class="spaces-head">
+      <h2 id="spaces-heading">내 돌봄 공간</h2>
+      <div class="spaces-actions">
+        {% if not public_demo %}<a href="{% url 'join' %}">초대로 참여</a>{% endif %}
+        {% if user.is_authenticated %}
+          {% if not public_demo %}<a class="space-add" href="{% url 'room_new' %}">반려동물 등록</a>{% endif %}
+          <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button>로그아웃</button></form>
+        {% endif %}
+      </div>
+    </div>
+    {% if messages %}<div class="spaces-messages" role="status">{% for message in messages %}<p>{{ message }}</p>{% endfor %}</div>{% endif %}
+    {% if memberships %}
+      <div class="space-list">
+        {% for member in memberships %}
+          <a class="pet-space" href="{% url 'today' member.room_id %}">
+            <span class="pet-art" aria-hidden="true">{% if member.room.species and member.room.species != 'other' %}<svg><use href="{% static 'care/space-illustrations.svg' %}?v=species#{{ member.room.species }}"/></svg>{% else %}<span>{{ member.room.name|slice:':1' }}</span>{% endif %}</span>
+            <span class="pet-caption"><span><strong>{{ member.room.name }}</strong><small>{{ member.role_label }}</small></span><span aria-hidden="true">→</span></span>
+          </a>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="spaces-empty">
+        {% if user.is_authenticated %}<p>아직 돌봄 공간이 없어요.</p><span>반려동물을 등록하거나 초대 코드로 참여해 보세요.</span>
+        {% else %}<p>아직 표시할 돌봄 공간이 없어요.</p><span>로그인하면 내가 돌보는 반려동물이 여기에 모여요.</span>{% endif %}
+      </div>
+    {% endif %}
+  </div>
+</section>
