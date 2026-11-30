@@ -175,7 +175,9 @@ class BuildTests(unittest.TestCase):
             with mock.patch.object(vercel_build.subprocess, "run") as run:
                 vercel_build.main()
         commands = [call.args[0][2:] for call in run.call_args_list]
-        self.assertEqual(commands, [["check", "--deploy", "--fail-level", "ERROR"], ["migrate", "--check", "--noinput"]])
+        self.assertEqual(commands, [["check", "--deploy", "--fail-level", "ERROR"],
+                                    ["migrate", "--check", "--noinput"],
+                                    ["check_data_api_protection"]])
         self.assertTrue(all(call.kwargs["check"] for call in run.call_args_list))
 
     def test_missing_schema_stops_the_build(self):
@@ -190,6 +192,15 @@ class BuildTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 vercel_build.main()
         run.assert_not_called()
+
+    def test_data_api_exposure_stops_the_build(self):
+        with mock.patch.dict(os.environ, {"VERCEL": "1"}, clear=True):
+            with mock.patch.object(vercel_build.subprocess, "run", side_effect=[
+                    None, None, subprocess.CalledProcessError(1, "data API check")]) as run:
+                with self.assertRaises(subprocess.CalledProcessError):
+                    vercel_build.main()
+        self.assertEqual(run.call_count, 3)
+        self.assertEqual(run.call_args.args[0][2:], ["check_data_api_protection"])
 
 
 class ProbeTests(unittest.TestCase):

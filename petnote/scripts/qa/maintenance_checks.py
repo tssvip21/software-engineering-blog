@@ -65,6 +65,7 @@ def exercise(browser, passed, failed, flows):
     page.on("dialog", lambda dialog: dialog.accept())
     root, cookie = flows.open_account(page, passed)
     modules = flows.enable_modules(browser, root, cookie, passed)
+    flows.check_summary_viewport(page, root, passed, empty=True)
     saved = flows.create_records(page, root, modules, passed)
     flows.check_history(page, root, saved, passed)
     flows.check_sharing(browser, page, root, saved, passed)
