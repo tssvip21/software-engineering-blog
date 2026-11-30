@@ -92,8 +92,9 @@ def record_detail(request, room_id, activity_id):
         revision.after_values = payload_display(activity.module, revision.after.get("payload", {}))
         revision.before_values = payload_display(activity.module, revision.before.get("payload", {})) if revision.before else []
     run = RoutineRun.objects.filter(activity=activity).select_related("item__routine").first()
+    automatic = getattr(activity, 'automatic_occurrence', None) if activity.origin_label else None
     return render(request, "care/record_detail.html", {"title": activity.spec.name + " 기록", "activity": activity, "details": payload_display(activity.module, activity.payload, status=activity.status),
-                  "revisions": revisions, "run": run, "return_to": record_return(request, room), "edit_url": with_return(reverse("record_edit", args=[room.pk, activity.pk]) + ("?finish=1" if activity.status == "active" else ""), record_return(request, room)), "cancel_form": CancelForm(initial={"version": activity.version}), "active_tab": "records"})
+                  "automatic": automatic, "revisions": revisions, "run": run, "return_to": record_return(request, room), "edit_url": with_return(reverse("record_edit", args=[room.pk, activity.pk]) + ("?finish=1" if activity.status == "active" else ""), record_return(request, room)), "cancel_form": CancelForm(initial={"version": activity.version}), "active_tab": "records"})
 
 
 @require_POST

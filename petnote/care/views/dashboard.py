@@ -1,7 +1,8 @@
 """Purpose-specific views for phase7; all mutations reuse room-scoped services."""
 import uuid
 from collections import defaultdict
-from datetime import timedelta
+from datetime import date, timedelta
+from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -165,8 +166,22 @@ def today(request,room_id):
 @require_GET
 def overview(request,room_id):
     room,member=services.get_room(request,room_id)
-    report=module_reports.build_report(member,request.GET.get('days',7))
-    return render(request,'care/statistics/overview.html',{'title':'최근 통계','active_tab':'overview','report':report,'live_page':True})
+    end = None
+    if request.GET.get('end'):
+        try:
+            end = date.fromisoformat(request.GET['end'])
+            if end.year < 1970 or end > services.local_date(room):
+                raise ValueError()
+        except (ValueError, TypeError):
+            return render(request,'care/error.html',{'title':'기간을 확인해 주세요','detail':'1970년 이후부터 오늘까지의 종료일을 연-월-일 형식으로 입력해 주세요.'},status=400)
+    report=module_reports.build_report(member,request.GET.get('days',7),end=end)
+    report['periods'] = [{'days': n, 'label': f'{n}일', 'selected': n == report['days'],
+                          'url': '?' + urlencode({'days': n, 'end': report['end'].isoformat()})}
+                         for n in (7, 30, 90)]
+    if request.GET.get('format')=='json':
+        return JsonResponse({'integrated':report.get('integrated',{}),'period':{'start':report['start'],'end':report['end']},'revision':room.revision})
+    return render(request,'care/statistics/overview.html',{'title':'최근 통계','active_tab':'overview','report':report,
+        'integrated':report.get('integrated',{}),'live_page':True})
 
 
 @require_GET
@@ -186,7 +201,8 @@ def module_page(request,room_id,module):
     matching=page.object_list
     return render(request,'care/dashboard/module.html',{'title':MODULES[module].name,'spec':MODULES[module],'active_tab':'modules',
         'card':card,'comparison':current,'report':report,'ongoing':record_cards((a for a in records if a.status=='active' and schedule.logical_module(a.module)==canonical), member),'records':matching,'page_obj':page,'include_cancelled':request.GET.get('include_cancelled')=='1','retired_module':module in RETIRED_MODULES,
-        'canonical_name':MODULES[canonical].name,'canonical_url':reverse('module',args=[room.pk,canonical]),'live_page':True})
+        'canonical_name':MODULES[canonical].name,'canonical_url':reverse('module',args=[room.pk,canonical]),
+        'auto_record_eligible':canonical in ('meal','treat','water','hygiene','cleaning'),'live_page':True})
 
 
 @require_GET

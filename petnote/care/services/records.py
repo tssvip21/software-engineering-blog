@@ -3,11 +3,13 @@
 import hashlib
 import hmac
 import json
+from copy import deepcopy
 from zoneinfo import ZoneInfo
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.http import Http404
+from django.utils import timezone
 
 from care.models import Activity, ActivityRevision, Membership, Product, RoutineRun
 from care.services.access import (
@@ -54,6 +56,11 @@ def _save_activity_locked(member, module, form, activity_id=None):
     if not form.is_valid():
         raise ValidationError("입력값을 확인해 주세요.")
     data, payload = form.cleaned_data, form.cleaned_payload()
+    if module == "inventory":
+        from care.inventory.supplies import require_record_access
+        # A validated form can outlive a privacy change in another request.
+        # Recheck its target while holding the same room lock as that change.
+        require_record_access(member, Activity(room=member.room, module=module, payload=payload))
     activity = None
     if activity_id:
         activity = Activity.objects.select_for_update().filter(pk=activity_id, room=member.room, module=module).first()
@@ -65,6 +72,10 @@ def _save_activity_locked(member, module, form, activity_id=None):
             raise Conflict("취소한 기록은 수정할 수 없어요. 필요한 내용은 새 기록으로 남겨 주세요.")
         if activity.version != data.get("version"):
             raise Conflict("다른 사람이 기록을 수정했어요. 새로고침해서 최신 내용을 먼저 확인해 주세요.")
+        if data.get('confirm_performed') and activity.payload.get('_provenance', {}).get('source') == 'automatic':
+            provenance = deepcopy(activity.payload['_provenance'])
+            provenance.update(source='confirmed', time_basis='actual', confirmed_at=timezone.now().isoformat(), confirmed_by=str(member.pk))
+            payload['_provenance'] = provenance
     performer = data.get("performer")
     if performer:
         valid_performer = member if performer.pk == member.pk else Membership.objects.filter(pk=performer.pk, room=member.room).first()
@@ -99,17 +110,23 @@ def _save_activity_locked(member, module, form, activity_id=None):
             raise Conflict("이미 완료 기록이 연결돼 있어요. 기존 기록을 먼저 확인해 주세요.")
     elif activity:
         existing_run = RoutineRun.objects.filter(activity=activity).first()
-        if existing_run and (data["status"] == "planned" or data["occurred_at"].astimezone(ZoneInfo(member.room.timezone)).date() != existing_run.date):
-            raise ValidationError("루틴에 연결한 기록은 같은 날짜의 진행 중 또는 완료 상태여야 해요. 잘못 남긴 기록은 취소하고 다시 적어 주세요.")
+        if existing_run:
+            from care.models import AutomaticOccurrence
+            from care.services.automation import occurrence_timezone
+            occurrence = AutomaticOccurrence.objects.select_related("rule_version").filter(activity=activity).first()
+            slot_timezone = occurrence_timezone(occurrence) if occurrence else ZoneInfo(member.room.timezone)
+            if data["status"] == "planned" or data["occurred_at"].astimezone(slot_timezone).date() != existing_run.date:
+                raise ValidationError("루틴에 연결한 기록은 같은 날짜의 진행 중 또는 완료 상태여야 해요. 잘못 남긴 기록은 취소하고 다시 적어 주세요.")
     nutrition = {}
     if module in ("meal", "treat"):
         product = data.get("product")
         snapshot = None
         if product:
             product = Product.objects.filter(pk=product.pk, room=member.room).first()
-            if product is None:
-                raise ValidationError("이 공간에 등록한 제품을 선택해 주세요.")
-            same_product = bool(activity and activity.payload.get("product_id") == str(product.pk))
+            same_product = bool(product and activity and activity.payload.get("product_id") == str(product.pk))
+            historical_food = same_product and product.category in ("meal", "treat", "both")
+            if product is None or (product.category not in (module, "both") and not historical_food):
+                raise ValidationError("이 기록에 사용할 수 있는 먹이 제품을 다시 선택해 주세요.")
             if not product.active and not same_product:
                 raise ValidationError("사용 중인 제품을 선택해 주세요.")
             snapshot = activity.nutrition.get("snapshot") if same_product and not data.get("refresh_product") else product_snapshot(product)
@@ -140,6 +157,9 @@ def _save_activity_locked(member, module, form, activity_id=None):
     activity.status, activity.performer = data["status"], performer
     activity.note, activity.fingerprint = data.get("note", ""), fingerprint
     activity.save()
+    if not creating and payload.get('_provenance', {}).get('source') in ('automatic', 'confirmed'):
+        from care.services.automation import mark_individual_edit
+        mark_individual_edit(activity, confirmed=payload['_provenance']['source']=='confirmed')
     if module == "inventory" or payload.get("_stock") or (before.get("payload") or {}).get("_stock"):
         validate_inventory(member.room)
     if slot:
@@ -169,6 +189,9 @@ def cancel_activity(member, activity_id, version, reason):
         raise ValidationError("취소 이유를 입력해 주세요.")
     activity.version += 1
     activity.save(update_fields=["voided", "void_reason", "version", "updated_at"])
+    if activity.payload.get('_provenance', {}).get('source') in ('automatic', 'confirmed'):
+        from care.services.automation import mark_suppressed
+        mark_suppressed(activity)
     if activity.module == "inventory" or activity.payload.get("_stock"):
         validate_inventory(member.room)
     RoutineRun.objects.filter(activity=activity).update(activity=None, skipped_at=None, skip_note="")

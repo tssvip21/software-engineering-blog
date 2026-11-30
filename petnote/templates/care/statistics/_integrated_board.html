@@ -1,0 +1,22 @@
+{% load care_tags %}
+<section class="integrated-board design-{{ board.design }}{% if gallery %} is-preview{% endif %}" data-board-design="{{ board.design }}" aria-label="{{ board.name }} 통계 보기">
+  {% if board.design == '4' %}<div class="integrated-comparison-heading" aria-hidden="true"><span>함께 살펴볼 변화</span><span><i class="chart-before-dot"></i> 이전 <i class="chart-current-dot"></i> 최근</span></div>{% endif %}
+  {% if board.design == '5' %}<div class="integrated-timeline-heading" aria-hidden="true"><span>기록의 흐름</span><span>{{ report.previous_start|date:'m.d' }} <i></i> {{ report.end|date:'m.d' }}</span></div>{% endif %}
+  <div class="integrated-cards">
+    {% for card in board.cards %}
+    <article class="integrated-card card-{{ card.key }} state-{{ card.state }}{% if not card.has_chart %} is-empty-chart{% endif %}{% if card.is_long %} has-long-value{% endif %}">
+      <a class="integrated-card-link" href="#analysis-{{ card.key }}" data-analysis-open="{{ card.key }}" aria-label="{{ card.title }}: {{ card.value }} {{ card.unit }}. 근거 자세히 보기">
+        <div class="integrated-card-heading"><h2>{{ card.title }}</h2><span class="card-detail-symbol" aria-hidden="true">↗</span></div>
+        <div class="integrated-card-numbers"><strong class="integrated-value{% if not card.has_data %} is-missing{% endif %}">{{ card.value }}</strong>{% if card.unit %}<span class="integrated-unit">{{ card.unit }}</span>{% endif %}</div>
+        <p class="integrated-change" title="{{ card.value_caption }} · {{ card.change }}">{{ card.value_caption }}{% if card.change %}<em> · {{ card.change }}</em>{% endif %}</p>
+        <div class="integrated-chart-area{% if card.charts|length > 1 %} has-multiple-charts{% endif %}">
+          {% for chart in card.charts %}<figure class="integrated-chart"><figcaption>{% if chart.comparison %}<span><i class="chart-before-dot"></i>이전 <i class="chart-current-dot"></i>최근</span>{% elif card.key == 'pattern' %}<span class="integrated-legend">{% for item in card.legend %}<i style="background:var(--chart-{{ item.index }})"></i>{{ item.label }}{% endfor %}</span>{% endif %}<span>{{ chart.unit }}</span></figcaption>{{ chart.svg }}</figure>{% empty %}<div class="integrated-chart-empty"><span class="empty-mark" aria-hidden="true">· · ·</span><p>확인할 기록이 더 필요해요</p></div>{% endfor %}
+        </div>
+        <p class="integrated-card-summary">{{ card.summary }}</p>
+        <div class="integrated-card-foot"><span>{% if card.coverage.observed_days %}기록 {{ card.coverage.observed_days }}일{% else %}{{ card.state_label }}{% endif %}</span><span>근거 보기 <b aria-hidden="true">↗</b></span></div>
+      </a>
+    </article>
+    {% endfor %}
+  </div>
+  <aside class="integrated-advice" aria-label="함께 살펴볼 내용"><span class="integrated-advice-mark" aria-hidden="true">✦</span><div><h2>함께 살펴보면</h2>{% if board.advice %}<p>{% for advice in board.advice %}{% if not forloop.first %} {% endif %}{{ advice.text }}{% endfor %}</p>{% elif board.has_data %}<p>확인된 기록 외에 추가로 안내할 내용은 없어요.</p>{% else %}<p>아직 종합해 비교할 기록이 없어요.</p>{% endif %}</div><a href="#integrated-evidence" data-open-evidence aria-label="통합 조언 근거 보기">{% icon 'arrow' %}</a></aside>
+</section>

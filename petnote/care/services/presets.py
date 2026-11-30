@@ -10,7 +10,7 @@ from django.utils import timezone
 
 from care import services
 from care.forms import RecordForm
-from care.models import RecordPreset
+from care.models import Product, RecordPreset
 from care.modules import SELECTABLE_MODULES
 
 PRESET_MODULES = {'meal','treat','water','play','training','hygiene','cleaning','medication','veterinary','sleep'}
@@ -74,8 +74,12 @@ def save_preset(member,module,form,instance=None,*,_receipt=False):
         preset.version+=1
     else:preset=RecordPreset(room=member.room,module=module)
     product=data.get('product')
-    if product and (product.room_id!=member.room_id or (not product.active and product.pk!=getattr(preset,'product_id',None))):
-        raise ValidationError('사용 중인 이 공간의 제품을 골라 주세요.')
+    if product:
+        from care.inventory.supplies import USES
+        allowed = (module, 'both') if module in ('meal', 'treat') else USES.get(module, ())
+        product = Product.objects.filter(pk=product.pk, room=member.room, category__in=allowed).first()
+        if product is None or (not product.active and product.pk != preset.product_id):
+            raise ValidationError('사용 중인 이 공간의 제품을 다시 골라 주세요.')
     preset.title=data['title'];preset.product=product;preset.active=data['active'];preset.is_default=data['is_default']
     excluded={'title','product','is_default','active','version','request_token'}
     preset.data=services.json_safe({k:v for k,v in data.items() if k not in excluded})
@@ -87,6 +91,8 @@ def save_preset(member,module,form,instance=None,*,_receipt=False):
     if preset.is_default:
         RecordPreset.objects.filter(room=member.room,module=module,is_default=True).exclude(pk=preset.pk).update(is_default=False)
     preset.full_clean();preset.save()
+    from care.services.automation import sync_preset_automation
+    sync_preset_automation(preset, member)
     services.bump(member.room,member,'preset.updated' if instance else 'preset.created',{'preset_id':str(preset.pk),'module':module})
     return preset
 

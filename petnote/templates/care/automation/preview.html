@@ -1,0 +1,13 @@
+{% extends 'care/base.html' %}
+{% block content %}
+<div class="page-heading"><div><h1>변경 내용 확인</h1><p class="lead">{{ rule.item.routine.name }} · {{ preview.start }} ~ {{ preview.end }}</p></div></div>
+<section class="panel"><h2>{{ preview.count }}건 수정 · {{ preview.excluded }}건 제외</h2>
+<p>개별 수정·직접 확인 회차: {% if preview.include_modified %}포함{% else %}제외{% endif %}</p>
+<p>바꿀 항목: {% for item in preview.change_labels %}{{ item.label }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+<div style="overflow-x:auto"><table><thead><tr><th scope="col">날짜</th><th scope="col">변경 전</th><th scope="col">변경 후</th></tr></thead><tbody>
+{% for row in preview.rows %}<tr><th scope="row">{{ row.day }}{% if row.modified %} · 개별 수정 있음{% endif %}</th><td>{{ row.before_text }}</td><td>{{ row.after_text }}</td></tr>{% empty %}<tr><td colspan="3">과거 기록은 변경하지 않아요.</td></tr>{% endfor %}
+</tbody></table></div>
+{% if preview.update_future %}<h3>앞으로의 자동 기록도 변경</h3><p>{{ preview.future_before }} → {{ preview.future_after }}</p>{% else %}<p>앞으로의 자동 기록 설정은 유지해요.</p>{% endif %}
+<form method="post" action="{% url 'automation_apply' room.pk %}">{% csrf_token %}<input type="hidden" name="signed_preview" value="{{ signed_preview }}"><div class="form-actions"><button class="button primary" type="submit">확인한 내용 적용</button><a class="button secondary" href="{% url 'automation_bulk' room.pk rule.pk %}">다시 선택</a></div></form>
+</section>
+{% endblock %}

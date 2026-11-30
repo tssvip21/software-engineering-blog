@@ -5,6 +5,7 @@ created, so retries, corrections and soft cancellation cannot double-deduct it.
 Old food records without an explicit binding are never retroactively consumed.
 """
 import hashlib
+from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import ValidationError
@@ -108,7 +109,8 @@ def events_from(records, *, until=None, strict=False):
             from care.inventory.packaging import receipt_text
             event['package_text']=receipt_text(p.get('_package'))
             event.update(id=str(row.pk), module=row.module, date=row.occurred_at,
-                         key=(normalized_item(event["name"]), event["unit"]))
+                         key=(normalized_item(event["name"]), event["unit"]),
+                         automatic=p.get('_provenance', {}).get('source')=='automatic')
             output.append(event)
     if strict and issues:
         raise ValidationError("기존 재고 연결 중 확인할 값이 있어요. 해당 기록을 수정한 뒤 다시 저장해 주세요.")
@@ -122,7 +124,7 @@ def ledger(records, *, until=None, strict=False):
         key = event["key"]
         item = items.setdefault(key, {"key": key, "id": hashlib.sha256((key[0]+"\0"+key[1]).encode()).hexdigest()[:20],
             "name": event["name"], "unit": event["unit"], "balance": ZERO, "minimum": None,
-            "events": [], "unknown_ids": [], "negative": False})
+            "events": [], "unknown_ids": [], "automatic_ids": [], "negative": False})
         event = dict(event, before=item["balance"])
         if event["unknown"]:
             item["unknown_ids"].append(event["id"])
@@ -132,6 +134,7 @@ def ledger(records, *, until=None, strict=False):
             if event["movement"] == "set":
                 # A real stocktake anchors subsequent quantity; older unknown use remains in history.
                 item["unknown_ids"] = []
+                item["automatic_ids"] = []
             if item["balance"] < 0:
                 item["negative"] = True
                 if strict:
@@ -139,15 +142,22 @@ def ledger(records, *, until=None, strict=False):
         if event["minimum"] is not None:
             item["minimum"] = event["minimum"]
         event["after"] = item["balance"]
+        if event['automatic']:
+            item['automatic_ids'].append(event['id'])
         item["events"].append(event)
     for item in items.values():
         item["low"] = item["minimum"] is not None and item["balance"] <= item["minimum"]
         item["complete"] = not item["unknown_ids"] and not item["negative"]
+        item['estimated'] = bool(item['automatic_ids'])
     return {"items": sorted(items.values(), key=lambda x: (x["key"][0], x["unit"])), "issues": issues, "events": events}
 
 
 def validate(room):
-    ledger(records_for(room), until=timezone.now(), strict=True)
+    # Completed input accepts one minute of device clock skew. Those entries
+    # already reserve stock even though today's visible ledger waits for their
+    # timestamp, otherwise several accepted saves can create a later deficit.
+    through = timezone.now() + timedelta(minutes=1)
+    ledger(records_for(room, until=through), until=through, strict=True)
 
 
 def period_movement(item, lower, upper):
@@ -158,6 +168,7 @@ def period_movement(item, lower, upper):
             "received": sum((e["amount"] for e in complete if e["movement"] == "in"), ZERO),
             "adjustments": sum(e["movement"] == "set" for e in complete),
             "unknown": sum(e["unknown"] for e in chosen), "records": len(chosen),
+            "automatic_records": sum(e['automatic'] for e in chosen),
             "ids": [e["id"] for e in chosen]}
 
 
