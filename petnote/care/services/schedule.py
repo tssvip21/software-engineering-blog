@@ -29,7 +29,7 @@ def opportunities(member, start, end, *, now=None):
     routines = list(room.routines.filter(start_date__lte=end).prefetch_related('versions'))
     versions = list(room.module_versions.filter(effective_at__lt=datetime.combine(end+timedelta(days=1), time.min, tz)).order_by('-effective_at','-id'))
     current_enabled = {setting.key for setting in services.read_module_settings(room) if setting.enabled}
-    runs = { (str(r.item_id), r.date):r for r in RoutineRun.objects.filter(item__routine__room=room,date__gte=start,date__lte=end).select_related('activity') }
+    runs = { (str(r.item_id), r.date):r for r in RoutineRun.objects.filter(item__routine__room=room,date__gte=start,date__lte=end).select_related('activity__automatic_occurrence') }
     entries = []
     for offset in range((end-start).days+1):
         day = start+timedelta(days=offset)
@@ -57,38 +57,44 @@ def opportunities(member, start, end, *, now=None):
                 if activity and (activity.module != key or activity.room_id != room.pk or activity.occurred_at > now):
                     activity = None
                 at = datetime.combine(day,time.fromisoformat(snap['at']),tz)
-                done = bool(activity and activity.status == 'done' and (not activity.ended_at or activity.ended_at <= now))
+                automatic = bool(activity and activity.payload.get('_provenance', {}).get('source') == 'automatic')
+                done = bool(activity and not automatic and activity.status == 'done' and (not activity.ended_at or activity.ended_at <= now))
                 skipped = bool(run and run.skipped_at and not activity)
                 paused = key not in enabled and not activity and not skipped
                 due = at <= now and not paused
+                occurrence = getattr(activity, 'automatic_occurrence', None) if automatic else None
+                confirm_url = (reverse('automation_confirm', args=[room.pk, occurrence.pk])
+                               if occurrence and services.can_edit_record(member, activity) else None)
                 entries.append({'key':item['id']+':'+day.isoformat(), 'item_id':item['id'],'routine_id':str(routine.pk),
                     'date':day,'at':at,'name':'공유된 루틴 활동' if mixed_private else snap['name'],
                     'note':'' if mixed_private else snap.get('note',''), 'module':key,'logical_module':logical_module(key),
                     'spec':MODULES[key], 'preset_id':item.get('preset_id'), 'active':bool(activity and activity.status=='active'),
-                    'activity':activity,'done':done,'skipped':skipped,'paused':paused,'due':due,
-                    'state':'완료' if done else '건너뜀' if skipped else '진행 중' if activity else '기능 사용 안 함' if paused else '완료 기록 없음' if due else '예정',
+                    'activity':activity,'done':done,'automatic':automatic,'skipped':skipped,'paused':paused,'due':due,
+                    'state':'자동 기록 · 수행 미확인' if automatic else '완료' if done else '건너뜀' if skipped else '진행 중' if activity else '기능 사용 안 함' if paused else '완료 기록 없음' if due else '예정',
+                    'confirm_url':confirm_url,
                     'record_url':reverse('record_detail',args=[room.pk,activity.pk]) if activity else None})
     return sorted(entries,key=lambda row:(row['at'],row['name'],row['item_id']))
 
 
 def completion_summary(member,start,end,*,now=None):
     rows = opportunities(member,start,end,now=now)
-    eligible = [x for x in rows if x['due'] or x['done'] or x['skipped']]
+    eligible = [x for x in rows if x['due'] or x['done'] or x['automatic'] or x['skipped']]
     by_module = {}
     for row in eligible:
         key = row['logical_module']
-        summary = by_module.setdefault(key,{'module':key,'name':MODULES[key].name,'planned':0,'done':0,'skipped':0,'unrecorded':0,'rows':[]})
+        summary = by_module.setdefault(key,{'module':key,'name':MODULES[key].name,'planned':0,'done':0,'automatic':0,'skipped':0,'unrecorded':0,'rows':[]})
         summary['planned'] += 1
         summary['done'] += int(row['done'])
+        summary['automatic'] += int(row['automatic'])
         summary['skipped'] += int(row['skipped'])
-        summary['unrecorded'] += int(not row['done'] and not row['skipped'])
+        summary['unrecorded'] += int(not row['done'] and not row['automatic'] and not row['skipped'])
         summary['rows'].append(row)
     for item in by_module.values():
         item['percent'] = round(item['done'] / item['planned'] * 100,1) if item['planned'] else None
     return {'rows':rows,'modules':list(by_module.values()),'planned':len(eligible),
-            'done':sum(x['done'] for x in eligible),'skipped':sum(x['skipped'] for x in eligible),
-            'unrecorded':sum(not x['done'] and not x['skipped'] for x in eligible),
-            'basis':'사용자가 설정한 일정 중 시점이 도래했거나 결과를 남긴 항목. 미기록은 미실시로 단정하지 않아요.'}
+            'done':sum(x['done'] for x in eligible),'automatic':sum(x['automatic'] for x in eligible),'skipped':sum(x['skipped'] for x in eligible),
+            'unrecorded':sum(not x['done'] and not x['automatic'] and not x['skipped'] for x in eligible),
+            'basis':'사용자가 설정한 일정 중 시점이 도래했거나 결과를 남긴 항목. 자동 생성은 수행 미확인으로 구분하며, 미기록은 미실시로 단정하지 않아요.'}
 
 
 def relative_date(day,today):

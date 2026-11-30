@@ -130,3 +130,6 @@ if PUBLIC_DEMO:
     CSRF_COOKIE_NAME = "taily_public_demo_csrf"
     SESSION_COOKIE_PATH = "/try/"
     CSRF_COOKIE_PATH = "/try/"
+
+# Separate deployment-only credential; never accept a user session as a scheduler.
+AUTOMATIC_RECORD_CRON_SECRET = os.environ.get("AUTOMATIC_RECORD_CRON_SECRET", "")

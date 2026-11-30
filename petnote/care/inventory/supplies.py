@@ -39,8 +39,9 @@ def hidden_stock_names(member):
     # Past private use remains private after renaming/disconnecting a current item.
     for row in Activity.objects.filter(room=member.room,module__in=('medication','inventory')).values('module','payload'):
         p=row['payload']
-        if row['module']=='medication' and (p.get('_stock') or {}).get('item'):names.add(p['_stock']['item'])
-        if row['module']=='inventory' and (p.get('_supply_private') or p.get('_supply',{}).get('category') in PRIVATE):
+        stock, supply = p.get('_stock'), p.get('_supply')
+        if row['module']=='medication' and isinstance(stock,dict) and stock.get('item'):names.add(stock['item'])
+        if row['module']=='inventory' and (p.get('_supply_private') or isinstance(supply,dict) and supply.get('category') in PRIVATE):
             if p.get('item'):names.add(p['item'])
     return {inventory_ledger.normalized_item(name) for name in names}
 
@@ -90,8 +91,40 @@ def require_record_access(member, record, *, hidden_names=None):
         raise PermissionDenied('이 물품 기록을 볼 수 있는 권한이 없어요.')
 
 
+def catalogue_errors(member, previous, data):
+    """The form and the locked save use the same stock/history constraints."""
+    category = data.get('category')
+    if category not in dict(CATEGORIES):
+        return {}
+    errors = {}
+    if previous:
+        def family(value):
+            return 'food' if value in FOOD else 'private' if value in PRIVATE else value
+        if (family(previous.category) != family(category)
+                and Activity.objects.filter(room=member.room, payload__product_id=str(previous.pk)).exists()):
+            errors['category'] = '사용 이력이 있는 물품은 다른 종류로 바꿀 수 없어요. 새 물품으로 등록해 주세요.'
+        if (previous.stock_item and data.get('stock_item')
+                and previous.stock_unit != data.get('stock_unit')):
+            name = inventory_ledger.normalized_item(previous.stock_item)
+            payloads = Activity.objects.filter(room=member.room, module='inventory',
+                                               status='done', voided=False).values_list('payload', flat=True)
+            if any(inventory_ledger.normalized_item(payload.get('item')) == name for payload in payloads):
+                errors['stock_unit'] = '기존 재고 기록의 단위는 유지해요. 다른 기준은 새 물품과 재고로 등록해 주세요.'
+    if data.get('stock_item'):
+        name = inventory_ledger.normalized_item(data['stock_item'])
+        others = Product.objects.filter(room=member.room).exclude(stock_item='')
+        if previous:
+            others = others.exclude(pk=previous.pk)
+        for other in others.only('stock_item', 'stock_unit', 'category'):
+            if (inventory_ledger.normalized_item(other.stock_item) == name
+                    and (category in PRIVATE) != (other.category in PRIVATE)):
+                errors['stock_item'] = '민감한 물품과 일반 물품의 재고는 별도 이름으로 관리해 주세요.'
+                break
+    return errors
+
+
 class SupplyForm(ProductForm):
-    track_stock=forms.BooleanField(label='이 물품의 재고 관리',required=False,help_text='실제 사용량을 남길 때만 차감해요. 등록만으로 재고나 사용 기록을 만들지 않아요.')
+    track_stock=forms.BooleanField(label='이 물품의 재고 관리',required=False,help_text='기록한 사용량과 켜 둔 자동 기록의 설정량을 차감해요. 자동 기록을 포함한 잔량은 추정값으로 표시해요.')
     class Meta(ProductForm.Meta):
         fields=['name','brand','category','notes','package_label','package_amount','package_unit',*ProductForm.Meta.fields[3:]]
         labels={**ProductForm.Meta.labels,'name':'물품 이름','category':'물품 종류','notes':'물품 메모 (선택)','active':'기록에서 선택할 수 있게 하기'}
@@ -129,11 +162,6 @@ class SupplyForm(ProductForm):
         category=data.get('category')
         if category not in dict(CATEGORIES):return data
         if category in PRIVATE and not can_see_private(self.member):raise PermissionDenied()
-        if self.instance.pk:
-            old=Product.objects.filter(pk=self.instance.pk).values_list('category',flat=True).first()
-            group=lambda c:'food' if c in FOOD else 'private' if c in PRIVATE else c
-            used=Activity.objects.filter(room=self.member.room,payload__product_id=str(self.instance.pk)).exists()
-            if used and group(old)!=group(category):self.add_error('category','사용 이력이 있는 물품은 다른 종류로 바꾸지 않아요. 새 물품으로 등록해 주세요.')
         if category not in FOOD:
             for key in ('energy','protein','fat','grams_per_piece'):data[key]=None
             data.update(energy_basis='100g',protein_kind='min',fat_kind='min')
@@ -163,16 +191,10 @@ class SupplyForm(ProductForm):
             data['stock_item']=' '.join((data.get('stock_item') or data.get('name','')).split())
             if not data.get('stock_unit'):self.add_error('stock_unit','재고의 기준 단위를 선택해 주세요.')
         else:data['stock_item']='';data['stock_unit']=''
-        if self.instance.pk and data.get('track_stock'):
-            old=Product.objects.filter(pk=self.instance.pk).first()
-            if old and old.stock_item and old.stock_unit!=data.get('stock_unit') and inventory_ledger.records_for(self.member.room).filter(module='inventory',payload__item=old.stock_item).exists():
-                self.add_error('stock_unit','기존 재고 기록의 단위는 유지해요. 다른 기준으로 관리하려면 새 물품과 재고를 등록해 주세요.')
-        if data.get('stock_item'):
-            normal=inventory_ledger.normalized_item(data['stock_item'])
-            for other in Product.objects.filter(room=self.member.room).exclude(pk=self.instance.pk).exclude(stock_item=''):
-                if inventory_ledger.normalized_item(other.stock_item)==normal and other.stock_unit==data.get('stock_unit'):
-                    if (category in PRIVATE)!=(other.category in PRIVATE):
-                        self.add_error('stock_item','민감한 물품과 일반 물품의 재고는 별도 이름으로 관리해 주세요.')
+        previous = None if self.instance._state.adding else Product.objects.filter(
+            pk=self.instance.pk, room=self.member.room).first()
+        for field, message in catalogue_errors(self.member, previous, data).items():
+            self.add_error(field, message)
         return data
 
 
@@ -196,12 +218,18 @@ def install_record_fields(form):
     if key=='inventory':q=q.exclude(stock_item='')
     q=q.filter(Q(active=True)|Q(pk=original))
     form.fields['product']=forms.ModelChoiceField(label='등록한 물품 (선택)',queryset=q.order_by('name'),required=False,empty_label='직접 입력',help_text='같은 물품 정보를 다시 입력하지 않아도 돼요.')
+    # The selector and its client metadata describe the same request-time list.
+    # Keep the queryset for live field validation, but do not read it again just
+    # to render choices or find the selected product.
+    catalogue = list(q.order_by('name'))
+    field = form.fields['product']
+    field.choices = [('', field.empty_label), *[(str(p.pk), field.label_from_instance(p)) for p in catalogue]]
     form.fields['product'].widget.attrs['data-supply-module']=key
     from care.inventory import packaging
-    form.fields['product'].widget.attrs['data-supply-options']=json.dumps([{'id':str(p.pk),'name':p.name,'stock_item':p.stock_item,'stock_unit':p.stock_unit,'package':packaging.info(p)} for p in q],ensure_ascii=False)
+    form.fields['product'].widget.attrs['data-supply-options']=json.dumps([{'id':str(p.pk),'name':p.name,'stock_item':p.stock_item,'stock_unit':p.stock_unit,'package':packaging.info(p)} for p in catalogue],ensure_ascii=False)
     if original and 'product' not in form.initial:form.initial['product']=original
     selected=form.data.get('product') if form.is_bound else form.initial.get('product')
-    product=q.filter(pk=selected).first() if selected and _uuid(selected) else None
+    product=next((p for p in catalogue if str(p.pk) == str(selected)), None)
     if product and form.is_bound:
         data=form.data.copy()
         if key=='inventory' and not data.get('item'):data['item']=product.stock_item

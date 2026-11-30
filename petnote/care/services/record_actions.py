@@ -25,10 +25,15 @@ def hash_request(request):
 
 
 def response_for(member,record,*,created,changed=True,message=None):
+    automatic = record.payload.get('_provenance', {}).get('source') == 'automatic'
+    occurrence = getattr(record, 'automatic_occurrence', None) if automatic else None
+    url = reverse('automation_confirm',args=[member.room_id,occurrence.pk]) if occurrence else reverse('record_detail',args=[member.room_id,record.pk])
+    if automatic:
+        message = '자동으로 남긴 기록이 있어요. 실제 수행 여부와 시각을 확인해 주세요.'
     return {'ok':True,'id':str(record.pk),'version':record.version,'module':record.module,
             'created':created,'changed':changed,'status':record.status,
             'message':message or (MODULES[record.module].name+' 시작을 기록했어요.' if record.status=='active' else MODULES[record.module].name+' 기록을 저장했어요.'),
-            'url':reverse('record_detail',args=[member.room_id,record.pk]),
+            'url':url,'requires_confirmation':automatic,
             'undo_url':reverse('quick_undo',args=[member.room_id,record.pk]),'undo_allowed':created,
             'started_at':record.occurred_at.isoformat()}
 
@@ -143,7 +148,8 @@ def perform(member,request):
         original=record.payload
         for spec in MODULES[module].fields:data[spec.key]=original.get(spec.key)
         data.update(fields,status='done',version=record.version,client_key=str(record.client_key),
-                    occurred_at=record.occurred_at.isoformat(),ended_at=at.isoformat(),note=fields.get('note',record.note))
+                    occurred_at=record.occurred_at.isoformat(),ended_at=at.isoformat(),note=fields.get('note',record.note),
+                    performer=fields.get('performer', str(record.performer_id) if record.performer_id else ''))
     if operation=='quick' and not preset and module not in QUICK_WITHOUT_PRESET and not fields:
         raise ValidationError('처음에는 저장 설정을 만들거나 필요한 내용을 입력해 주세요.')
     form=RecordForm(data,room=member.room,module=module,member=member,instance=record,simple=True)
@@ -155,6 +161,8 @@ def perform(member,request):
         raise ValidationError(messages)
     if preset:form.server_metadata['_preset']=snapshot(preset)
     if item:form.server_metadata['_schedule']={'item_id':str(item.pk),'date':day.isoformat(),'name':snap['name']}
+    if item and day != services.local_date(member.room) and not fields.get('occurred_at'):
+        form.server_metadata['_provenance']={'source':'manual','time_basis':'scheduled'}
     if request.get('gps') is not None:
         if module!='walk' or operation!='finish':raise ValidationError('위치 측정 정보는 산책 종료에만 넣을 수 있어요.')
         form.server_metadata['_gps']=gps_metadata(request['gps'])

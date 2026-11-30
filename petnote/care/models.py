@@ -320,3 +320,69 @@ class NoticeDismissal(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["member", "notice_key", "stage"], name="one_notice_ack_per_stage")]
+
+
+class AutomaticRecordRule(models.Model):
+    """Explicit opt-in for one fixed routine task; measurements are never inferred."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    room = models.ForeignKey(Room, on_delete=models.CASCADE, related_name="automatic_rules")
+    item = models.OneToOneField(RoutineItem, on_delete=models.CASCADE, related_name="automatic_rule")
+    configured_by = models.ForeignKey(Membership, on_delete=models.PROTECT, related_name="automatic_rules")
+    enabled = models.BooleanField(default=False)
+    version = models.PositiveIntegerField(default=1)
+    cursor_on = models.DateField(null=True, blank=True)
+    last_checked_at = models.DateTimeField(null=True, blank=True)
+    last_error = models.CharField(max_length=500, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class AutomaticRuleVersion(models.Model):
+    rule = models.ForeignKey(AutomaticRecordRule, on_delete=models.CASCADE, related_name="versions")
+    number = models.PositiveIntegerField()
+    effective_at = models.DateTimeField()
+    snapshot = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["effective_at", "number"]
+        constraints = [models.UniqueConstraint(fields=["rule", "number"], name="one_automatic_rule_version")]
+
+
+class AutomaticOccurrence(models.Model):
+    STATES = (("generated", "자동 기록"), ("confirmed", "직접 확인"),
+              ("suppressed", "생성 제외"), ("manual", "직접 기록 있음"), ("failed", "확인 필요"))
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    rule = models.ForeignKey(AutomaticRecordRule, on_delete=models.CASCADE, related_name="occurrences")
+    day = models.DateField()
+    rule_version = models.ForeignKey(AutomaticRuleVersion, on_delete=models.RESTRICT)
+    due_at = models.DateTimeField()
+    activity = models.OneToOneField(Activity, null=True, blank=True, on_delete=models.SET_NULL, related_name="automatic_occurrence")
+    state = models.CharField(max_length=12, choices=STATES, default="generated")
+    generated_activity_version = models.PositiveIntegerField(default=1)
+    individually_edited = models.BooleanField(default=False)
+    error = models.CharField(max_length=500, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["day", "id"]
+        constraints = [models.UniqueConstraint(fields=["rule", "day"], name="one_automatic_occurrence")]
+
+
+class AutomaticBulkEdit(models.Model):
+    """A room-bound, versioned preview and its durable idempotent result."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    room = models.ForeignKey(Room, on_delete=models.CASCADE, related_name="automatic_bulk_edits")
+    rule = models.ForeignKey(AutomaticRecordRule, on_delete=models.CASCADE, related_name="bulk_edits")
+    actor = models.ForeignKey(Membership, on_delete=models.PROTECT)
+    request_token = models.UUIDField()
+    request_hash = models.CharField(max_length=64)
+    preview = models.JSONField(default=dict)
+    result = models.JSONField(default=dict)
+    expires_at = models.DateTimeField()
+    applied_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["room", "request_token"], name="one_automatic_bulk_request")]

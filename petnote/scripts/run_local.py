@@ -106,10 +106,13 @@ def main(argv=None):
                                  "mode": "demo" if args.demo else "local",
                                  "profile": args.profile}), encoding="utf-8")
     print(f"LOCAL {'DEMO' if args.demo else 'APP'}: http://127.0.0.1:{port}", flush=True)
+    from care.services.automatic_worker import start_worker
+    worker_stop = start_worker()
     try:
         serve(application, host="127.0.0.1", port=port, threads=4,
               max_request_body_size=262144, expose_tracebacks=False)
     finally:
+        worker_stop.set()
         marker.unlink(missing_ok=True)
 
 

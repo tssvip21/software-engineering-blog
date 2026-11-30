@@ -1,0 +1,58 @@
+@font-face{font-family:Manrope;src:local("Manrope"),url("fonts/ManropeLatin.woff2") format("woff2");font-weight:200 800;font-display:swap}
+@scope (.focus-board) {
+
+/* 종합 통계 다섯 카드. 카드마다 옅은 색 면과 그 색의 짙은 잉크를 쓴다. 밝은 화면 하나로 고정 */
+:scope{color-scheme:light;--pg:#F5F5F3;--hair:rgba(20,24,22,.08);--t1:#151917;--t2:#4F5652;--t3:#6B726E;
+--w-bg:#E7F2EC;--w-ink:#165B37;--w-mid:#7FB898;
+--b-bg:#FBEDE5;--b-ink:#7A3414;--b-mid:#E2A487;
+--p-bg:#ECEEF6;--p-ink:#2B3A73;--p-mid:#9AA6D1;
+--c-bg:#FFFFFF;--c-ink:#1F2A24;--c-mid:#CFD6D2;
+--k-bg:#FFFFFF;--k-ink:#1F2A24;--k-mid:#3A72C4;
+--f:"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;--n:"Manrope","Noto Sans KR",system-ui,sans-serif}
+*{box-sizing:border-box}
+:scope{background:var(--pg);color:var(--t1);font-family:var(--f);font-size:14px;line-height:1.5;word-break:keep-all}
+h1,h2,h3,p{margin:0}
+.wrap{max-width:1180px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.intro{padding-block:32px 8px}.intro h1{font-size:24px;font-weight:600}.intro p{color:var(--t2);margin-top:4px;max-width:76ch}
+.cand{padding-block:24px}
+.cap{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin-bottom:12px}
+.cap b{font-family:var(--n);font-size:12px;background:#E3F0E8;color:#1E6B42;padding:2px 8px;border-radius:4px}
+.cap h2{font-size:17px;font-weight:600}.cap p{flex-basis:100%;color:var(--t2);font-size:13.5px}
+.screen{background:#fff;border:1px solid var(--hair);border-radius:18px;padding:28px;box-shadow:0 20px 50px -30px rgba(0,0,0,.25)}
+.top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:20px}
+.top h1{font-size:24px;font-weight:600}.top small{display:block;color:var(--t3);font-size:13px;margin-top:2px}
+.seg{display:flex;background:#F1F2F0;border-radius:8px;padding:2px}.seg a{padding:4px 12px;border-radius:6px;font-size:13px;color:var(--t2)}.seg .on{background:#fff;color:var(--t1);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.ask{display:flex;align-items:center;gap:16px;border:1px solid var(--hair);border-radius:14px;padding:16px 16px 16px 20px;box-shadow:0 8px 24px -14px rgba(0,0,0,.25);margin-bottom:20px}
+.ask div{flex:1;min-width:0}.ask small{color:var(--t3);font-size:12px}.ask p{font-size:15px;margin-top:2px}
+.ask i{flex:none;width:36px;height:36px;border-radius:50%;background:#151917;color:#fff;display:grid;place-items:center;font-style:normal}
+.ex{font-size:11px;color:var(--t3);border:1px dashed #C6CCC8;border-radius:4px;padding:0 5px;margin-left:6px;white-space:nowrap}
+.g{display:grid;gap:16px}
+.A{grid-template-columns:repeat(3,minmax(0,1fr))}.A .k-weight{grid-column:span 2}
+.B{grid-template-columns:repeat(4,minmax(0,1fr))}.B .k-weight{grid-column:span 2;grid-row:span 2}
+.C{grid-template-columns:repeat(4,minmax(0,1fr))}.C .k-weight{grid-column:1/-1}
+.card{border-radius:16px;padding:20px;min-width:0;background:var(--bg);color:var(--ink);border:1px solid var(--hair);display:flex;flex-direction:column;gap:12px}
+.card header{display:flex;justify-content:space-between;align-items:flex-start;gap:8px 12px;flex-wrap:wrap}
+.B .card:not(.k-weight) header,.C .card:not(.k-weight) header{flex-direction:column}.B .card:not(.k-weight) .fig,.C .card:not(.k-weight) .fig{text-align:left}
+.card h4{margin:0;font-size:15px;font-weight:600}
+.card .q{font-size:12px;opacity:.75;margin-top:2px;font-weight:400}
+.card .fig{text-align:right;font-family:var(--n);font-variant-numeric:tabular-nums}
+.card .fig b{font-size:32px;line-height:1;font-weight:700}.card .fig b small{font-size:14px;font-weight:600;margin-left:2px}
+.card .fig span{display:block;font-size:12px;margin-top:4px;opacity:.85;white-space:nowrap}
+.card svg{display:block;width:100%;height:auto}
+.card svg text{font-family:var(--n);font-size:11px;fill:currentColor;opacity:.6}
+.card .foot{font-size:12.5px;opacity:.8;margin-top:auto}
+.leg{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;opacity:.85}.leg i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px}
+.split{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:20px;align-items:start}
+.tbl{font-size:12.5px}.tbl div{display:flex;justify-content:space-between;padding:7px 0;border-top:1px solid color-mix(in srgb,currentColor 14%,transparent)}
+.tbl div:first-child{border-top:0;font-weight:600;padding-top:0}
+.tbl b{font-family:var(--n);font-variant-numeric:tabular-nums;font-weight:600}
+.k-weight{--bg:var(--w-bg);--ink:var(--w-ink);--mid:var(--w-mid)}
+.k-balance{--bg:var(--b-bg);--ink:var(--b-ink);--mid:var(--b-mid)}
+.k-pattern{--bg:var(--p-bg);--ink:var(--p-ink);--mid:var(--p-mid)}
+.k-condition{--bg:var(--c-bg);--ink:var(--c-ink);--mid:var(--c-mid)}
+.k-care{--bg:var(--k-bg);--ink:var(--k-ink);--mid:var(--k-mid)}
+@media (max-width:900px){.A,.B,.C{grid-template-columns:minmax(0,1fr)}.A .k-weight,.B .k-weight,.C .k-weight{grid-column:auto;grid-row:auto}.split{grid-template-columns:minmax(0,1fr)}.screen{padding:16px}}
+
+.top h1{line-height:1.5}.ask a,.seg a,.card h4 a{color:inherit;text-decoration:none}.tbl dl,.tbl dd,.tbl dt {margin:0}.tbl h3{font-size:12.5px}.tbl dl>div:first-child{border-top:1px solid color-mix(in srgb,currentColor 14%,transparent);padding-top:7px}.weight-svg{width:100%}.leg .sw-weight{background:currentColor}.leg .sw-intake{background:var(--mid)}.leg .sw-activity{background:currentColor;opacity:.22}.leg .state-usual{background:#7FB898}.leg .state-different{background:#E0884F}.leg .state-unknown{background:#151917;opacity:.1}.leg .state-conflict{background:#ab643e}.leg .event-medication{background:#3A72C4}.leg .event-hygiene{background:#7FA8E0}.leg .event-cleaning{background:#B9C9E6}.leg .event-environment_change{background:#E0884F}.leg .event-food_change{background:#bd845b}.leg .event-veterinary{background:#836cb0}.leg .event-growth{background:#a9759c}.leg .event-care_change{background:#599a83}
+}
+.overview-module-disclosure>summary{cursor:pointer}.overview-module-disclosure>summary svg{width:16px;vertical-align:middle}.overview-module-disclosure[open]>summary svg{transform:rotate(180deg)}

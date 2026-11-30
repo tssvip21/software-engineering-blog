@@ -1,0 +1,14 @@
+{% extends 'care/base.html' %}
+{% block content %}
+<div class="page-heading"><div><h1>반복 자동 기록</h1><p class="lead">매번 같은 값으로 반복하는 루틴만 자동 기록할 수 있어요. 직접 확인한 기록과 구분해서 표시해요.</p></div></div>
+<div class="module-grid">
+{% for row in rows %}<section class="panel">
+<h2>{{ row.item.routine.name }} · {{ row.module_name }}</h2>
+<p>{{ row.item.routine.at|time:"H:i" }} · {% if not row.item.routine.active %}루틴 중지됨{% elif row.rule.enabled %}자동 기록 켜짐{% else %}자동 기록 꺼짐{% endif %}</p>
+<p>{{ row.summary }}</p>
+{% if row.rule.last_error %}<p role="alert">{{ row.rule.last_error }}</p>{% endif %}
+<div class="form-actions"><a class="button secondary" href="{% url 'automation_edit' room.pk row.item.pk %}">자동 기록 설정</a>
+{% if row.rule %}<a class="button secondary" href="{% url 'automation_bulk' room.pk row.rule.pk %}">기간 일괄 수정</a>{% endif %}</div>
+</section>{% empty %}<section class="panel"><p>먹이·간식·물 교체·물 보충·위생·청소 루틴과 저장 설정을 먼저 만들어 주세요.</p><a class="button secondary" href="{% url 'routines' room.pk %}">루틴으로 가기</a></section>{% endfor %}
+</div>
+{% endblock %}
