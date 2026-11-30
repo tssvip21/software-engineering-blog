@@ -3,7 +3,7 @@ import uuid
 from copy import deepcopy
 
 from django import forms
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -14,6 +14,13 @@ from care.models import Product, RecordPreset
 from care.modules import SELECTABLE_MODULES
 
 PRESET_MODULES = {'meal','treat','water','play','training','hygiene','cleaning','medication','veterinary','sleep'}
+
+
+def visible_presets(member):
+    """Keep legacy product links inside the same room and product privacy policy."""
+    from care.inventory.supplies import visible_products
+    return RecordPreset.objects.filter(room=member.room, module__in=services.visible_modules(member)).filter(
+        Q(product__isnull=True) | Q(product__in=visible_products(member)))
 
 
 class PresetForm(forms.Form):
@@ -75,9 +82,9 @@ def save_preset(member,module,form,instance=None,*,_receipt=False):
     else:preset=RecordPreset(room=member.room,module=module)
     product=data.get('product')
     if product:
-        from care.inventory.supplies import USES
+        from care.inventory.supplies import USES, visible_products
         allowed = (module, 'both') if module in ('meal', 'treat') else USES.get(module, ())
-        product = Product.objects.filter(pk=product.pk, room=member.room, category__in=allowed).first()
+        product = visible_products(member).filter(pk=product.pk, category__in=allowed).first()
         if product is None or (not product.active and product.pk != preset.product_id):
             raise ValidationError('사용 중인 이 공간의 제품을 다시 골라 주세요.')
     preset.title=data['title'];preset.product=product;preset.active=data['active'];preset.is_default=data['is_default']
@@ -105,9 +112,11 @@ def snapshot(preset):
 def input_for(member,module,preset=None,*,at=None):
     """Server-specified defaults only. User measurement values are never guessed."""
     at=at or timezone.now()
-    data={'client_key':str(uuid.uuid4()),'status':'done','occurred_at':at.astimezone().isoformat(timespec='seconds'),
+    data={'client_key':str(uuid.uuid4()),'status':'done','occurred_at':at.astimezone().isoformat(),
           'performer':str(member.pk),'note':''}
     if preset:
+        if not visible_presets(member).filter(pk=preset.pk, module=module).exists():
+            raise PermissionDenied('이 저장 설정의 물품을 사용할 권한이 없어요.')
         data.update(deepcopy(preset.data))
         if preset.product_id:data['product']=str(preset.product_id)
     else:

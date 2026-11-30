@@ -92,7 +92,9 @@ def revoke_invitation(member, invite_id):
 def change_member(member, target_id, action, revoke_links=False):
     member = fresh_member(member)
     require_owner(member)
-    target = Membership.objects.get(pk=target_id, room=member.room, active=True)
+    target = Membership.objects.filter(pk=target_id, room=member.room, active=True).first()
+    if target is None:
+        raise Conflict("구성원의 참여 상태가 바뀌었어요. 최신 구성원 목록을 확인해 주세요.")
     if target.role == "owner":
         raise ValidationError("방장의 권한은 이 메뉴에서 바꿀 수 없어요.")
     if action == "promote":

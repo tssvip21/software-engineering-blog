@@ -28,6 +28,24 @@ class LocalDateTimeInput(forms.DateTimeInput):
         super().__init__(*args, **kwargs)
 
 
+class RecordDateTimeField(forms.DateTimeField):
+    """An unchanged displayed time retains the stored instant and precision."""
+    retained_value = None
+
+    def to_python(self, value):
+        if self.retained_value is not None and isinstance(value, str):
+            displayed = self.widget.format_value(self.prepare_value(self.retained_value))
+            unchanged = {displayed}
+            # datetime-local may normalize an exact zero-second value to minutes.
+            if '%S' in (getattr(self.widget, 'format', None) or '') and displayed.endswith(':00'):
+                unchanged.add(displayed[:-3])
+            if value.strip() in unchanged:
+                # Resolve this before parsing a naive local time, which also
+                # keeps existing instants editable during a repeated DST hour.
+                return self.retained_value
+        return super().to_python(value)
+
+
 class RoomForm(forms.ModelForm):
     breed_key = forms.ChoiceField(label="품종 (선택)", required=False)
     size_origin = forms.ChoiceField(label="체격 선택 방법", choices=[("auto", "품종 자료로 제안"), ("manual", "직접 선택")], required=False)
@@ -155,7 +173,7 @@ class RecordForm(forms.Form):
     version = forms.IntegerField(widget=forms.HiddenInput, required=False)
     routine_item = forms.UUIDField(widget=forms.HiddenInput, required=False)
     routine_date = forms.DateField(widget=forms.HiddenInput, required=False)
-    occurred_at = forms.DateTimeField(label="돌봄하거나 측정한 시각", widget=LocalDateTimeInput(), input_formats=["%Y-%m-%dT%H:%M", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S"])
+    occurred_at = RecordDateTimeField(label="돌봄하거나 측정한 시각", widget=LocalDateTimeInput(), input_formats=["%Y-%m-%dT%H:%M", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S"])
     status = forms.ChoiceField(label="상태")
     def __init__(self, *args, room, module, member, instance=None, quick=False, simple=False, **kwargs):
         self.simple = simple or bool(instance and instance.payload.get("_schema") == 7)
@@ -185,7 +203,11 @@ class RecordForm(forms.Form):
         if len(self.spec.statuses) == 1:
             self.fields["status"].widget = forms.HiddenInput()
         if module in ("walk", "play", "training", "shedding"):
-            self.fields["ended_at"] = forms.DateTimeField(label="종료 시각 (선택)", required=False, widget=LocalDateTimeInput(), help_text="아직 진행 중이면 비워 두세요.")
+            self.fields["ended_at"] = RecordDateTimeField(label="종료 시각 (선택)", required=False, widget=LocalDateTimeInput(), help_text="아직 진행 중이면 비워 두세요.")
+        if instance:
+            self.fields['occurred_at'].retained_value = instance.occurred_at
+            if 'ended_at' in self.fields:
+                self.fields['ended_at'].retained_value = instance.ended_at
         if module in ("meal", "treat"):
             original = instance.payload.get("product_id") if instance else None
             selected = Q(active=True, category__in=(module, "both"))

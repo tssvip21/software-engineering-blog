@@ -11,7 +11,7 @@ from django.urls import reverse
 from care import services
 from care.forms import ProductForm
 from care.inventory import ledger as inventory_ledger
-from care.models import Activity, Product
+from care.models import Activity, Product, RecordPreset
 from care.services.profiles import apply_once
 
 FOOD=('meal','treat','both')
@@ -98,6 +98,12 @@ def catalogue_errors(member, previous, data):
         return {}
     errors = {}
     if previous:
+        if previous.category != category:
+            linked_modules = RecordPreset.objects.filter(
+                room=member.room, product=previous).values_list('module', flat=True)
+            if any(category not in ((module, 'both') if module in ('meal', 'treat') else USES.get(module, ()))
+                   for module in linked_modules):
+                errors['category'] = '연결된 저장 설정에서 사용할 수 없는 종류예요. 저장 설정의 물품 연결을 먼저 바꿔 주세요.'
         def family(value):
             return 'food' if value in FOOD else 'private' if value in PRIVATE else value
         if (family(previous.category) != family(category)

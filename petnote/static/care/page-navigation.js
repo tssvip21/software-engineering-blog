@@ -25,7 +25,10 @@
   let displayedURL = location.href;
   const positions = new Map();
   const originalScrollRestoration = history.scrollRestoration;
-  history.scrollRestoration = "manual";
+  let historyActive = Number.isInteger(history.state?.petnoteNavigation?.index);
+  function setScrollRestoration(mode) {
+    if (history.scrollRestoration !== mode) history.scrollRestoration = mode;
+  }
   function rememberPosition() {
     positions.set(currentIndex, [scrollX, scrollY]);
     if (positions.size > 50) positions.delete(positions.keys().next().value);
@@ -56,11 +59,13 @@
     if (location.href !== displayedURL) return;
     rememberPosition();
     const previous = history.state && typeof history.state === "object" ? history.state : {};
+    const saved = previous.petnoteNavigation;
+    if (saved?.index === currentIndex && Array.isArray(saved.scroll) && saved.scroll.length === 2 &&
+        saved.scroll[0] === scrollX && saved.scroll[1] === scrollY) return;
     history.replaceState({...previous, petnoteNavigation: {
       index: currentIndex, scroll: [scrollX, scrollY],
     }}, "", displayedURL);
   }
-  if (pageURL(location.href)) savePosition();
 
   function unsaved() {
     return Boolean(window.PetnoteForms?.hasUnsavedChanges());
@@ -178,6 +183,10 @@
       const page = new DOMParser().parseFromString(html, "text/html");
       if (!compatible(page)) { fallback(url.href, options.history === "none"); return; }
       const next = document.importNode(page.getElementById("main"), true);
+      // Native visits need no history writes. Firefox also counts restoration
+      // setters toward its navigation limit, so activate only for a body swap.
+      setScrollRestoration("manual");
+      historyActive = true;
       if (options.history !== "none") {
         savePosition();
         if (options.history === "replace") history.replaceState(
@@ -241,10 +250,10 @@
   }, true);
   window.addEventListener("pagehide", () => {
     cancel();
-    history.scrollRestoration = originalScrollRestoration;
+    if (historyActive) setScrollRestoration(originalScrollRestoration);
   });
   window.addEventListener("pageshow", () => {
-    history.scrollRestoration = "manual";
+    if (historyActive) setScrollRestoration("manual");
     clearPending();
     displayedURL = location.href;
   });

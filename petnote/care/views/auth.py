@@ -100,10 +100,15 @@ def google_callback(request):
                     "client_secret": settings.GOOGLE_CLIENT_SECRET, "redirect_uri": settings.GOOGLE_REDIRECT_URI,
                     "grant_type": "authorization_code", "code_verifier": attempt["verifier"]}, timeout=(5, 15))
         response.raise_for_status()
-        encoded = response.json().get("id_token", "")
-        if not encoded or len(encoded) > 30000:
+        token_response = response.json()
+        if not isinstance(token_response, dict):
+            raise ValueError("Invalid token response")
+        encoded = token_response.get("id_token", "")
+        if not isinstance(encoded, str) or not encoded or len(encoded) > 30000:
             raise ValueError("Missing identity token")
         claims = id_token.verify_oauth2_token(encoded, BoundedGoogleRequest(), settings.GOOGLE_CLIENT_ID)
+        if not isinstance(claims, dict):
+            raise ValueError("Invalid identity claims")
         if not hmac.compare_digest(str(claims.get("nonce", "")), attempt["nonce"]):
             raise ValueError("Invalid identity nonce")
         if claims.get("iss") not in ("accounts.google.com", "https://accounts.google.com"):

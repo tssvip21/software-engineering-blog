@@ -102,7 +102,8 @@ def member_change(request, room_id, member_id):
         messages.success(request, "참여자 권한을 변경했어요.")
     except ValidationError as exc:
         if request.headers.get("X-Taily-UI") == "1":
-            return JsonResponse({"ok": False, "message": " ".join(exc.messages)}, status=400)
+            return JsonResponse({"ok": False, "message": " ".join(exc.messages)},
+                                status=409 if isinstance(exc, services.Conflict) else 400)
         messages.error(request, " ".join(exc.messages))
     return redirect("members", room_id=room.pk)
 

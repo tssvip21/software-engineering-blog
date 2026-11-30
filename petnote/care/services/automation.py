@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 
 from django.core import signing
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import transaction
+from django.db import connection, transaction
 from django.utils import timezone
 
 from care import services
@@ -192,7 +192,7 @@ def _generate(rule, member, day, due, version, now):
     return True
 
 
-def catch_up_rule(rule_id, *, now=None, max_days=366, force=False, deadline=None):
+def catch_up_rule(rule_id, *, now=None, max_days=366, force=False, deadline=None, skip_locked=False):
     now = now or timezone.now()
     reference = AutomaticRecordRule.objects.filter(pk=rule_id).values("room_id", "enabled", "last_checked_at").first()
     if (not reference or not reference["enabled"] or
@@ -201,12 +201,18 @@ def catch_up_rule(rule_id, *, now=None, max_days=366, force=False, deadline=None
     # Leave the no-work path outside atomic(): SQLite uses BEGIN IMMEDIATE, so
     # entering that transaction would lock writers even without SELECT FOR UPDATE.
     return _catch_up_rule(rule_id, reference["room_id"], now=now,
-                          max_days=max(1, min(int(max_days), 3660)), force=force, deadline=deadline)
+                          max_days=max(1, min(int(max_days), 3660)), force=force, deadline=deadline,
+                          skip_locked=skip_locked)
 
 
 @transaction.atomic
-def _catch_up_rule(rule_id, room_id, *, now, max_days, force, deadline):
-    if not Room.objects.select_for_update().filter(pk=room_id, archived_at__isnull=True).exists():
+def _catch_up_rule(rule_id, room_id, *, now, max_days, force, deadline, skip_locked):
+    # Automatic callers can revisit a busy room next cycle. They must not spend
+    # the whole scheduling budget waiting while unrelated rooms remain due.
+    rooms = Room.objects.select_for_update(
+        skip_locked=skip_locked and connection.features.has_select_for_update_skip_locked,
+    )
+    if not rooms.filter(pk=room_id, archived_at__isnull=True).exists():
         return {"created": 0, "errors": 0}
     reference = AutomaticRecordRule.objects.select_related("configured_by__room", "item").filter(pk=rule_id).first()
     if (not reference or not reference.enabled or
@@ -277,13 +283,9 @@ def _catch_up_rule(rule_id, room_id, *, now, max_days, force, deadline):
 
 def catch_up_room(room_id, *, now=None, max_days=366, force=False):
     """Shared by the worker and a room-entry catch-up hook; no browser is required."""
-    totals = {"created": 0, "errors": 0}
-    for rule_id in AutomaticRecordRule.objects.filter(room_id=room_id, enabled=True,
-            room__archived_at__isnull=True).values_list("pk", flat=True):
-        result = catch_up_rule(rule_id, now=now, max_days=max_days, force=force)
-        for key in totals:
-            totals[key] += result[key]
-    return totals
+    from care.services.automatic_worker import run_cycle
+
+    return run_cycle(room_id=room_id, now=now, max_days=max_days, force=force)
 
 
 @transaction.atomic
