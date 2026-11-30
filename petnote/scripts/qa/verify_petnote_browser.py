@@ -250,6 +250,10 @@ def create_records(page, root, modules, passed):
             passed("끝나지 않은 수면 기록 안내")
             start = datetime.fromisoformat(form.locator('[name="occurred_at"]').input_value())
             fill(form, "occurred_at", (start - timedelta(hours=2)).isoformat(timespec="minutes"))
+        # The overview compares complete local days. Exercise backdated entry
+        # through the real form so its graphs contain saved observations.
+        occurred = datetime.fromisoformat(form.locator('[name="occurred_at"]').input_value())
+        fill(form, "occurred_at", (occurred - timedelta(days=1)).isoformat(timespec="minutes"))
         form.get_by_role("button", name="기록 저장").click()
         expect(page.locator(".record-note")).to_contain_text(note)
         assert "/records/" in page.url
@@ -359,6 +363,54 @@ def check_sharing(browser, page, root, saved, passed):
     guest.close()
 
 
+def summary_bounds(page):
+    """Check the actual five cards and uncut advice above the fixed mobile dock."""
+    return page.evaluate("""() => {
+        const board = document.querySelector('[aria-label="종합 통계"]');
+        const dock = document.querySelector('.mobile-dock');
+        const dockBox = dock?.getBoundingClientRect();
+        const limit = dockBox?.height ? dockBox.top : innerHeight;
+        const items = [board, board.querySelector('.focus-advice'), ...board.querySelectorAll('[data-focus]')];
+        return {
+            width: innerWidth, height: innerHeight, bottom: limit,
+            overflow: document.documentElement.scrollWidth - innerWidth,
+            items: items.map(item => {
+                const box = item.getBoundingClientRect();
+                return {key: item.dataset.focus || (item === board ? 'board' : 'advice'),
+                    top: box.top, bottom: box.bottom, left: box.left, right: box.right,
+                    clipped: item.scrollHeight > item.clientHeight + 1};
+            })
+        };
+    }""")
+
+
+def check_summary_viewport(page, root, passed, *, empty=False):
+    for width, height in ((390, 844), (360, 780)):
+        page.set_viewport_size({"width": width, "height": height})
+        go(page, root + "overview/?days=7&layout=mobile")
+        page.evaluate("document.fonts.ready")
+        expect(page.locator('[aria-label="종합 통계"] [data-focus]')).to_have_count(5)
+        if not empty:
+            expect(page.locator('[data-source-chart] svg')).to_have_count(5)
+        geometry = summary_bounds(page)
+        assert geometry["overflow"] <= 1, geometry
+        for item in geometry["items"]:
+            assert 0 <= item["top"] < item["bottom"] <= geometry["bottom"] + 1, geometry
+            assert 0 <= item["left"] < item["right"] <= width + 1 and not item["clipped"], geometry
+        print("overview-geometry " + json.dumps({"browser": page.context.browser.browser_type.name,
+              "empty": empty, **geometry}, ensure_ascii=False), flush=True)
+        if not empty:
+            page.get_by_role("link", name="체중 변화", exact=True).click()
+            evidence = page.locator("#integrated-dialog")
+            expect(evidence).to_be_visible()
+            expect(evidence.locator(".integrated-evidence-period")).to_be_visible()
+            evidence.get_by_role("button", name="기록 근거 닫기").click()
+            expect(evidence).not_to_be_visible()
+        passed(f"{width}×{height} {'빈' if empty else '기록이 있는'} 종합 통계 다섯 항목과 조언을 스크롤 없이 확인")
+    page.set_viewport_size({"width": 1440, "height": 950})
+    go(page, root + "?layout=desktop")
+
+
 def check_summary(page, root, passed):
     for days in (7, 30, 90):
         go(page, root + "overview/?days=" + str(days))
@@ -371,6 +423,7 @@ def check_summary(page, root, passed):
         for title in ("체중 변화", "생활 균형", "생활 패턴", "몸 상태", "돌봄 변화"):
             expect(board.get_by_role("heading", name=title, exact=True)).to_be_visible()
         passed(f"최근 {days}일 통계 기간 선택")
+    check_summary_viewport(page, root, passed)
     for layout, width, height in (("desktop", 1440, 950), ("mobile", 390, 844)):
         page.set_viewport_size({"width": width, "height": height})
         go(page, root + f"overview/?days=7&layout={layout}")
@@ -424,6 +477,7 @@ def exercise(browser, passed, failed):
     page.on("dialog", lambda dialog: dialog.accept())
     root, cookie = open_account(page, passed)
     modules = enable_modules(browser, root, cookie, passed)
+    check_summary_viewport(page, root, passed, empty=True)
     saved = create_records(page, root, modules, passed)
     check_history(page, root, saved, passed)
     check_sharing(browser, page, root, saved, passed)
