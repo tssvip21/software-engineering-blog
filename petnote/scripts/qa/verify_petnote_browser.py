@@ -123,6 +123,20 @@ def check_landing(page, passed):
     passed("첫 화면 예시와 반응형 배치 및 동작 줄이기")
 
     page.emulate_media(reduced_motion="no-preference")
+    for width in (320, 390, 844):
+        page.set_viewport_size({"width": width, "height": 740})
+        go(page, "/")
+        expect(page.locator(".cover-story.is-pinned")).to_have_count(0)
+        expect(page.locator(".stage > .card:visible")).to_have_count(0)
+        sections = page.locator(".hero, .cover-destination, .care-guide, #spaces")
+        bounds = sections.evaluate_all("els => els.map(el => el.getBoundingClientRect().toJSON())")
+        assert len(bounds) == 4 and all(b["height"] > 0 for b in bounds)
+        assert all(b["bottom"] <= following["top"] + 1 for b, following in zip(bounds, bounds[1:]))
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), width
+        page.locator("#cover-stats-title").scroll_into_view_if_needed()
+        expect(page.locator(".win .card:visible")).to_have_count(5)
+        assert page.locator(".cover-story").evaluate("el => el.getAnimations({subtree:true}).length") == 0
+    passed("모바일에서 표지·통계·안내·돌봄 공간 순서로 바로 스크롤")
     page.set_viewport_size({"width": 1280, "height": 720})
     go(page, "/")
     story = page.locator(".cover-story.is-pinned")
