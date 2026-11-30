@@ -54,5 +54,52 @@ h1,h2,h3,p{margin:0}
 @media (max-width:900px){.A,.B,.C{grid-template-columns:minmax(0,1fr)}.A .k-weight,.B .k-weight,.C .k-weight{grid-column:auto;grid-row:auto}.split{grid-template-columns:minmax(0,1fr)}.screen{padding:16px}}
 
 .top h1{line-height:1.5}.ask a,.seg a,.card h4 a{color:inherit;text-decoration:none}.tbl dl,.tbl dd,.tbl dt {margin:0}.tbl h3{font-size:12.5px}.tbl dl>div:first-child{border-top:1px solid color-mix(in srgb,currentColor 14%,transparent);padding-top:7px}.weight-svg{width:100%}.leg .sw-weight{background:currentColor}.leg .sw-intake{background:var(--mid)}.leg .sw-activity{background:currentColor;opacity:.22}.leg .state-usual{background:#7FB898}.leg .state-different{background:#E0884F}.leg .state-unknown{background:#151917;opacity:.1}.leg .state-conflict{background:#ab643e}.leg .event-medication{background:#3A72C4}.leg .event-hygiene{background:#7FA8E0}.leg .event-cleaning{background:#B9C9E6}.leg .event-environment_change{background:#E0884F}.leg .event-food_change{background:#bd845b}.leg .event-veterinary{background:#836cb0}.leg .event-growth{background:#a9759c}.leg .event-care_change{background:#599a83}
+@media (min-width:901px) and (max-height:900px){
+  .screen{padding:16px}
+  .top{margin-bottom:8px}
+  .ask{padding:10px 14px;margin-bottom:8px}
+  .g{gap:10px}
+  .card{padding:12px;gap:8px}
+  .card .q,.card .foot{display:none}
+  .card header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:3px 8px}
+  .card header>div:first-child{grid-column:1;grid-row:1}
+  .card .fig{display:contents}
+  .card .fig b{grid-column:2;grid-row:1;text-align:right;font-size:28px;line-height:1}
+  .card .fig span{grid-column:1/-1;grid-row:2;text-align:right;font-size:11px;line-height:1.35;margin:0;white-space:normal}
+  .split{gap:14px}
+}
+@media (max-width:700px){
+  .screen{padding:12px;border-radius:14px}
+  .top{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:3px 8px;margin-bottom:9px}
+  .top>div{display:contents}
+  .top h1{grid-column:1;grid-row:1;font-size:20px;line-height:1.3}
+  .top small{grid-column:1/-1;grid-row:2;font-size:11px;line-height:1.35;margin:0}
+  .seg{grid-column:2;grid-row:1}
+  .seg a{display:grid;place-items:center;min-width:36px;min-height:36px;padding:3px 7px;font-size:12px}
+  .ask{gap:8px;padding:9px 10px;margin-bottom:9px;border-radius:11px}
+  .ask small{font-size:11px}
+  .ask p{font-size:13px;line-height:1.4;margin-top:2px;overflow-wrap:anywhere}
+  .ask i{width:30px;height:30px}
+  .g{gap:7px;grid-template-columns:minmax(0,1fr)}
+  .A .k-weight{grid-column:auto}
+  .card{position:relative;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:center;gap:5px 12px;min-height:72px;padding:9px 10px;border-radius:11px}
+  .card header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 6px;min-width:0}
+  .card header>div:first-child{grid-column:1;grid-row:1}
+  .card h4{font-size:13px;line-height:1.3}
+  .card h4 a::after{content:"";position:absolute;inset:0;border-radius:inherit}
+  .card h4 a:focus-visible::after{outline:2px solid currentColor;outline-offset:2px}
+  .card .fig{display:contents;text-align:left}
+  .card .fig b{grid-column:2;grid-row:1;text-align:right;font-size:22px;line-height:1.1;overflow-wrap:anywhere}
+  .card .fig b small{font-size:12px}
+  .card .fig span{grid-column:1/-1;grid-row:2;font-size:11px;line-height:1.25;margin:0;white-space:normal;overflow-wrap:anywhere}
+  .card .q,.card .foot,.card .leg,.weight-table{display:none}
+  .split{display:block;min-width:0}
+  .card [data-source-chart]{min-width:0;font-size:11px;line-height:1.4}
+  .card svg{width:100%;height:56px}
+  /* These are summary sparklines; the linked evidence retains the axis values,
+     category labels, legends and full comparison tables at readable sizes. */
+  .card svg text{display:none}
+  .card .focus-empty{font-size:11px;line-height:1.4}
+}
 }
 .overview-module-disclosure>summary{cursor:pointer}.overview-module-disclosure>summary svg{width:16px;vertical-align:middle}.overview-module-disclosure[open]>summary svg{transform:rotate(180deg)}

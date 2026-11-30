@@ -12,6 +12,7 @@ def main():
     for arguments in (
         ("check", "--deploy", "--fail-level", "ERROR"),
         ("migrate", "--check", "--noinput"),
+        ("check_data_api_protection",),
     ):
         subprocess.run([sys.executable, "manage.py", *arguments], check=True)
 
