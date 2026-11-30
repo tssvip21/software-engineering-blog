@@ -43,7 +43,7 @@ def weight_view(card, balance, report):
         lo, hi = max(0, lo - pad), hi + pad
         for n in (lo, (lo + hi) / 2, hi):
             graph["ticks"].append({"y": round(82 - (n-lo)/(hi-lo)*72, 2), "label": display(n)})
-        prev = None
+        prev, last_date = None, start
         for p in points:
             date, n = day(p["date"]), p["value"]
             dot = {"x": px(date), "y": round(82 - (n-lo)/(hi-lo)*72, 2), "title": f'{stamp(date)} · {display(n)} kg'}

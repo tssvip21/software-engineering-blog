@@ -187,9 +187,11 @@ class RecordForm(forms.Form):
         if module in ("walk", "play", "training", "shedding"):
             self.fields["ended_at"] = forms.DateTimeField(label="종료 시각 (선택)", required=False, widget=LocalDateTimeInput(), help_text="아직 진행 중이면 비워 두세요.")
         if module in ("meal", "treat"):
-            products = Product.objects.filter(room=room).filter(Q(category__in=(module, "both")))
             original = instance.payload.get("product_id") if instance else None
-            products = products.filter(Q(active=True) | Q(pk=original)) if original else products.filter(active=True)
+            selected = Q(active=True, category__in=(module, "both"))
+            if original:
+                selected |= Q(pk=original, category__in=("meal", "treat", "both"))
+            products = Product.objects.filter(room=room).filter(selected)
             self.fields["product"] = forms.ModelChoiceField(label="저장한 제품 선택", queryset=products.order_by("name"), required=False, empty_label="제품을 고르지 않고 기록", help_text="영양 정보를 모르면 열량은 비워 두고 기록만 저장해요.")
         for spec in self.spec.fields:
             self.fields[spec.key] = input_field(spec)
@@ -285,6 +287,18 @@ class RecordForm(forms.Form):
 
     def detail_has_errors(self):
         return any(field.errors for field in self.detail_visible_fields())
+
+    def clean_occurred_at(self):
+        value = self.cleaned_data["occurred_at"]
+        if not 1970 <= value.year < 9999:
+            raise ValidationError("기록 날짜는 1970년 이후의 올바른 날짜로 입력해 주세요.")
+        return value
+
+    def clean_ended_at(self):
+        value = self.cleaned_data.get("ended_at")
+        if value and not 1970 <= value.year < 9999:
+            raise ValidationError("종료 날짜를 다시 확인해 주세요.")
+        return value
 
     def clean(self):
         data = super().clean()

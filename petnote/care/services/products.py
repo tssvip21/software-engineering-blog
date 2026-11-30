@@ -27,6 +27,10 @@ def save_product(member, form, product_id=None, *, _receipt=False):
         product.version += 1
     else:
         product = Product(room=member.room)
+    from care.inventory.supplies import catalogue_errors
+    errors = catalogue_errors(member, product if product_id else None, form.cleaned_data)
+    if errors:
+        raise ValidationError(errors)
     for key in form.Meta.fields:
         setattr(product, key, form.cleaned_data[key])
     product.full_clean()

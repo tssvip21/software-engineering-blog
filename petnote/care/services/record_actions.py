@@ -148,7 +148,8 @@ def perform(member,request):
         original=record.payload
         for spec in MODULES[module].fields:data[spec.key]=original.get(spec.key)
         data.update(fields,status='done',version=record.version,client_key=str(record.client_key),
-                    occurred_at=record.occurred_at.isoformat(),ended_at=at.isoformat(),note=fields.get('note',record.note))
+                    occurred_at=record.occurred_at.isoformat(),ended_at=at.isoformat(),note=fields.get('note',record.note),
+                    performer=fields.get('performer', str(record.performer_id) if record.performer_id else ''))
     if operation=='quick' and not preset and module not in QUICK_WITHOUT_PRESET and not fields:
         raise ValidationError('처음에는 저장 설정을 만들거나 필요한 내용을 입력해 주세요.')
     form=RecordForm(data,room=member.room,module=module,member=member,instance=record,simple=True)

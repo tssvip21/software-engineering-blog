@@ -56,6 +56,11 @@ def _save_activity_locked(member, module, form, activity_id=None):
     if not form.is_valid():
         raise ValidationError("입력값을 확인해 주세요.")
     data, payload = form.cleaned_data, form.cleaned_payload()
+    if module == "inventory":
+        from care.inventory.supplies import require_record_access
+        # A validated form can outlive a privacy change in another request.
+        # Recheck its target while holding the same room lock as that change.
+        require_record_access(member, Activity(room=member.room, module=module, payload=payload))
     activity = None
     if activity_id:
         activity = Activity.objects.select_for_update().filter(pk=activity_id, room=member.room, module=module).first()
@@ -118,9 +123,10 @@ def _save_activity_locked(member, module, form, activity_id=None):
         snapshot = None
         if product:
             product = Product.objects.filter(pk=product.pk, room=member.room).first()
-            if product is None:
-                raise ValidationError("이 공간에 등록한 제품을 선택해 주세요.")
-            same_product = bool(activity and activity.payload.get("product_id") == str(product.pk))
+            same_product = bool(product and activity and activity.payload.get("product_id") == str(product.pk))
+            historical_food = same_product and product.category in ("meal", "treat", "both")
+            if product is None or (product.category not in (module, "both") and not historical_food):
+                raise ValidationError("이 기록에 사용할 수 있는 먹이 제품을 다시 선택해 주세요.")
             if not product.active and not same_product:
                 raise ValidationError("사용 중인 제품을 선택해 주세요.")
             snapshot = activity.nutrition.get("snapshot") if same_product and not data.get("refresh_product") else product_snapshot(product)

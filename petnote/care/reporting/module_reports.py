@@ -441,7 +441,12 @@ def build_report(member,days=7,*,end=None,records=None,module=None):
             query = query.filter(occurred_at__gte=lower, occurred_at__lt=upper)
         # These calculations never display the author. Keep row data without
         # materializing a joined membership for every historical activity.
-        records=list(query.order_by('occurred_at','created_at','id'))
+        if comparison_only:
+            records=list(query.order_by('occurred_at','created_at','id'))
+        else:
+            from .history import report_records
+            records=report_records(query, room=room, enabled=enabled, start=start,
+                                   end=end, days=days, now=now, today=today)
     from care.inventory.supplies import filter_rows
     rows=filter_rows(member,eligible(records,room.pk,allowed,now))
     # Scheduled automatic entries are not observations or completed care.
