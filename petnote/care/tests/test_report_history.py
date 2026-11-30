@@ -1,0 +1,136 @@
+"""A bounded report load must equal the same report over complete authorized history."""
+from datetime import datetime, time, timedelta
+from unittest.mock import patch
+from zoneinfo import ZoneInfo
+
+from django.utils import timezone
+
+from care import services
+from care.models import Activity, Product
+from care.reporting.module_reports import build_report
+
+from .test_functional import CareCase
+
+
+class ReportHistoryTests(CareCase):
+    def setUp(self):
+        super().setUp()
+        self.end = services.local_date(self.room)-timedelta(days=1)
+
+    def record(self, module, days_ago, *, at=None, ended=None, **payload):
+        at = at or datetime.combine(self.end-timedelta(days=days_ago), time(12), ZoneInfo(self.room.timezone))
+        return Activity.objects.create(room=self.room, author=self.owner, module=module,
+                                       occurred_at=at, ended_at=ended, payload=payload, status="done")
+
+    def assert_matches_history(self, *, member=None, days=7, end=None):
+        member, end = member or self.owner, end or self.end
+        complete = list(Activity.objects.filter(room=self.room).order_by("occurred_at", "created_at", "id"))
+        expected = build_report(member, days, end=end, records=complete)
+        with patch.object(Activity, "from_db", wraps=Activity.from_db) as loaded:
+            actual = build_report(member, days, end=end)
+        self.assertEqual(actual, expected)
+        return actual, loaded.call_count
+
+    def test_old_unlinked_daily_records_do_not_grow_materialization(self):
+        at = datetime.combine(self.end-timedelta(days=200), time(12), ZoneInfo(self.room.timezone))
+        Activity.objects.bulk_create([
+            Activity(room=self.room, author=self.owner, module="meal",
+                     occurred_at=at+timedelta(minutes=i), payload={"quantity": "20", "unit": "g"})
+            for i in range(600)
+        ])
+        for offset in range(14):
+            self.record("meal", offset, quantity="20", consumed="15", unit="g")
+        result, loaded = self.assert_matches_history()
+        self.assertEqual(result["record_count"], 7)
+        self.assertLessEqual(loaded, 16)
+
+    def test_old_weights_bcs_measurement_interval_and_legacy_overlap_are_preserved(self):
+        self.record("weight", 150, weight="invalid", unit="kg", bcs="4", bcs_by="vet")
+        self.record("weight", 90, weight="8", unit="kg")
+        self.record("weight", 60, weight="8.2", unit="kg")
+        self.record("meal", 80, quantity="30", consumed="25", unit="g")
+        self.record("observation", 80, category="food_change", detail="먹이 종류 변경")
+        self.record("reproduction", 70, kind="growth", detail="이전 생활 기록")
+        # Existing records can precede today's duration validation rules.
+        self.record("walk", 100, minutes=str(20*24*60))
+        self.record("walk", 95, minutes="10",
+                    ended=datetime.combine(self.end-timedelta(days=85), time(12), ZoneInfo(self.room.timezone)))
+        self.record("walk", 120, minutes="10",
+                    ended=datetime.combine(self.end-timedelta(days=120), time(12, 10), ZoneInfo(self.room.timezone)))
+        result, _ = self.assert_matches_history()
+        self.assertEqual(result["latest_weight"]["text"], "8.2")
+        self.assertEqual(result["bcs_card"]["score"], 4)
+        self.assertEqual(len(result["weight_interval"]["notes"]), 2)
+        card = result["integrated"]["cards"][0]
+        self.assertTrue(any(part["label"] == "두 측정 사이 겹침을 뺀 활동" for part in card["breakdown"]))
+
+    def test_opening_stocktakes_unknown_links_and_unlinked_food_keep_the_same_ledger(self):
+        self.record("inventory", 300, item="사료", movement="in", quantity="1000", unit="g")
+        self.record("meal", 200, quantity="20", unit="g",
+                    _stock={"item": "사료", "unit": "g", "quantity": "20"})
+        self.record("meal", 100, quantity=None, unit="g",
+                    _stock={"item": "사료", "unit": "g", "quantity": None})
+        self.record("inventory", 80, item="사료", movement="set", quantity="500", unit="g")
+        self.record("treat", 1, quantity="10", unit="g",
+                    _stock={"item": "사료", "unit": "g", "quantity": "10"})
+        self.record("meal", 50, quantity="900", unit="g", product_id=str(self.product.pk))
+        self.record("hygiene", 120, task="teeth", _stock="legacy invalid link")
+        for stock in (None, False, {}):
+            self.record("meal", 30, quantity="100", unit="g", _stock=stock)
+        result, _ = self.assert_matches_history()
+        self.assertEqual(result["inventory"]["items"][0]["balance"], 490)
+        self.assertEqual(len(result["inventory"]["issues"]), 1)
+
+    def test_sensitive_stock_and_disabled_module_subsets_keep_live_visibility(self):
+        Product.objects.create(room=self.room, name="기록용 물품", category="medicine",
+                               stock_item="처방 물품", stock_unit="piece")
+        self.record("inventory", 100, item="처방 물품", movement="in", quantity="30", unit="piece")
+        self.record("medication", 80, result="given",
+                    _stock={"item": "처방 물품", "unit": "piece", "quantity": "1"})
+        self.record("walk", 8, minutes="30")
+        self.record("walk", 1, minutes="20")
+        self.record("grooming", 1, task="brush")
+        self.record("reproduction", 1, kind="care_change", detail="관리 방식 변경")
+        for keys in (("walk",), ("walk", "inventory"), ("hygiene", "observation")):
+            self.room.module_settings.update(enabled=False)
+            self.room.module_settings.filter(key__in=keys).update(enabled=True)
+            for member in (self.owner, self.guest):
+                with self.subTest(modules=keys, role=member.role):
+                    self.assert_matches_history(member=member)
+
+    def test_sleep_legacy_history_and_midnight_observations_keep_periods(self):
+        self.room.timezone = "America/Los_Angeles"
+        self.room.save(update_fields=["timezone"])
+        midnight = datetime.combine(self.end-timedelta(days=13), time.min, ZoneInfo(self.room.timezone))
+        self.record("walk", 0, at=midnight-timedelta(minutes=10), minutes="30")
+        self.record("sleep", 60, minutes=str(61*24*60), kind="sleep")
+        self.record("sleep", 300, minutes=None, kind="rest")
+        for days in (7, 30, 90):
+            with self.subTest(days=days):
+                self.assert_matches_history(days=days)
+
+    def test_historical_report_keeps_today_observation_but_not_future_weight_or_stock(self):
+        self.record("weight", 10, weight="8", unit="kg")
+        self.record("weight", -1, weight="9", unit="kg")
+        today = self.record("observation", -1, category="energy", condition="different", detail="오늘 관찰")
+        self.record("inventory", -1, item="사료", movement="in", quantity="500", unit="g")
+        self.record("sleep", -1, minutes=None, kind="rest")
+        for kwargs in ({"status": "active"}, {"voided": True}, {"status": "planned"}):
+            row = self.record("weight", 1, weight="99", unit="kg")
+            Activity.objects.filter(pk=row.pk).update(**kwargs)
+        self.record("weight", -3, weight="99", unit="kg")
+        result, _ = self.assert_matches_history(end=self.end-timedelta(days=5))
+        self.assertEqual(result["latest_weight"]["text"], "8")
+        self.assertEqual(result["today_observations"][0]["date"], today.occurred_at)
+        self.assertEqual(result["inventory"]["items"], [])
+
+    def test_malformed_old_private_link_does_not_crash_or_reveal_guest_inventory(self):
+        self.record("inventory", 100, item="과거 비공개 물품", movement="in", quantity="30", unit="piece")
+        self.record("medication", 80, result="given",
+                    _stock={"item": "과거 비공개 물품", "unit": "piece", "quantity": "1"})
+        self.record("medication", 70, result="given", _stock="확인할 이전 연결")
+        self.record("inventory", 50, item="공개 물품", movement="in", quantity="2", unit="piece", _supply="이전 형식")
+        result, _ = self.assert_matches_history(member=self.guest)
+        self.assertEqual([item["name"] for item in result["inventory"]["items"]], ["공개 물품"])
+        self.assertNotIn("과거 비공개 물품", str(result))
+        self.assertNotIn("확인할 이전 연결", str(result))

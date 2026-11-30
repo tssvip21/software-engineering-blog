@@ -2,7 +2,7 @@
 import time
 
 from django.core.management.base import BaseCommand
-from django.db import close_old_connections
+from django.db import connections
 
 from care.models import AutomaticRecordRule
 from care.services.automation import catch_up_room
@@ -20,7 +20,11 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         interval = max(5, min(60, options["interval"]))
         while True:
-            close_old_connections()
+            # call_command() may run inside a caller-owned transaction. Its
+            # connection must remain open until that transaction has finished.
+            for connection in connections.all(initialized_only=True):
+                if not connection.in_atomic_block:
+                    connection.close_if_unusable_or_obsolete()
             query = AutomaticRecordRule.objects.filter(enabled=True, room__archived_at__isnull=True)
             if options["room"]:
                 query = query.filter(room_id=options["room"])

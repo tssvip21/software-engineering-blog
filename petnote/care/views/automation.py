@@ -1,6 +1,7 @@
 """Room-scoped automation settings, correction preview and explicit confirmation."""
 from django.contrib import messages
 from django.core.exceptions import ValidationError
+from django.db.models import OuterRef, Subquery
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -8,7 +9,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from care import services
 from care.automation_forms import AutomationRuleForm, AutomaticBulkCorrectionForm, ConfirmAutomaticForm
-from care.models import AutomaticOccurrence, AutomaticRecordRule, RoutineItem
+from care.models import AutomaticOccurrence, AutomaticRecordRule, AutomaticRuleVersion, RoutineItem
 from care.modules import MODULES, record_summary
 from care.services import automation
 from care.views.common import add_form_error, error
@@ -20,20 +21,22 @@ def automation_settings(request, room_id, item_id=None):
     services.require_manager(member)
     if item_id is None:
         items = RoutineItem.objects.filter(routine__room=room, active=True,
-            module__in=automation.AUTOMATIC_FIELDS).select_related("routine", "preset", "automatic_rule")
+            module__in=automation.AUTOMATIC_FIELDS).select_related("routine", "preset", "automatic_rule").annotate(
+                automatic_snapshot=Subquery(AutomaticRuleVersion.objects.filter(rule_id=OuterRef("automatic_rule__pk"))
+                    .order_by("-effective_at", "-number").values("snapshot")[:1]))
         rows = []
         for item in items:
-            rule = AutomaticRecordRule.objects.filter(item=item).first()
-            latest = rule.versions.last() if rule else None
+            rule = getattr(item, "automatic_rule", None)
+            snapshot = item.automatic_snapshot
             rows.append({"item": item, "module_name": MODULES[item.module].name, "rule": rule,
-                         "summary": record_summary(item.module, latest.snapshot.get("payload", {})) if latest else "저장 설정을 선택해 주세요."})
+                         "summary": record_summary(item.module, snapshot.get("payload", {})) if snapshot else "저장 설정을 선택해 주세요."})
         return render(request, "care/automation/index.html", {"rows": rows, "active_tab": "routines", "title": "반복 자동 기록"})
     item = get_object_or_404(RoutineItem.objects.select_related("routine", "preset"), pk=item_id, routine__room=room)
     if item.module not in automation.AUTOMATIC_FIELDS:
         return error(request, "자동 기록할 수 없는 기능", "이 기능은 직접 측정하거나 수행한 뒤 기록해 주세요.")
     services.require_module(member, item.module)
     rule = AutomaticRecordRule.objects.filter(item=item).first()
-    form = AutomationRuleForm(request.POST or None, member=member, item=item, rule=rule)
+    form = AutomationRuleForm(request.POST if request.method == "POST" else None, member=member, item=item, rule=rule)
     status = 200
     if request.method == "POST" and form.is_valid():
         try:
@@ -58,7 +61,7 @@ def automation_bulk(request, room_id, rule_id):
     rule = get_object_or_404(AutomaticRecordRule.objects.select_related("item__routine"), pk=rule_id, room=room)
     services.require_module(member, rule.item.module)
     selected = request.POST.get("field") if request.method == "POST" else request.GET.get("field")
-    form = AutomaticBulkCorrectionForm(request.POST or None, member=member, rule=rule, selected_field=selected)
+    form = AutomaticBulkCorrectionForm(request.POST if request.method == "POST" else None, member=member, rule=rule, selected_field=selected)
     status = 200
     if request.method == "POST" and form.is_valid():
         data = form.cleaned_data
@@ -101,7 +104,7 @@ def automation_confirm(request, room_id, occurrence_id):
     initial = {"version": activity.version}
     if occurrence.day == timezone.localdate():
         initial["actual_at"] = timezone.localtime().strftime("%Y-%m-%dT%H:%M")
-    form = ConfirmAutomaticForm(request.POST or None, initial=initial)
+    form = ConfirmAutomaticForm(request.POST if request.method == "POST" else None, initial=initial)
     status = 200
     if request.method == "POST" and form.is_valid():
         try:
@@ -111,5 +114,7 @@ def automation_confirm(request, room_id, occurrence_id):
         except ValidationError as exc:
             add_form_error(form, exc)
             status = 409 if isinstance(exc, services.Conflict) else 400
+    elif request.method == "POST":
+        status = 422
     return render(request, "care/form.html", {"title": "실제 수행 확인", "intro": "자동으로 남긴 내용과 실제 수행한 시각을 확인해 주세요.",
         "form": form, "submit_label": "실제 수행으로 확인", "back_url": reverse("records", args=[room.pk]), "active_tab": "records"}, status=status)

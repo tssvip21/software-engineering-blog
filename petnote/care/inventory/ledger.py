@@ -5,6 +5,7 @@ created, so retries, corrections and soft cancellation cannot double-deduct it.
 Old food records without an explicit binding are never retroactively consumed.
 """
 import hashlib
+from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import ValidationError
@@ -152,7 +153,11 @@ def ledger(records, *, until=None, strict=False):
 
 
 def validate(room):
-    ledger(records_for(room), until=timezone.now(), strict=True)
+    # Completed input accepts one minute of device clock skew. Those entries
+    # already reserve stock even though today's visible ledger waits for their
+    # timestamp, otherwise several accepted saves can create a later deficit.
+    through = timezone.now() + timedelta(minutes=1)
+    ledger(records_for(room, until=through), until=through, strict=True)
 
 
 def period_movement(item, lower, upper):

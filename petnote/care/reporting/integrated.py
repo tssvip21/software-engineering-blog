@@ -229,17 +229,20 @@ def rows_fact(ctx, key, label, unit, rows, extractor, *, family, modules, basis=
 
 def interval_fact(ctx, rows, key, label, *, family="activity"):
     intervals, ids, scopes = defaultdict(list), defaultdict(set), defaultdict(set)
+    partial_days = set()
     missing = 0
     for a in rows:
         minutes = value(a.payload.get("minutes"))
         if not actual_time(a, ctx.tz) or minutes is None or a.payload.get("_entry_kind") == "schedule":
             if a.payload.get("_entry_kind") != "schedule":
                 missing += 1
+                partial_days.add(ctx.day(a))
             continue
         begin = a.occurred_at.timestamp()
         finish = a.ended_at.timestamp() if a.ended_at else begin + float(minutes) * 60
         if finish > ctx.now.timestamp() or finish <= begin:
             missing += 1
+            partial_days.add(ctx.day(a))
             continue
         begin, finish = max(begin, ctx.lower.timestamp()), min(finish, ctx.upper.timestamp())
         if finish <= begin:
@@ -255,7 +258,7 @@ def interval_fact(ctx, rows, key, label, *, family="activity"):
                 scopes[day].add(a.module)
             day += timedelta(days=1)
     points = [{"date": d, "value": union_seconds(parts) / 60, "ids": sorted(ids[d]),
-               "scope": scopes[d], "sources": {"observed"}} for d, parts in sorted(intervals.items())]
+               "scope": scopes[d], "sources": {"observed"}} for d, parts in sorted(intervals.items()) if d not in partial_days]
     return make_fact(ctx, key, label, "분", points, family=family, modules={a.module for a in rows}, missing=missing)
 
 
@@ -583,8 +586,9 @@ def timing_card(ctx):
             minute = Decimal(local.hour * 60 + local.minute) + Decimal(local.second) / 60
             points.append({"date": day, "value": minute, "ids": [str(a.pk)], "scope": {module}, "sources": {"observed"}})
             series.append(point(day, minute, [str(a.pk)], group=module, unit="시각", label=clock_text(minute)))
-            if module == "meal" and len(records) >= 2:
-                intervals = [Decimal(str((b.occurred_at - a.occurred_at).total_seconds())) / 60 for a, b in zip(records, records[1:])]
+            meal_times = sorted({a.occurred_at for a in records}) if module == "meal" else []
+            if len(meal_times) >= 2:
+                intervals = [Decimal(str((b - a).total_seconds())) / 60 for a, b in zip(meal_times, meal_times[1:])]
                 gaps.append({"date": day, "value": sum(intervals, ZERO) / len(intervals), "ids": [str(a.pk) for a in records],
                              "scope": {module}, "sources": {"observed"}})
         fact = make_fact(ctx, "time_" + module, MODULES[module].name + " 첫 기록", "시각", points,

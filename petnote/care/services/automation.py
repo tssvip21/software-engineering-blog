@@ -1,6 +1,7 @@
 """Opt-in scheduled records and reviewable, atomic corrections of their occurrences."""
 import hashlib
 import json
+import time as clock
 import uuid
 from copy import deepcopy
 from datetime import datetime, time, timedelta, timezone as utc
@@ -191,16 +192,25 @@ def _generate(rule, member, day, due, version, now):
     return True
 
 
-@transaction.atomic
-def catch_up_rule(rule_id, *, now=None, max_days=366, force=False):
+def catch_up_rule(rule_id, *, now=None, max_days=366, force=False, deadline=None):
     now = now or timezone.now()
-    reference = AutomaticRecordRule.objects.select_related("configured_by__room").filter(pk=rule_id).first()
-    if not reference or not reference.enabled:
+    reference = AutomaticRecordRule.objects.filter(pk=rule_id).values("room_id", "enabled", "last_checked_at").first()
+    if (not reference or not reference["enabled"] or
+            (not force and reference["last_checked_at"] and now-reference["last_checked_at"] < timedelta(seconds=30))):
         return {"created": 0, "errors": 0}
-    if not Room.objects.select_for_update().filter(pk=reference.room_id, archived_at__isnull=True).exists():
+    # Leave the no-work path outside atomic(): SQLite uses BEGIN IMMEDIATE, so
+    # entering that transaction would lock writers even without SELECT FOR UPDATE.
+    return _catch_up_rule(rule_id, reference["room_id"], now=now,
+                          max_days=max(1, min(int(max_days), 3660)), force=force, deadline=deadline)
+
+
+@transaction.atomic
+def _catch_up_rule(rule_id, room_id, *, now, max_days, force, deadline):
+    if not Room.objects.select_for_update().filter(pk=room_id, archived_at__isnull=True).exists():
         return {"created": 0, "errors": 0}
-    reference = AutomaticRecordRule.objects.select_related("configured_by__room").filter(pk=rule_id).first()
-    if not reference or not reference.enabled:
+    reference = AutomaticRecordRule.objects.select_related("configured_by__room", "item").filter(pk=rule_id).first()
+    if (not reference or not reference.enabled or
+            (not force and reference.last_checked_at and now-reference.last_checked_at < timedelta(seconds=30))):
         return {"created": 0, "errors": 0}
     try:
         member = services.fresh_member(reference.configured_by)
@@ -220,9 +230,10 @@ def catch_up_rule(rule_id, *, now=None, max_days=366, force=False):
         services.bump(reference.room, None, "automatic.paused", {"rule_id": str(rule.pk)})
         return {"created": 0, "errors": 1}
     except ValidationError:
-        AutomaticRecordRule.objects.filter(pk=rule_id).update(last_error="권한과 기능 사용 설정을 확인해 주세요.")
+        AutomaticRecordRule.objects.filter(pk=rule_id).update(
+            last_checked_at=now, last_error="권한과 기능 사용 설정을 확인해 주세요.")
         return {"created": 0, "errors": 1}
-    rule = AutomaticRecordRule.objects.select_for_update().select_related("item__routine").get(pk=rule_id)
+    rule = AutomaticRecordRule.objects.select_for_update(of=("self",)).select_related("item__routine").get(pk=rule_id)
     if not rule.enabled or (not force and rule.last_checked_at and now - rule.last_checked_at < timedelta(seconds=30)):
         return {"created": 0, "errors": 0}
     versions = list(rule.versions.all())
@@ -234,11 +245,15 @@ def catch_up_rule(rule_id, *, now=None, max_days=366, force=False):
     # A timezone change can move the calendar boundary in either direction. Old
     # due dates keep their original zone, while the current local day stays open.
     horizon = max([today, *(now.astimezone(zone).date() for zone in zones)])
-    last = min(horizon, first + timedelta(days=max(1, min(max_days, 3660)) - 1))
+    last = min(horizon, first + timedelta(days=max_days - 1))
     days = set(first + timedelta(days=i) for i in range(max(0, (last-first).days+1)))
     days.update(rule.occurrences.filter(state="failed", day__lte=horizon).values_list("day", flat=True)[:max_days])
-    created, errors, last_error = 0, 0, ""
+    created, errors, last_error, inspected = 0, 0, "", None
     for day in sorted(days):
+        if deadline is not None and clock.monotonic() >= deadline:
+            break
+        if first <= day <= last:
+            inspected = day
         candidate = _candidate(versions, day, now)
         if not candidate:
             continue
@@ -251,7 +266,11 @@ def catch_up_rule(rule_id, *, now=None, max_days=366, force=False):
             last_error = " ".join(exc.messages)[:500]
             AutomaticOccurrence.objects.update_or_create(rule=rule, day=day,
                 defaults={"due_at": due, "rule_version": version, "state": "failed", "error": last_error})
-    rule.cursor_on, rule.last_checked_at, rule.last_error = min(last, today), now, last_error
+    # Revisit today's not-yet-due slot, but advance past fully inspected old days.
+    # This also lets one-day batches make progress after a long offline interval.
+    rule.cursor_on = min(inspected + timedelta(days=1), today) if inspected is not None else first
+    rule.last_checked_at = now
+    rule.last_error = last_error or rule.occurrences.filter(state="failed").values_list("error", flat=True).first() or ""
     rule.save(update_fields=["cursor_on", "last_checked_at", "last_error", "updated_at"])
     return {"created": created, "errors": errors}
 
@@ -294,7 +313,9 @@ def sync_routine_automation(routine, member, *, now=None):
     member = services.fresh_member(member)
     services.require_manager(member)
     now = now or timezone.now()
-    for rule in AutomaticRecordRule.objects.select_for_update().filter(room=member.room, item__routine=routine).select_related("item__routine__room", "item__preset"):
+    # The room lock protects related edits; lock only the rule row because
+    # PostgreSQL cannot FOR UPDATE the nullable preset side of the outer join.
+    for rule in AutomaticRecordRule.objects.select_for_update(of=("self",)).filter(room=member.room, item__routine=routine).select_related("item__routine__room", "item__preset"):
         latest = rule.versions.last()
         if not latest:
             continue
@@ -317,7 +338,7 @@ def sync_preset_automation(preset, member, *, now=None):
     member = services.fresh_member(member)
     services.require_manager(member)
     now = now or timezone.now()
-    for rule in AutomaticRecordRule.objects.select_for_update().filter(room=member.room, enabled=True).select_related("item__routine__room"):
+    for rule in AutomaticRecordRule.objects.select_for_update(of=("self",)).filter(room=member.room, enabled=True).select_related("item__routine__room"):
         latest = rule.versions.last()
         if not latest or latest.snapshot.get("preset", {}).get("id") != str(preset.pk):
             continue
@@ -347,7 +368,7 @@ def sync_product_automation(product, member, *, now=None):
     member = services.fresh_member(member)
     services.require_manager(member)
     now = now or timezone.now()
-    for rule in AutomaticRecordRule.objects.select_for_update().filter(room=member.room, enabled=True).select_related("item"):
+    for rule in AutomaticRecordRule.objects.select_for_update(of=("self",)).filter(room=member.room, enabled=True).select_related("item"):
         latest = rule.versions.last()
         if not latest or latest.snapshot.get("payload", {}).get("product_id") != str(product.pk):
             continue
@@ -401,7 +422,9 @@ def occurrence_timezone(occurrence):
 @transaction.atomic
 def confirm_occurrence(member, occurrence_id, *, expected_version, actual_at=None):
     member = services.fresh_member(member)
-    occurrence = AutomaticOccurrence.objects.select_for_update().select_related("activity", "rule__room", "rule_version").get(
+    # An occurrence may have no activity. Keep that optional join readable while
+    # locking the occurrence; all activity mutations share the room lock above.
+    occurrence = AutomaticOccurrence.objects.select_for_update(of=("self",)).select_related("activity", "rule__room", "rule_version").get(
         pk=occurrence_id, rule__room=member.room)
     activity = occurrence.activity
     if not activity or activity.voided or not services.can_edit_record(member, activity):
@@ -511,10 +534,14 @@ def preview_bulk(member, rule_id, *, start, end, changes, include_modified=False
     services.require_manager(member)
     now = now or timezone.now()
     today = now.astimezone(ZoneInfo(member.room.timezone)).date()
-    if start > end or end > today or (end-start).days > 3660:
+    if start > end or (end-start).days > 3660:
         raise ValidationError("수정할 지난 기간을 올바르게 선택해 주세요.")
-    rule = AutomaticRecordRule.objects.select_for_update().select_related("item").get(pk=rule_id, room=member.room)
+    rule = AutomaticRecordRule.objects.select_for_update(of=("self",)).select_related("item").get(pk=rule_id, room=member.room)
     services.require_module(member, rule.item.module)
+    # A timezone change can put an already generated occurrence's original date
+    # ahead of the room's new local date. It is still a past, editable occurrence.
+    if end > today and not rule.occurrences.filter(day__gte=end, due_at__lte=now).exists():
+        raise ValidationError("수정할 지난 기간을 올바르게 선택해 주세요.")
     request_token = uuid.UUID(str(request_token)) if request_token else uuid.uuid4()
     request = services.json_safe({"rule": str(rule.pk), "start": start, "end": end, "changes": changes,
                                  "include_modified": bool(include_modified), "update_future": bool(update_future), "reason": reason})
@@ -577,7 +604,7 @@ def apply_bulk(member, signed_preview, *, now=None):
         raise ValidationError("변경 미리보기를 다시 확인해 주세요.") from exc
     if signed.get("room") != str(member.room_id) or signed.get("actor") != str(member.pk):
         raise PermissionDenied("이 미리보기를 적용할 권한이 없어요.")
-    batch = AutomaticBulkEdit.objects.select_for_update().select_related("rule__item").get(pk=signed.get("id"), room=member.room, actor=member)
+    batch = AutomaticBulkEdit.objects.select_for_update(of=("self",)).select_related("rule__item").get(pk=signed.get("id"), room=member.room, actor=member)
     if batch.request_hash != signed.get("hash"):
         raise services.Conflict("미리보기 내용이 달라졌어요.")
     if batch.applied_at:

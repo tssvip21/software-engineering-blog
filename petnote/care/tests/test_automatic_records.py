@@ -8,6 +8,8 @@ from zoneinfo import ZoneInfo
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.management import call_command
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
@@ -530,3 +532,145 @@ class AutomaticRecordTests(CareCase):
         occurrence = rule.occurrences.get()
         self.assertEqual(occurrence.day, self.origin.date())
         self.assertEqual(occurrence.due_at.astimezone(ZoneInfo("America/Los_Angeles")).time(), time(8))
+
+    def test_one_day_catchup_batches_advance_through_the_backlog(self):
+        rule, _, _ = self.setup_rule()
+        for expected in (1, 2, 3):
+            result = automation.catch_up_rule(rule.pk, max_days=1, force=True)
+            self.assertEqual(result["created"], 1)
+            self.assertEqual(rule.occurrences.count(), expected)
+        self.assertEqual(automation.catch_up_rule(rule.pk, max_days=1, force=True)["created"], 0)
+
+    def test_recently_checked_rule_does_not_take_a_room_mutation_lock(self):
+        rule, _, _ = self.setup_rule()
+        self.generate(rule)
+        with patch.object(Room.objects, "select_for_update") as lock:
+            self.assertEqual(automation.catch_up_rule(rule.pk), {"created": 0, "errors": 0})
+        lock.assert_not_called()
+
+    def test_empty_confirmation_post_returns_validation_errors(self):
+        rule, _, _ = self.setup_rule()
+        self.generate(rule)
+        occurrence = rule.occurrences.first()
+        response = self.client.post(reverse("automation_confirm", args=[self.room.pk, occurrence.pk]), {})
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("actual_at", response.context["form"].errors)
+        occurrence.refresh_from_db()
+        self.assertEqual(occurrence.state, "generated")
+
+    def test_time_budget_retains_unprocessed_days_for_the_next_cycle(self):
+        rule, _, _ = self.setup_rule()
+        with patch("care.services.automation.clock.monotonic", side_effect=[0, 2]):
+            self.assertEqual(automation.catch_up_rule(rule.pk, force=True, deadline=1)["created"], 1)
+        rule.refresh_from_db()
+        self.assertEqual(rule.cursor_on, self.origin.date()+timedelta(days=1))
+        self.assertEqual(self.generate(rule)["created"], 2)
+        self.assertEqual(rule.occurrences.count(), 3)
+
+    def test_bounded_worker_visits_unchecked_rules_before_recent_rules(self):
+        from care.services.automatic_worker import run_cycle
+
+        rules = [self.setup_rule()[0] for _ in range(3)]
+        visited = []
+
+        def check(rule_id, **options):
+            visited.append(rule_id)
+            self.assertEqual(options["max_days"], 31)
+            AutomaticRecordRule.objects.filter(pk=rule_id).update(last_checked_at=timezone.now())
+            return {"created": 1, "errors": 0}
+
+        for _ in range(3):
+            with patch("care.services.automatic_worker.time.monotonic", side_effect=[0, 0, 2]), \
+                    patch("care.services.automation.catch_up_rule", side_effect=check):
+                self.assertEqual(run_cycle(budget_seconds=1, max_days=31), {"created": 1, "errors": 0})
+        self.assertEqual(set(visited), {r.pk for r in rules})
+        self.assertEqual(len(visited), 3)
+
+    def test_settings_queries_do_not_grow_with_the_number_of_rules(self):
+        self.setup_rule()
+        url = reverse("automation_settings", args=[self.room.pk])
+        with patch("care.services.automation.catch_up_room", return_value={"created": 0}):
+            with CaptureQueriesContext(connection) as single:
+                self.assertEqual(self.client.get(url).status_code, 200)
+            for _ in range(12):
+                self.setup_rule()
+            with CaptureQueriesContext(connection) as many:
+                response = self.client.get(url)
+                self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.context["rows"]), 13)
+        self.assertLessEqual(len(many), len(single)+1)
+
+    def test_disabled_module_checks_are_throttled_without_losing_the_warning(self):
+        rule, _, _ = self.setup_rule()
+        self.room.module_settings.filter(key="meal").update(enabled=False)
+        self.assertEqual(automation.catch_up_rule(rule.pk)["errors"], 1)
+        with patch.object(Room.objects, "select_for_update") as lock:
+            self.assertEqual(automation.catch_up_rule(rule.pk), {"created": 0, "errors": 0})
+        lock.assert_not_called()
+        rule.refresh_from_db()
+        self.assertTrue(rule.enabled)
+        self.assertTrue(rule.last_error)
+
+    def test_expired_budget_preserves_unresolved_failure_warning(self):
+        rule, _, _ = self.setup_rule(stock=20)
+        self.assertEqual(self.generate(rule)["errors"], 1)
+        rule.refresh_from_db()
+        warning = rule.last_error
+        self.assertTrue(warning)
+        with patch("care.services.automation.clock.monotonic", return_value=2):
+            automation.catch_up_rule(rule.pk, force=True, deadline=1)
+        rule.refresh_from_db()
+        self.assertEqual(rule.last_error, warning)
+
+    def test_worker_failure_in_one_rule_does_not_skip_other_rules_in_the_same_room(self):
+        from care.services.automatic_worker import run_cycle
+
+        broken = self.setup_rule()[0]
+        healthy = self.setup_rule()[0]
+        original = automation.catch_up_rule
+
+        def check(rule_id, **options):
+            if rule_id == broken.pk:
+                raise RuntimeError("Simulated worker failure")
+            return original(rule_id, **options)
+
+        with patch("care.services.automation.catch_up_rule", side_effect=check), \
+                self.assertLogs("care.services.automatic_worker", level="ERROR"):
+            self.assertEqual(run_cycle(), {"created": 3, "errors": 1})
+        self.assertEqual(healthy.occurrences.count(), 3)
+        self.assertFalse(broken.occurrences.exists())
+
+    def test_bulk_can_correct_a_past_occurrence_after_timezone_moves_the_date_back(self):
+        self.origin = timezone.localtime().replace(hour=7, minute=0, second=0, microsecond=0)
+        rule, _, _ = self.setup_rule()
+        self.assertEqual(self.generate(rule)["created"], 1)
+        original_day = self.origin.date()
+        self.change_timezone("America/Los_Angeles")
+        self.assertGreater(original_day, services.local_date(self.room))
+        _, token = self.preview(rule, start=original_day, end=original_day)
+        result = automation.apply_bulk(self.owner, token)
+        self.assertEqual(result["count"], 1)
+        self.assertEqual(rule.occurrences.get().activity.payload["quantity"], "20")
+
+    def test_command_preserves_the_callers_open_transaction(self):
+        rule, _, _ = self.setup_rule()
+        self.assertTrue(connection.in_atomic_block)
+        with patch.object(connection, "close_if_unusable_or_obsolete") as cleanup:
+            call_command("tick_autorecords", room=str(self.room.pk), stdout=io.StringIO())
+        cleanup.assert_not_called()
+        self.assertEqual(rule.occurrences.count(), 3)
+
+    def test_routine_sync_and_missing_activity_keep_nullable_links_supported(self):
+        rule, item, _ = self.setup_rule()
+        self.generate(rule)
+        item.preset = None
+        item.save(update_fields=["preset"])
+        item.routine.at = time(9)
+        item.routine.save(update_fields=["at"])
+        automation.sync_routine_automation(item.routine, self.owner)
+        self.assertEqual(rule.versions.last().snapshot["schedule"]["at"], "09:00:00")
+        occurrence = rule.occurrences.first()
+        occurrence.activity = None
+        occurrence.save(update_fields=["activity"])
+        with self.assertRaises(PermissionDenied):
+            automation.confirm_occurrence(self.owner, occurrence.pk, expected_version=1)

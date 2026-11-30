@@ -448,3 +448,26 @@ class IntegratedStatisticsTests(CareCase):
         self.assertIn(str(old_note.pk), cards["condition"]["evidence_ids"])
         self.room.module_settings.filter(key="hygiene").update(enabled=False)
         self.assertFalse(self.card("care")["has_data"])
+
+    def test_incomplete_activity_day_cannot_look_like_a_smaller_complete_total(self):
+        for day in (date(2026, 11, 6), date(2026, 11, 7)):
+            self.record("walk", day, hour=8, minutes=40)
+        for day in (date(2026, 11, 16), date(2026, 11, 17)):
+            self.record("walk", day, hour=8, minutes=10)
+            self.record("walk", day, hour=10, minutes=None)
+        card = self.card("balance")
+        total = next(f for f in card["findings"] if f["key"] == "activity_total")
+        self.assertFalse(total["comparable"])
+        self.assertEqual(card["value"], "—")
+        self.assertNotIn("감소", card["summary"])
+        self.assertEqual(card["coverage"]["missing"], 4)
+
+    def test_multiple_products_at_one_meal_time_do_not_create_zero_meal_gaps(self):
+        for hour in (8, 8):
+            self.record("meal", END, hour=hour, quantity=50, unit="g")
+        card = self.card("pattern")
+        self.assertEqual(card["coverage"]["meal_interval_days"], 0)
+        self.record("meal", END, hour=18, quantity=50, unit="g")
+        card = self.card("pattern")
+        gap = next(c for c in card["chart"]["comparisons"] if c["key"] == "meal_gaps")
+        self.assertEqual(gap["recent"], 600)

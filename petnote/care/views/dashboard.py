@@ -170,8 +170,10 @@ def overview(request,room_id):
     if request.GET.get('end'):
         try:
             end = date.fromisoformat(request.GET['end'])
+            if end.year < 1970 or end > services.local_date(room):
+                raise ValueError()
         except (ValueError, TypeError):
-            return render(request,'care/error.html',{'title':'기간을 확인해 주세요','detail':'종료일은 연-월-일 형식으로 입력해 주세요.'},status=400)
+            return render(request,'care/error.html',{'title':'기간을 확인해 주세요','detail':'1970년 이후부터 오늘까지의 종료일을 연-월-일 형식으로 입력해 주세요.'},status=400)
     report=module_reports.build_report(member,request.GET.get('days',7),end=end)
     report['periods'] = [{'days': n, 'label': f'{n}일', 'selected': n == report['days'],
                           'url': '?' + urlencode({'days': n, 'end': report['end'].isoformat()})}

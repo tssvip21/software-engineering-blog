@@ -10,6 +10,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from care.models import (
+    ActionReceipt,
     Activity,
     ActivityRevision,
     AuditEvent,
@@ -38,9 +39,14 @@ def get_invitation(token, lock=False):
     if not isinstance(token, str) or not 32 <= len(token) <= 120:
         raise ValidationError("초대 링크를 확인해 주세요.")
     qs = Invitation.objects.select_related("room")
-    if lock:
-        qs = qs.select_for_update()
     invite = qs.filter(token_hash=hashlib.sha256(token.encode()).hexdigest()).first()
+    if lock and invite is not None:
+        # All room mutations take the room first. Locking the invitation before
+        # it can deadlock against revocation, removal, archive or deletion.
+        if not Room.objects.select_for_update().filter(pk=invite.room_id).exists():
+            invite = None
+        else:
+            invite = qs.select_for_update().filter(pk=invite.pk).first()
     if invite is None or not invite.usable:
         raise ValidationError("기간이 지났거나 사용을 중단한 초대예요. 방장에게 새 링크를 요청해 주세요.")
     return invite
@@ -49,7 +55,6 @@ def get_invitation(token, lock=False):
 @transaction.atomic
 def join_room(request, token, name):
     invite = get_invitation(token, lock=True)
-    Room.objects.select_for_update().get(pk=invite.room_id)
     if request.user.is_authenticated:
         identity = {"user": request.user}
     else:
@@ -122,7 +127,12 @@ def leave_room(member):
 def merge_guest_memberships(guest_key, user):
     if not guest_key:
         return
-    for guest in Membership.objects.filter(guest_key=guest_key, user__isnull=True).select_for_update():
+    guests = Membership.objects.filter(guest_key=guest_key, user__isnull=True)
+    room_ids = list(guests.values_list("room_id", flat=True))
+    # Stable room order also serializes two account links into the same space.
+    # Do not lock a membership first and later wait for the room in bump().
+    rooms = list(Room.objects.select_for_update().filter(pk__in=room_ids).order_by("pk"))
+    for guest in guests.filter(room__in=rooms).order_by("room_id", "pk").select_for_update():
         existing = Membership.objects.filter(room=guest.room, user=user).first()
         if existing is None:
             guest.user, guest.guest_key, guest.role = user, None, "guest"
@@ -132,6 +142,7 @@ def merge_guest_memberships(guest_key, user):
         Activity.objects.filter(author=guest).update(author=existing)
         Activity.objects.filter(performer=guest).update(performer=existing)
         ActivityRevision.objects.filter(actor=guest).update(actor=existing)
+        ActionReceipt.objects.filter(actor=guest).update(actor=existing)
         Routine.objects.filter(assignee=guest).update(assignee=existing)
         Invitation.objects.filter(created_by=guest).update(created_by=existing)
         AuditEvent.objects.filter(actor=guest).update(actor=existing)
