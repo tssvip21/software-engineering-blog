@@ -6,7 +6,7 @@ test "${CARE_DEMO_MODE:-}" = "1"
 test "${PETNOTE_LOCAL_POSTGRES:-}" = "1"
 test "${POSTGRES_HOST:-}" = "db"
 test "${POSTGRES_DB:-}" = "petnote_demo"
-export POSTGRES_PASSWORD="$(cat /run/dbkey/password)"
+export POSTGRES_PASSWORD="$(cat /run/appkey/password)"
 python manage.py check
 python manage.py migrate --noinput
 python manage.py seed_references

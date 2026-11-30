@@ -170,37 +170,73 @@ class SourceTests(unittest.TestCase):
 
 
 class BuildTests(unittest.TestCase):
+    def setUp(self):
+        self.pool = mock.Mock(spec=["close", "close_pool"])
+        self.connections = mock.Mock()
+        self.connections.all.return_value = [self.pool]
+        for patcher in (
+            mock.patch("django.setup"),
+            mock.patch("django.db.connections", self.connections),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        patcher = mock.patch("django.core.management.call_command")
+        self.command = patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def assert_pool_stopped(self):
+        self.connections.all.assert_called_once_with(initialized_only=True)
+        self.pool.close.assert_called_once_with()
+        self.pool.close_pool.assert_called_once_with()
+
     def test_build_only_validates_even_if_old_initialization_flag_is_set(self):
         with mock.patch.dict(os.environ, {"VERCEL": "1", "PETNOTE_INITIALIZE_DB": "1"}, clear=True):
-            with mock.patch.object(vercel_build.subprocess, "run") as run:
-                vercel_build.main()
-        commands = [call.args[0][2:] for call in run.call_args_list]
-        self.assertEqual(commands, [["check", "--deploy", "--fail-level", "ERROR"],
-                                    ["migrate", "--check", "--noinput"],
-                                    ["check_data_api_protection"]])
-        self.assertTrue(all(call.kwargs["check"] for call in run.call_args_list))
+            vercel_build.main()
+        self.assertEqual([call.args for call in self.command.call_args_list], [
+            ("check", "--deploy", "--fail-level", "ERROR"),
+            ("migrate", "--check", "--noinput"),
+            ("check_data_api_protection",),
+        ])
+        self.assert_pool_stopped()
 
-    def test_missing_schema_stops_the_build(self):
+    def test_missing_schema_stops_the_build_and_pool(self):
+        self.command.side_effect = [None, SystemExit(1)]
         with mock.patch.dict(os.environ, {"VERCEL": "1"}, clear=True):
-            with mock.patch.object(vercel_build.subprocess, "run",
-                                   side_effect=[None, subprocess.CalledProcessError(1, "schema check")]):
-                with self.assertRaises(subprocess.CalledProcessError):
-                    vercel_build.main()
-
-    def test_accidental_local_execution_is_rejected(self):
-        with mock.patch.dict(os.environ, {}, clear=True), mock.patch.object(vercel_build.subprocess, "run") as run:
             with self.assertRaises(SystemExit):
                 vercel_build.main()
-        run.assert_not_called()
+        self.assertEqual(self.command.call_count, 2)
+        self.assert_pool_stopped()
 
-    def test_data_api_exposure_stops_the_build(self):
+    def test_accidental_local_execution_is_rejected(self):
+        with mock.patch.dict(os.environ, {}, clear=True):
+            with self.assertRaises(SystemExit):
+                vercel_build.main()
+        self.command.assert_not_called()
+        self.connections.all.assert_not_called()
+
+    def test_data_api_exposure_stops_the_build_and_pool(self):
+        from django.core.management.base import CommandError
+        self.command.side_effect = [None, None, CommandError("Data API protection failed")]
         with mock.patch.dict(os.environ, {"VERCEL": "1"}, clear=True):
-            with mock.patch.object(vercel_build.subprocess, "run", side_effect=[
-                    None, None, subprocess.CalledProcessError(1, "data API check")]) as run:
-                with self.assertRaises(subprocess.CalledProcessError):
-                    vercel_build.main()
-        self.assertEqual(run.call_count, 3)
-        self.assertEqual(run.call_args.args[0][2:], ["check_data_api_protection"])
+            with self.assertRaises(CommandError):
+                vercel_build.main()
+        self.assertEqual(self.command.call_count, 3)
+        self.assertEqual(self.command.call_args.args, ("check_data_api_protection",))
+        self.assert_pool_stopped()
+
+    def test_non_pooled_connection_cleanup_does_not_require_postgresql(self):
+        connection = mock.Mock(spec=["close"])
+        self.connections.all.return_value = [connection]
+        with mock.patch.dict(os.environ, {"VERCEL": "1"}, clear=True):
+            vercel_build.main()
+        connection.close.assert_called_once_with()
+
+    def test_pool_is_stopped_even_if_connection_close_fails(self):
+        self.pool.close.side_effect = OSError("Connection already closed")
+        with mock.patch.dict(os.environ, {"VERCEL": "1"}, clear=True):
+            with self.assertRaises(OSError):
+                vercel_build.main()
+        self.assert_pool_stopped()
 
 
 class ProbeTests(unittest.TestCase):

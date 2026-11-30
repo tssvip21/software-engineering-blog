@@ -42,9 +42,16 @@ def main():
             f"assert settings.DEBUG and settings.DEMO_MODE and settings.APP_ORIGIN == {origin!r}\n"
             "assert settings.DATABASES['default']['NAME'] == 'petnote_demo'\n"
             "from django.contrib.auth import get_user_model\n"
+            "from django.db import connection\n"
+            "from pathlib import Path\n"
+            "assert not Path('/run/dbkey/password').exists()\n"
+            "with connection.cursor() as cursor:\n"
+            "    cursor.execute('SELECT rolsuper, rolcreatedb, rolcreaterole, rolbypassrls FROM pg_roles WHERE rolname=current_user')\n"
+            "    assert cursor.fetchone() == (False, False, False, False)\n"
+
         )
         return run('exec', '-T', 'backend', 'sh', '-ec',
-                   'export POSTGRES_PASSWORD="$(cat /run/dbkey/password)"; exec python -',
+                   'export POSTGRES_PASSWORD="$(cat /run/appkey/password)"; exec python -',
                    data=(prelude + code).encode('utf-8'))
 
     marker = 'compose-check-' + uuid4().hex
@@ -84,12 +91,39 @@ def main():
                      '-At', '-v', 'ON_ERROR_STOP=1', '-c',
                      f"SELECT COUNT(*) FROM auth_user WHERE username='{marker}'")
         assert result.strip() == b'1', 'Restored backup lost the synthetic marker'
-        print('Compose runtime passed: health, homepage, static file, response headers, restart persistence, backup and restore.')
+        print('Compose runtime passed: limited database role, health, homepage, static file, response headers, restart persistence, backup and restore.')
     finally:
         if created_restore:
             run('exec', '-T', 'db', 'dropdb', '-U', 'petnote', '--if-exists', restore_db)
         shell(f"get_user_model().objects.filter(username={marker!r}).delete()\n")
-    check_routes(run('images', '--quiet', 'backend').decode('utf-8').strip())
+    def fixture_image(service):
+        container = run('ps', '--quiet', service).decode('utf-8').strip()
+        assert container and len(container.splitlines()) == 1
+        running = json.loads(subprocess.check_output(['docker', 'inspect', container], env=env))[0]
+        reference = running['Config']['Image']
+        resolved = subprocess.check_output(
+            ['docker', 'image', 'inspect', '--format', '{{.Id}}', reference], env=env,
+        ).decode('utf-8').strip()
+        if resolved != running['Image']:
+            # Rebuilding can change only the OCI provenance index. Verify the actual
+            # platform manifest (configuration and layers) before using its new index.
+            probe = subprocess.check_output([
+                'docker', 'create', '--name', 'petnote-ci-image-' + uuid4().hex[:12],
+                '--network', 'none', '--read-only', '--entrypoint', 'sh',
+                resolved, '-c', 'true',
+            ], env=env).decode('utf-8').strip()
+            try:
+                current = json.loads(subprocess.check_output(['docker', 'inspect', probe], env=env))[0]
+                expected = running.get('ImageManifestDescriptor', {}).get('digest')
+                actual = current.get('ImageManifestDescriptor', {}).get('digest')
+                assert expected and expected == actual, (
+                    'The built image differs from the running service. Recreate the isolated stack before testing.'
+                )
+            finally:
+                subprocess.run(['docker', 'rm', probe], env=env, capture_output=True, check=True)
+        return resolved
+
+    check_routes(fixture_image('backend'), fixture_image('frontend'))
 
 
 if __name__ == '__main__':

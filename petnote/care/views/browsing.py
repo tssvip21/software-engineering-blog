@@ -6,7 +6,7 @@ from urllib.parse import urlencode, urlsplit
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db import OperationalError, transaction
-from django.db.models import Case, CharField, Count, F, Q, Value, When, Window
+from django.db.models import Case, CharField, Count, F, Q, Subquery, Value, When, Window
 from django.db.models.functions import RowNumber
 from django.http import Http404, JsonResponse
 from django.shortcuts import render
@@ -49,15 +49,19 @@ def category_previews(query, categories):
         When(module__in=[item["key"] for item in entry["modules"]], then=Value(entry["key"]))
         for entry in populated
     ], output_field=CharField())
-    rows = (
-        query.annotate(browse_category=category)
+    # Rank narrow identifiers before fetching payloads and related authors.
+    # The supplied queryset keeps its access, search and date filters in both
+    # stages, and each category retains the same deterministic three records.
+    selected = (
+        query.order_by().annotate(browse_category=category)
         .annotate(browse_position=Window(
             expression=RowNumber(), partition_by=[F("browse_category")],
             order_by=[F("occurred_at").desc(), F("created_at").desc(), F("id").desc()],
         ))
-        .filter(browse_position__lte=3)
-        .order_by("-occurred_at", "-created_at", "-id")
+        .filter(browse_position__lte=3).values("pk")
     )
+    rows = (query.filter(pk__in=Subquery(selected)).annotate(browse_category=category)
+            .order_by("-occurred_at", "-created_at", "-id"))
     previews = {}
     for activity in rows:
         previews.setdefault(activity.browse_category, []).append(activity)

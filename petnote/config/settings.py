@@ -3,6 +3,7 @@ from urllib.parse import urlsplit
 import os
 import secrets
 from django.core.exceptions import ImproperlyConfigured
+from django.http.request import validate_host
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -39,16 +40,22 @@ if not DEBUG and (len(SECRET_KEY) < 50 or len(set(SECRET_KEY)) < 5 or SECRET_KEY
     raise ImproperlyConfigured("운영 DJANGO_SECRET_KEY는 서로 다른 문자가 포함된 50자 이상의 임의 값으로 설정하세요.")
 ALLOWED_HOSTS = [v.strip() for v in os.environ.get("DJANGO_ALLOWED_HOSTS", "127.0.0.1,localhost").split(",") if v.strip()]
 APP_ORIGIN = os.environ.get("APP_ORIGIN", "http://127.0.0.1:8000").rstrip("/")
-if ON_VERCEL:
+if not DEBUG:
     try:
         origin = urlsplit(APP_ORIGIN)
-        valid_origin = (origin.scheme == "https" and origin.hostname in ALLOWED_HOSTS
-                        and origin.port in (None, 443) and origin.username is None
-                        and origin.password is None and not (origin.path or origin.query or origin.fragment))
+        origin_port = origin.port
+        host_allowed = bool(origin.hostname) and (
+            origin.hostname in ALLOWED_HOSTS if ON_VERCEL else validate_host(origin.hostname, ALLOWED_HOSTS)
+        )
+        valid_origin = (origin.scheme == "https" and host_allowed
+                        and (not ON_VERCEL or origin_port in (None, 443))
+                        and origin.username is None and origin.password is None
+                        and not (origin.path or origin.query or origin.fragment))
     except ValueError:
         valid_origin = False
     if not valid_origin:
-        raise ImproperlyConfigured("Vercel에서는 APP_ORIGIN과 DJANGO_ALLOWED_HOSTS에 서비스의 HTTPS 주소와 호스트를 설정하세요.")
+        raise ImproperlyConfigured("운영 APP_ORIGIN에는 허용된 호스트의 HTTPS 원본 주소를 설정하세요.")
+if ON_VERCEL:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     for variable in ("VERCEL_URL", "VERCEL_PROJECT_PRODUCTION_URL"):
         deployment_host = os.environ.get(variable, "")
