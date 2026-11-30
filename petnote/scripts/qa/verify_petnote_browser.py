@@ -110,38 +110,38 @@ def fill(form, name, value):
 
 
 def check_landing(page, passed):
-    # Verify the public example separately from authenticated care screens.
     page.emulate_media(reduced_motion="reduce")
-    for width, layout in ((320, "mobile"), (390, "mobile"), (768, "mobile"), (1440, "desktop")):
+    for width in (320, 390, 768, 1440):
         page.set_viewport_size({"width": width, "height": 950})
-        go(page, "/?layout=" + layout)
-        expect(page.locator(".landing-hero")).to_be_visible()
-        expect(page.locator(".landing-stage")).to_be_visible()
-        expect(page.locator(".landing-phone")).to_be_visible()
-        expect(page.locator(".landing-people")).to_be_visible()
-        expect(page.locator("[data-landing-feed] > li")).to_have_count(4)
-        expect(page.locator("[data-landing-alert]")).to_contain_text("18:40")
+        go(page, "/")
+        expect(page.get_by_role("button", name="시작하기")).to_be_visible()
+        expect(page.locator(".win .card")).to_have_count(5)
+        expect(page.locator(".guide-card")).to_have_count(3)
+        expect(page.locator(".spaces-empty")).to_be_visible()
+        expect(page.locator(".cover-story.is-pinned")).to_have_count(0)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), width
-        assert page.locator(".landing-stage").evaluate("el => getComputedStyle(el).animationName") == "none"
-        copy, stage = (page.locator(selector).bounding_box() for selector in (".landing-copy", ".landing-stage"))
-        if width <= 640:
-            assert stage["y"] >= copy["y"] + copy["height"] - 1, (copy, stage)
-        elif width == 1440:
-            assert stage["x"] >= copy["x"] + copy["width"] - 1, (copy, stage)
     passed("첫 화면 예시와 반응형 배치 및 동작 줄이기")
+
     page.emulate_media(reduced_motion="no-preference")
-    go(page, "/?layout=desktop")
-    page.locator("[data-landing-feed]").scroll_into_view_if_needed()
-    expect(page.locator("[data-landing-feed] > li").first).to_contain_text("저녁밥을 줬어요", timeout=12000)
-    expect(page.locator("[data-landing-alert]")).to_contain_text("19:30")
-    expect(page.locator("[data-landing-feed] > li")).to_have_count(4)
-    passed("첫 화면 예시 기록과 다음 일정의 자동 갱신")
-    go(page, "/?layout=auto")
+    page.set_viewport_size({"width": 1280, "height": 720})
+    go(page, "/")
+    story = page.locator(".cover-story.is-pinned")
+    expect(story).to_have_attribute("data-scene", "cover")
+    page.evaluate("document.fonts.ready.then(() => true)")
+    story.evaluate("el => scrollTo(0, Math.ceil(parseFloat(getComputedStyle(el).getPropertyValue('--cover-run'))))")
+    expect(story).to_have_attribute("data-scene", "window")
+    frame = page.locator(".win").bounding_box()
+    assert 0 <= frame["x"] and frame["x"] + frame["width"] <= 1281, frame
+    assert 0 <= frame["y"] and frame["y"] + frame["height"] <= 721, frame
+    page.evaluate("scrollTo(0, 0)")
+    expect(story).to_have_attribute("data-scene", "cover")
+    passed("노트북 화면에서 통계 창이 잘리지 않고 표지로 돌아가기")
+    page.set_viewport_size({"width": 1440, "height": 950})
 
 
 def open_account(page, passed):
     check_landing(page, passed)
-    expect(page.locator(".landing-hero")).to_be_visible()
+    expect(page.get_by_role("button", name="시작하기")).to_be_visible()
     passed("비로그인 첫 화면")
     go(page, "/rooms/new/")
     assert page.url == BASE + "/"
@@ -149,9 +149,10 @@ def open_account(page, passed):
     cookie = test_session()
     page.context.add_cookies([cookie])
     go(page, "/")
-    expect(page.get_by_role("link", name="첫 반려동물 등록")).to_be_visible()
+    expect(page.get_by_role("link", name="반려동물 등록", exact=True)).to_be_visible()
+    expect(page.locator(".spaces-empty")).to_contain_text("아직 돌봄 공간이 없어요")
     passed("새 계정의 빈 공간 목록")
-    page.get_by_role("link", name="첫 반려동물 등록").click()
+    page.get_by_role("link", name="반려동물 등록", exact=True).click()
     pet = page.locator("form[data-pet-profile]")
     pet.locator('[name="name"]').fill("검사 보리")
     pet.locator('[name="species"]').select_option("dog")
@@ -160,7 +161,7 @@ def open_account(page, passed):
     root = page.url.removeprefix(BASE)
     passed("반려동물 등록 후 오늘 화면")
     go(page, "/")
-    page.locator("a.room-card").filter(has_text="검사 보리").click()
+    page.locator("a.pet-space").filter(has_text="검사 보리").click()
     assert page.url == BASE + root
     passed("내 공간 목록에서 재접속")
     go(page, "/rooms/new/")
@@ -176,7 +177,7 @@ def open_account(page, passed):
     }""")
     assert answers[0] == answers[1] and answers[0][0] == 200
     go(page, "/")
-    expect(page.locator(".room-card").filter(has_text="재시도 확인 고양이")).to_have_count(1)
+    expect(page.locator(".pet-space").filter(has_text="재시도 확인 고양이")).to_have_count(1)
     passed("동시 등록 요청 두 번에 공간 하나")
     go(page, root)
     page.locator('.quick-card[data-module="water"] [data-action7]').first.click()
@@ -361,7 +362,7 @@ def check_summary(page, root, passed):
     passed("반려동물 프로필 다시 열기")
     go(page, "/")
     page.get_by_role("button", name="로그아웃").click()
-    expect(page.locator(".landing-hero")).to_be_visible()
+    expect(page.get_by_role("button", name="시작하기")).to_be_visible()
     passed("로그아웃 후 첫 화면")
 
 

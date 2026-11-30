@@ -99,7 +99,7 @@ def login_demo(page, origin):
         raise RuntimeError("Navigation measurements require the isolated local demo login.")
     form.locator('button[name="identity"][value="admin"]').click()
     page.wait_for_load_state("networkidle")
-    cards = page.locator("a.room-card")
+    cards = page.locator("a.pet-space")
     if cards.count() != 2:
         raise RuntimeError("Expected the two synthetic demo rooms.")
     return cards.first.get_attribute("href")
