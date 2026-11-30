@@ -1,6 +1,6 @@
 {% extends 'care/base.html' %}
 {% load static care_tags integrated_tags %}
-{% block stylesheets %}{{ block.super }}<link rel="stylesheet" href="{% static 'care/integrated.css' %}?v=20261130-integrated-2"><script src="{% static 'care/integrated.js' %}?v=20261130-focus-1" defer></script><link rel="stylesheet" href="{% static 'care/overview-board.css' %}?v=20261201-compact-2"><script src="{% static 'care/overview-a-source.js' %}" defer></script>{% endblock %}
+{% block stylesheets %}{{ block.super }}<link rel="stylesheet" href="{% static 'care/integrated.css' %}?v=20261130-integrated-2"><script src="{% static 'care/integrated.js' %}?v=20261130-focus-1" defer></script><link rel="stylesheet" href="{% static 'care/overview-board.css' %}?v=20261201-compact-3"><script src="{% static 'care/overview-a-source.js' %}" defer></script>{% endblock %}
 {% block content %}
 {% integrated_module_details report room as module_details %}
 <div class="integrated-report" data-integrated-report data-report-design="1">

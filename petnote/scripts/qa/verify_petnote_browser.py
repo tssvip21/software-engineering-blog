@@ -415,13 +415,13 @@ def check_summary_viewport(page, root, passed, *, empty=False):
             elif layout == "mobile" and height <= 700:
                 browser_name = page.context.browser.browser_type.name
                 page.screenshot(path=str(OUT.parent / f"{browser_name}-overview-mobile-{width}x{height}.png"), full_page=True)
-                check_long_summary_advice(page, width, height, passed)
+            check_long_summary_advice(page, width, height, passed, layout=layout)
         passed(f"{width}×{height} {'빈' if empty else '기록이 있는'} 종합 통계 다섯 항목과 조언을 스크롤 없이 확인")
     page.set_viewport_size({"width": 1440, "height": 950})
     go(page, root + "?layout=desktop")
 
 
-def check_long_summary_advice(page, width, height, passed):
+def check_long_summary_advice(page, width, height, passed, *, layout):
     # Layout-only fixture using two real engine messages. The stored records
     # did not produce this pair; engine selection is covered by server tests.
     messages = (
@@ -440,8 +440,8 @@ def check_long_summary_advice(page, width, height, passed):
             assert 0 <= item["left"] < item["right"] <= width + 1 and not item["clipped"], geometry
         browser_name = page.context.browser.browser_type.name
         print("overview-geometry " + json.dumps({"browser": browser_name,
-              "empty": False, "layout": "mobile", "fixture": "two-advice-layout", **geometry}, ensure_ascii=False), flush=True)
-        page.screenshot(path=str(OUT.parent / f"{browser_name}-overview-mobile-{width}x{height}-long-advice.png"), full_page=True)
+              "empty": False, "layout": layout, "fixture": "two-advice-layout", **geometry}, ensure_ascii=False), flush=True)
+        page.screenshot(path=str(OUT.parent / f"{browser_name}-overview-{layout}-{width}x{height}-long-advice.png"), full_page=True)
         passed(f"{width}×{height} 두 조언 문장 길이의 별도 레이아웃 검사")
     finally:
         paragraph.evaluate("(element, text) => { element.textContent = text; }", original)

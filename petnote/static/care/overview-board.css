@@ -101,7 +101,7 @@ h1,h2,h3,p{margin:0}
   .card svg text{display:none}
   .card .focus-empty{font-size:11px;line-height:1.4}
 }
-@media (max-width:700px) and (max-height:700px){
+@media (max-width:700px) and (max-height:800px){
   .screen{padding:8px}
   .top{gap:2px 8px;margin-bottom:6px}
   .top h1{font-size:18px}
