@@ -26,7 +26,10 @@ from care.views.interactions import config_state
 @require_safe
 def home(request):
     memberships = services.request_memberships(request)
-    return render(request, "care/home.html", {"memberships": memberships, "has_identity": bool(memberships or request.user.is_authenticated)})
+    has_identity = bool(memberships or request.user.is_authenticated)
+    if request.GET.get("cover") == "1" or (not has_identity and request.GET.get("start") != "1"):
+        return render(request, "care/cover.html")
+    return render(request, "care/home.html", {"memberships": memberships, "has_identity": has_identity})
 
 
 @require_http_methods(["GET", "POST"])

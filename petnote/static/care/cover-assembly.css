@@ -1,0 +1,57 @@
+.cover-story .go { text-decoration: none; }
+.cover-destination { container-type: inline-size; overflow-x: clip; }
+.window-surface {
+  /* Fit the 1200 × 880 dashboard and its top margin inside the viewport. */
+  --frame-unit: min(1px, calc((100cqw - 144px) / 1200), calc((100svh - 32px) / 1080));
+  width: calc(1200 * var(--frame-unit));
+  margin-inline: auto;
+  padding-top: max(0px, calc(200 * var(--frame-unit) - 8px));
+}
+.window-surface .after {
+  width: calc(100% / .72);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0;
+  background: transparent;
+}
+.window-surface .win { height: 52.8cqw; aspect-ratio: 1200 / 880; font-size: .96cqw; }
+@media (max-width: 1023px) {
+  .window-surface { --frame-unit: min(calc((100cqw - 16px) / 1200), calc((100svh - 32px) / 1080)); }
+}
+@media (max-width: 760px) {
+  /* These cards form one scaled dashboard even when the cover stacks. */
+  .window-surface .card { padding: 1.3cqw; border-radius: 1.1cqw; font-size: .86cqw; }
+  .window-surface .card h4 { font-size: 1.05cqw; }
+  .window-surface .lead .ask { padding: 1.1cqw 1.2cqw; border-radius: 1.1cqw; font-size: inherit; }
+  .window-surface .ask small { font-size: .78cqw; }
+  .window-surface .ask > i { width: 2.4cqw; height: 2.4cqw; font-size: 1cqw; }
+}
+.cover-story .copy h1 { font-size: 3.44cqw; }
+.cover-story .copy p { font-size: max(11.2px, 1.04cqw); }
+
+@media (max-width: 760px) {
+  .cover-story .copy h1 { font-size: 27.2px; }
+  .cover-story .copy p { font-size: 12px; }
+}
+
+.cover-story.is-pinned {
+  --cover-run: 0px;
+  height: calc(100svh - 2 * var(--cover-inset) + var(--cover-run));
+}
+.is-pinned .cover-viewport {
+  position: sticky;
+  top: var(--cover-inset);
+  height: calc(100svh - 2 * var(--cover-inset));
+  overflow: clip;
+  isolation: isolate;
+}
+.is-pinned .cover-destination,
+.is-pinned .hero { position: absolute; inset: 0 0 auto; }
+.is-pinned .hero { z-index: 1; overflow: visible; background: transparent; pointer-events: none; }
+.is-pinned .hero .go { pointer-events: auto; }
+.is-pinned[data-scene="cover"] .cover-destination,
+.is-pinned[data-scene="window"] .hero { visibility: hidden; }
+.is-pinned[data-scene="moving"] .win { overflow: visible; will-change: transform, opacity; }
+.is-pinned[data-scene="moving"] .hero :is(.card,.ask,.cur),
+.is-pinned[data-scene="moving"] .win :is(.k-weight,.k-pattern,.k-balance,.ask,.cur) { will-change: transform, opacity; }
+.is-pinned[data-scene="moving"] .hero .go { pointer-events: none; }
