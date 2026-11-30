@@ -370,13 +370,14 @@ def summary_bounds(page):
         const dock = document.querySelector('.mobile-dock');
         const dockBox = dock?.getBoundingClientRect();
         const limit = dockBox?.height ? dockBox.top : innerHeight;
-        const items = [board, board.querySelector('.focus-advice'), ...board.querySelectorAll('[data-focus]')];
+        const advice = board.querySelector('.focus-advice');
+        const items = [board, advice, advice.querySelector('p'), ...board.querySelectorAll('[data-focus]')];
         return {
             width: innerWidth, height: innerHeight, bottom: limit,
             overflow: document.documentElement.scrollWidth - innerWidth,
             items: items.map(item => {
                 const box = item.getBoundingClientRect();
-                return {key: item.dataset.focus || (item === board ? 'board' : 'advice'),
+                return {key: item.dataset.focus || (item === board ? 'board' : item === advice ? 'advice' : 'advice-text'),
                     top: box.top, bottom: box.bottom, left: box.left, right: box.right,
                     clipped: item.scrollHeight > item.clientHeight + 1};
             })
@@ -386,7 +387,8 @@ def summary_bounds(page):
 
 def check_summary_viewport(page, root, passed, *, empty=False):
     for layout, width, height in (("desktop", 1366, 768), ("desktop", 1440, 900),
-                                  ("mobile", 390, 844), ("mobile", 360, 780)):
+                                  ("mobile", 390, 844), ("mobile", 360, 780),
+                                  ("mobile", 375, 667), ("mobile", 360, 640)):
         page.set_viewport_size({"width": width, "height": height})
         go(page, root + f"overview/?days=7&layout={layout}")
         page.evaluate("document.fonts.ready")
@@ -410,9 +412,39 @@ def check_summary_viewport(page, root, passed, *, empty=False):
             if width == 1366:
                 browser_name = page.context.browser.browser_type.name
                 page.screenshot(path=str(OUT.parent / f"{browser_name}-overview-laptop.png"), full_page=True)
+            elif layout == "mobile" and height <= 700:
+                browser_name = page.context.browser.browser_type.name
+                page.screenshot(path=str(OUT.parent / f"{browser_name}-overview-mobile-{width}x{height}.png"), full_page=True)
+                check_long_summary_advice(page, width, height, passed)
         passed(f"{width}×{height} {'빈' if empty else '기록이 있는'} 종합 통계 다섯 항목과 조언을 스크롤 없이 확인")
     page.set_viewport_size({"width": 1440, "height": 950})
     go(page, root + "?layout=desktop")
+
+
+def check_long_summary_advice(page, width, height, passed):
+    # Layout-only fixture using two real engine messages. The stored records
+    # did not produce this pair; engine selection is covered by server tests.
+    messages = (
+        "제공량은 같은데 확인한 섭취량이 줄었어요. 먹은 양이 줄기 시작한 날짜의 식욕·배변 메모를 함께 확인해 주세요.",
+        "평소와 다른 관찰이 여러 날짜에 남았어요. 같은 내용이 반복됐는지 원문과 그날의 급여·활동 기록을 함께 확인해 주세요.",
+    )
+    paragraph = page.locator(".focus-advice p")
+    original = paragraph.text_content()
+    try:
+        paragraph.evaluate("(element, text) => { element.textContent = text; }", " ".join(messages))
+        expect(paragraph).to_have_text(" ".join(messages))
+        geometry = summary_bounds(page)
+        assert geometry["overflow"] <= 1, geometry
+        for item in geometry["items"]:
+            assert 0 <= item["top"] < item["bottom"] <= geometry["bottom"] + 1, geometry
+            assert 0 <= item["left"] < item["right"] <= width + 1 and not item["clipped"], geometry
+        browser_name = page.context.browser.browser_type.name
+        print("overview-geometry " + json.dumps({"browser": browser_name,
+              "empty": False, "layout": "mobile", "fixture": "two-advice-layout", **geometry}, ensure_ascii=False), flush=True)
+        page.screenshot(path=str(OUT.parent / f"{browser_name}-overview-mobile-{width}x{height}-long-advice.png"), full_page=True)
+        passed(f"{width}×{height} 두 조언 문장 길이의 별도 레이아웃 검사")
+    finally:
+        paragraph.evaluate("(element, text) => { element.textContent = text; }", original)
 
 
 def check_summary(page, root, passed):
