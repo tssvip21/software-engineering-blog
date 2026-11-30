@@ -385,9 +385,10 @@ def summary_bounds(page):
 
 
 def check_summary_viewport(page, root, passed, *, empty=False):
-    for width, height in ((390, 844), (360, 780)):
+    for layout, width, height in (("desktop", 1366, 768), ("desktop", 1440, 900),
+                                  ("mobile", 390, 844), ("mobile", 360, 780)):
         page.set_viewport_size({"width": width, "height": height})
-        go(page, root + "overview/?days=7&layout=mobile")
+        go(page, root + f"overview/?days=7&layout={layout}")
         page.evaluate("document.fonts.ready")
         expect(page.locator('[aria-label="종합 통계"] [data-focus]')).to_have_count(5)
         if not empty:
@@ -398,7 +399,7 @@ def check_summary_viewport(page, root, passed, *, empty=False):
             assert 0 <= item["top"] < item["bottom"] <= geometry["bottom"] + 1, geometry
             assert 0 <= item["left"] < item["right"] <= width + 1 and not item["clipped"], geometry
         print("overview-geometry " + json.dumps({"browser": page.context.browser.browser_type.name,
-              "empty": empty, **geometry}, ensure_ascii=False), flush=True)
+              "empty": empty, "layout": layout, **geometry}, ensure_ascii=False), flush=True)
         if not empty:
             page.get_by_role("link", name="체중 변화", exact=True).click()
             evidence = page.locator("#integrated-dialog")
@@ -406,6 +407,9 @@ def check_summary_viewport(page, root, passed, *, empty=False):
             expect(evidence.locator(".integrated-evidence-period")).to_be_visible()
             evidence.get_by_role("button", name="기록 근거 닫기").click()
             expect(evidence).not_to_be_visible()
+            if width == 1366:
+                browser_name = page.context.browser.browser_type.name
+                page.screenshot(path=str(OUT.parent / f"{browser_name}-overview-laptop.png"), full_page=True)
         passed(f"{width}×{height} {'빈' if empty else '기록이 있는'} 종합 통계 다섯 항목과 조언을 스크롤 없이 확인")
     page.set_viewport_size({"width": 1440, "height": 950})
     go(page, root + "?layout=desktop")
