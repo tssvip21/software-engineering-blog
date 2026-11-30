@@ -1,0 +1,9 @@
+{% extends 'care/base.html' %}
+{% block content %}
+<div class="page-heading"><div><h1>기간 일괄 수정</h1><p class="lead">{{ rule.item.routine.name }}의 자동 기록에서 잘못된 값을 바꿔요.</p></div></div>
+<div class="form-panel">
+<form method="get"><label for="bulk-field-select">바꿀 항목</label><select name="field" id="bulk-field-select">{% for key,label in form.field_choices %}<option value="{{ key }}" {% if key == form.selected_field %}selected{% endif %}>{{ label }}</option>{% endfor %}</select><button class="button secondary" type="submit">항목 선택</button></form>
+<form method="post" data-dirty-form>{% csrf_token %}{% include 'care/_fields.html' %}
+<div class="form-actions"><button class="button primary" type="submit">변경 전후 확인</button><a class="button secondary" href="{% url 'automation_settings' room.pk %}">돌아가기</a></div>
+</form></div>
+{% endblock %}

@@ -99,6 +99,8 @@ def save_routine(member, form, routine_id=None, *, _receipt=False):
         else:
             RoutineItem.objects.create(routine=routine, module=key, position=position, preset=preset)
     RoutineVersion.objects.create(routine=routine, effective_on=local_date(member.room), snapshot=routine_snapshot(routine))
+    from care.services.automation import sync_routine_automation
+    sync_routine_automation(routine, member)
     bump(member.room, member, "routine.updated" if routine_id else "routine.created", {"routine_id": str(routine.pk)})
     return routine
 

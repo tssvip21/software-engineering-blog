@@ -206,6 +206,9 @@ class RecordForm(forms.Form):
         self.fields["note"] = forms.CharField(label="메모 (선택)", max_length=2000, required=False, widget=forms.Textarea(attrs={"rows": 3}))
         if instance:
             self.fields["edit_reason"] = forms.CharField(label="수정 이유 (선택)", max_length=300, required=False)
+            if instance.payload.get('_provenance', {}).get('source') == 'automatic':
+                self.fields['confirm_performed'] = forms.BooleanField(label='실제로 수행한 기록으로 확인', required=False,
+                    help_text='적힌 내용과 실제 수행 시각을 확인한 경우 선택해 주세요. 설정값만 고칠 때는 선택하지 않아도 돼요.')
         if self.quick:
             optional = {
                 "meal": ("quantity",), "treat": ("quantity",),
@@ -225,13 +228,13 @@ class RecordForm(forms.Form):
             elif module == "play":
                 self.initial.setdefault("reaction", "unknown")
                 self.fields["reaction"].required = False
-                self.fields["reaction"].widget = forms.HiddenInput()
             elif module == "medication":
-                self.fields["routine_title"] = forms.CharField(label="알림 이름", max_length=100, help_text="예: 영양제, 약, 사상충. 용량 등 필요한 내용은 메모로 남겨요.")
+                self.fields["routine_title"] = forms.CharField(label="약·영양제 이름", max_length=100, required=False, help_text="이름만으로 기록할 수 있어요. 확인한 용량이 있으면 상세 입력에 남겨 주세요.")
                 for key in ("medicine", "dose", "unit", "instruction"):
                     self.fields[key].required = False
-                    self.fields[key].widget = forms.HiddenInput()
-                self.initial["unit"] = ""
+                self.fields["unit"].choices = [("", "입력하지 않음"), *self.fields["unit"].choices]
+                if not instance:
+                    self.initial["unit"] = ""
             elif module == "sleep":
                 self.fields["minutes"].required = False
                 self.fields["minutes"].label = "직접 확인한 시간 (분, 선택)"
@@ -239,13 +242,12 @@ class RecordForm(forms.Form):
                 self.initial.setdefault("kind", "rest")
                 self.fields["routine_title"] = forms.CharField(label="알림 이름 (선택)", max_length=100, required=False)
             elif module == "observation":
-                self.fields["detail"].required = True
-                self.fields["detail"].label = "특이사항 메모"
-                self.fields["detail"].widget = forms.Textarea(attrs={"rows": 4})
+                self.fields["detail"].required = False
+                self.fields["detail"].label = "관찰한 내용 (선택)"
+                self.fields["detail"].widget = forms.Textarea(attrs={"rows": 3})
                 for key,value in (("category", "other"), ("condition", "unknown")):
                     self.initial.setdefault(key,value)
                     self.fields[key].required = False
-                    self.fields[key].widget = forms.HiddenInput()
                 self.fields["note"].widget = forms.HiddenInput()
             elif module == "shedding":
                 self.initial.setdefault("kind", "feather" if room.species == "bird" else "molt" if room.species in ("reptile", "amphibian") else "fur")
@@ -265,6 +267,24 @@ class RecordForm(forms.Form):
 
         from care.inventory.supplies import install_record_fields
         install_record_fields(self)
+
+        # Optional evidence stays available without making everyday entry longer.
+        optional = {
+            "meal": {"consumed"}, "treat": {"consumed", "reason"},
+            "play": {"reaction"}, "training": {"attempts", "successes"},
+            "weight": {"bcs", "bcs_by"},
+            "medication": {"medicine", "dose", "unit", "instruction"},
+        }.get(module, set()) if self.simple else set()
+        self.detail_field_names = optional & set(self.fields)
+
+    def primary_visible_fields(self):
+        return [field for field in self.visible_fields() if field.name not in self.detail_field_names]
+
+    def detail_visible_fields(self):
+        return [field for field in self.visible_fields() if field.name in self.detail_field_names]
+
+    def detail_has_errors(self):
+        return any(field.errors for field in self.detail_visible_fields())
 
     def clean(self):
         data = super().clean()
@@ -293,6 +313,9 @@ class RecordForm(forms.Form):
                 self.add_error("food_name", "제품을 선택하거나 먹이 이름을 입력해 주세요.")
             if data.get("consumed") is not None and data.get("quantity") is not None and data["consumed"] > data["quantity"]:
                 self.add_error("consumed", "먹은 양이 준 양보다 많아요. 두 값을 다시 확인해 주세요.")
+            if ('confirm_performed' in self.fields and data.get('consumed') is not None
+                    and not data.get('confirm_performed')):
+                self.add_error('confirm_performed', '실제로 먹은 양을 남기려면 수행 여부와 시각도 확인해 주세요.')
         if key in ("walk", "play", "training") and status == "done":
             if occurred and ended and ended >= occurred:
                 duration = Decimal(str((ended.astimezone(utc_timezone.utc) - occurred.astimezone(utc_timezone.utc)).total_seconds())) / Decimal(60)
@@ -305,16 +328,24 @@ class RecordForm(forms.Form):
             data["minutes"] = None
         if self.simple:
             if key == "medication":
-                data["medicine"], data["dose"], data["unit"], data["instruction"] = "", None, "", ""
+                if not data.get("routine_title") and not data.get("medicine"):
+                    self.add_error("routine_title", "약·영양제 이름을 입력해 주세요.")
+                if data.get("dose") is not None and not data.get("unit"):
+                    self.add_error("unit", "확인한 용량의 단위를 골라 주세요.")
+                data["routine_title"] = data.get("routine_title") or data.get("medicine", "")
             elif key == "observation":
                 data["category"] = data.get("category") or "other"
                 data["condition"] = data.get("condition") or "unknown"
+                if data["condition"] == "unknown" and not data.get("detail"):
+                    self.add_error("detail", "관찰 상태를 고르거나 내용을 남겨 주세요.")
             elif key == "shedding":
                 if status != "done":
                     self.add_error("status", "관찰 기록은 완료 상태로 남겨 주세요. 이전 진행 기록은 기존 상세에서 종료할 수 있어요.")
                 data["ended_at"] = None
         if key == "water" and data.get("kind") == "measured" and data.get("amount") is None:
             self.add_error("amount", "마신 물의 양을 입력해 주세요.")
+        if key == 'water' and data.get('kind') == 'measured' and 'confirm_performed' in self.fields and not data.get('confirm_performed'):
+            self.add_error('confirm_performed', '직접 측정한 음수량을 남기려면 수행 여부와 시각도 확인해 주세요.')
         if key == "sleep" and occurred and data.get("minutes"):
             if occurred.astimezone(utc_timezone.utc) + timedelta(minutes=float(data["minutes"])) > now + timedelta(minutes=1):
                 self.add_error("minutes", "입력한 시간대로면 아직 끝나지 않은 수면·휴식이에요. 시작 시각과 시간을 다시 확인해 주세요.")
@@ -365,7 +396,7 @@ class RecordForm(forms.Form):
     def cleaned_payload(self):
         result = {"_entry_mode": "quick"} if self.quick else {}
         if self.instance:
-            for key in ("_schema", "_entry_kind", "_preset", "_stock", "_gps", "_schedule", "_supply"):
+            for key in ("_schema", "_entry_kind", "_preset", "_stock", "_gps", "_schedule", "_supply", "_provenance"):
                 if key in self.instance.payload:
                     result[key] = self.instance.payload[key]
         if self.simple:
@@ -374,13 +405,16 @@ class RecordForm(forms.Form):
                 result.update(_entry_kind="routine", routine_title=self.cleaned_data.get("routine_title", ""))
             elif self.spec.key == "sleep" and self.cleaned_data.get("minutes") is None:
                 result.update(_entry_kind="schedule", routine_title=self.cleaned_data.get("routine_title", ""))
+            elif self.spec.key == "sleep":
+                result.pop("_entry_kind", None)
             elif self.spec.key == "shedding":
                 result["_entry_kind"] = "observation"
             elif self.spec.key == "observation":
                 result["_entry_kind"] = "note"
         for key,value in self.server_metadata.items():
-            if key in ("_schema", "_entry_kind", "_preset", "_stock", "_gps", "_schedule"):
+            if key in ("_schema", "_entry_kind", "_preset", "_stock", "_gps", "_schedule", "_provenance"):
                 result[key] = value
+        result.setdefault("_provenance", {"source": "manual", "time_basis": "actual"})
         marker = getattr(self, "cadence_marker", None) or (self.instance.payload.get("_cadence_id") if self.instance else None)
         if marker:
             result["_cadence_id"] = str(marker)

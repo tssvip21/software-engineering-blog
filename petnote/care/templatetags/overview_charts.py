@@ -1,0 +1,232 @@
+"""Read the five authorized report cards into coordinates for the overview."""
+from collections import Counter, defaultdict
+from datetime import timedelta
+from math import ceil
+
+from django import template
+
+from .integrated_tags import day, display, stamp
+
+register = template.Library()
+
+CLOCK_LABELS = {"meal": "급여", "treat": "간식", "walk": "산책", "play": "놀이", "training": "훈련", "sleep": "휴식"}
+EVENT_LABELS = {"medication": "투약", "veterinary": "진료", "hygiene": "손질", "cleaning": "청소",
+                "food_change": "먹이 변경", "environment_change": "환경 변경", "care_change": "돌봄 변경", "growth": "성장"}
+STATES = {"usual": "평소 같음", "different": "평소와 다름", "conflict": "관찰 엇갈림", "unknown": "확인 안 함"}
+
+
+def x_position(date, start, end, left, right):
+    return round(left + (right - left) * (date - start).days / max(1, (end - start).days), 2)
+
+
+def comparisons(card):
+    return {r["key"]: r for r in card["chart"]["comparisons"]}
+
+
+def pair_text(row):
+    if row["comparable"]:
+        return f'{display(row["before"])} → {display(row["recent"])} {row["unit"]}'
+    return f'{display(row["recent"])} {row["unit"]}' if row["recent"] is not None else "—"
+
+
+def weight_view(card, balance, report):
+    start, end = report["previous_start"], report["end"]
+    points = [p for p in card["series"] if start <= day(p["date"]) <= end]
+    span = (end - start).days + 1
+    px = lambda date: x_position(date, start, end, 6, 394)
+    graph = {"start": stamp(start), "end": stamp(end), "ticks": [], "dots": [], "segments": [],
+             "tracks": [], "boundary": px(report["start"]), "boundary_label": stamp(report["start"])}
+    if points:
+        numbers = [p["value"] for p in points]
+        lo, hi = min(numbers), max(numbers)
+        pad = max((hi - lo) * .12, .025)
+        lo, hi = max(0, lo - pad), hi + pad
+        for n in (lo, (lo + hi) / 2, hi):
+            graph["ticks"].append({"y": round(82 - (n-lo)/(hi-lo)*72, 2), "label": display(n)})
+        prev = None
+        for p in points:
+            date, n = day(p["date"]), p["value"]
+            dot = {"x": px(date), "y": round(82 - (n-lo)/(hi-lo)*72, 2), "title": f'{stamp(date)} · {display(n)} kg'}
+            if prev:
+                graph["segments"].append({"a": prev, "b": dot, "gap": (date - last_date).days > 1})
+            graph["dots"].append(dot)
+            prev, last_date = dot, date
+
+    # Compare the endpoints of the displayed measurements. The underlying evidence
+    # still retains the most recent measurement-to-measurement comparison.
+    change_caption = ""
+    observation = ""
+    if len(points) > 1 and day(points[0]["date"]) < report["start"] <= day(points[-1]["date"]):
+        delta = round(points[-1]["value"] - points[0]["value"], 3)
+        first, last = stamp(points[0]["date"]), stamp(points[-1]["date"])
+        change_caption = f"{first} 대비 {delta:+g} kg" if delta else f"{first}과 같은 체중"
+        if delta:
+            observation = f'{first}–{last} 실측 체중이 {display(abs(delta))} kg {"늘었어요" if delta > 0 else "줄었어요"}.'
+    table = []
+    related = []
+    findings = {f["key"]: f for f in balance["findings"]}
+    cmp = comparisons(balance)
+    for series in balance.get("daily_context", []):
+        daily = {day(p["date"]): p["value"] for p in series["points"] if start <= day(p["date"]) <= end}
+        intake = series["unit"] == "g"
+        name = {"food_total_consumed_observed": "주식·간식 섭취", "meal_consumed_g_observed": "주식 섭취",
+                "treat_consumed_g_observed": "간식 섭취"}.get(series["key"], "활동 시간")
+        row = cmp.get(series["key"])
+        if row:
+            table.append((name, pair_text(row)))
+            if findings[row["key"]]["sufficient"] and row["before"] != row["recent"]:
+                diff = row["recent"] - row["before"]
+                related.append(f"{name} {diff:+.1f}{row['unit']}")
+        if not daily:
+            continue
+        peak = max(daily.values()) or 1
+        width = min(6, 150 / span)
+        bars = [{"x": round(px(date) + (-width if intake else 0), 2), "h": round(40*n/peak, 2),
+                 "y": round(148-40*n/peak, 2), "title": f'{stamp(date)} · {name} {display(n)} {series["unit"]}'}
+                for date, n in sorted(daily.items())]
+        graph["tracks"].append({"key": "intake" if intake else "activity", "label": name, "width": width, "bars": bars})
+    bcs = next((x for x in card["breakdown"] if x["unit"] == "/9"), None)
+    if bcs:
+        table.append(("체형 점수", bcs["value"] + " / 9"))
+    count = sum(report["start"] <= day(p["date"]) <= end for p in points)
+    table.append(("최근 기간 측정", f"{count}회"))
+    measured = stamp(card.get("measurement_date"))
+    note = f'{measured} 측정 · {card["change"]}' if measured else "측정 기록 없음"
+    return {"graph": graph, "rows": table, "note": change_caption or note,
+            "observation": (observation + " 같은 기간의 이전·최근 기록일 평균도 살펴보세요. " + " · ".join(related))
+                           if observation and related else ""}
+
+
+def bar_group(title, members, unit):
+    entries = [(name, r) for name, r in members if r]
+    maximum = max((sum((r[side] or 0) for _, r in entries) for side in ("before", "recent")), default=0)
+    periods = []
+    for side, caption in (("before", "이전"), ("recent", "최근")):
+        parts = []
+        offset = 0
+        for index, (name, row) in enumerate(entries):
+            value = row[side]
+            if value is not None:
+                width = 100 * value / (maximum or 1)
+                parts.append({"index": index, "x": round(offset, 2), "width": round(width, 2),
+                              "title": f'{name} {display(value)} {unit}'})
+                offset += width
+        periods.append({"label": caption, "parts": parts, "numbers": " · ".join(display(r[side]) for _, r in entries)})
+    return {"title": title, "legend": " · ".join(name for name, _ in entries), "unit": unit, "periods": periods}
+
+
+def balance_view(card):
+    cmp = comparisons(card)
+    groups = []
+    for basis, title in (("consumed", "먹은 양"), ("provided", "제공량")):
+        members = [(label, cmp.get(f"{module}_{basis}_g_observed")) for module, label in (("meal", "주식"), ("treat", "간식"))]
+        if any(row for _, row in members):
+            groups.append(bar_group(title, members, "g"))
+            break
+    activity = cmp.get("activity_total")
+    if activity or cmp.get("rest_time"):
+        groups.append(bar_group("시간", [("활동", activity), ("휴식", cmp.get("rest_time"))], "분"))
+    if not groups:
+        for row in cmp.values():
+            if row["recent"] is not None:
+                groups.append(bar_group(row["label"], [(row["label"], row)], row["unit"]))
+                break
+    if activity and activity["comparable"] and activity["before"] and activity["before"] > 0:
+        percent = (activity["recent"] - activity["before"]) / activity["before"] * 100
+        value = f"{percent:+.0f}" if abs(percent) >= .5 else "0"
+        return {"groups": groups, "value": value.replace("-", "−"), "unit": "%", "caption": "활동 시간 · 이전 대비"}
+    return {"groups": groups, "value": card["value"], "unit": card["unit"],
+            "caption": card["chart"]["label"] + " · 기록일 평균" if card["has_data"] else "기록 없음"}
+
+
+def pattern_view(card, start, end):
+    observed = defaultdict(Counter)
+    for point in card["series"]:
+        if start <= day(point["date"]) <= end:
+            observed[point["group"]][point["label"]] += 1
+    rows = []
+    for key, label in CLOCK_LABELS.items():
+        if key not in observed:
+            continue
+        dots = []
+        for clock, count in sorted(observed[key].items()):
+            hours, minutes = map(int, clock.split(":"))
+            dots.append({"x": round((hours*60 + minutes)/14.4, 2), "title": f"{clock} · {count}일"})
+        rows.append({"label": label, "dots": dots})
+    return rows
+
+
+def condition_view(card, start, end):
+    groups = sorted(card.get("observation_grid", []), key=lambda row: (not row["key"].startswith("toilet:"),
+                    row["key"] != "observation:appetite", row["key"]))
+    # Keep the full period on screen. Longer periods use labelled date ranges.
+    length = (end - start).days + 1
+    width = max(1, ceil(length / 18))
+    rows = []
+    for group in groups:
+        cells = []
+        for i in range(0, length, width):
+            first, last = start + timedelta(days=i), min(end, start + timedelta(days=i+width-1))
+            states = Counter(group["days"].get((start + timedelta(days=j)).isoformat(), "unknown")
+                             for j in range(i, min(i+width, length)))
+            state = next(s for s in ("conflict", "different", "usual", "unknown") if states[s])
+            interval = stamp(first) if first == last else f"{stamp(first)}–{stamp(last)}"
+            note = " · ".join(f"{STATES[s]} {n}일" for s, n in states.items())
+            cells.append({"state": state, "title": f'{group["label"]} · {interval} · {note}'})
+        rows.append({"label": group["label"], "cells": cells})
+    return {"rows": rows, "step": width, "conflict": any(c["state"] == "conflict" for row in rows for c in row["cells"])}
+
+
+def care_view(card, start, end):
+    event = card.get("event", {})
+    dates, counts = defaultdict(Counter), Counter()
+    for item in card["chart"]["events"]:
+        date, kind = day(item["date"]), item["kind"]
+        dates[date][kind] += 1
+        counts[kind] += 1
+    dots = []
+    for date, kinds in sorted(dates.items()):
+        for lane, (kind, n) in enumerate(sorted(kinds.items())):
+            dots.append({"x": x_position(date, start, end, 3, 97), "y": 51 - lane * 8,
+                         "kind": kind, "title": f"{stamp(date)} · {EVENT_LABELS[kind]} {n}건"})
+    marker = x_position(day(event["date"]), start, end, 3, 97) if event else 50
+    return {"dots": dots, "legend": [(k, EVENT_LABELS[k], counts[k]) for k in EVENT_LABELS if counts[k]],
+            "date_count": len(dates), "event": EVENT_LABELS.get(event.get("kind")), "date": stamp(event.get("date")),
+            "span": event.get("window_days", 0), "marker": max(16, min(marker, 84))}
+
+
+@register.simple_tag
+def overview_focus(report):
+    cards = {c["key"]: c for c in report["integrated"]["cards"]}
+    start, end = report["start"], report["end"]
+    return {"cards": cards, "weight": weight_view(cards["weight"], cards["balance"], report),
+            "balance": balance_view(cards["balance"]), "pattern": pattern_view(cards["pattern"], start, end),
+            "condition": condition_view(cards["condition"], start, end), "care": care_view(cards["care"], start, end)}
+
+
+@register.simple_tag
+def source_charts(view, report):
+    start, end = report['start'], report['end']
+    first = report['previous_start']
+    days = [(first + timedelta(days=i)).isoformat() for i in range((end-first).days+1)]
+    cards = view['cards']
+    weight = {p['date']: p['value'] for p in cards['weight']['series']}
+    tracks = {item['unit']: {p['date']: p['value'] for p in item['points']}
+              for item in cards['balance'].get('daily_context', [])}
+    times = defaultdict(list)
+    for p in cards['pattern']['series']:
+        if start <= day(p['date']) <= end:
+            times[CLOCK_LABELS[p['group']]].append(p['value'])
+    balance = []
+    for group in view['balance']['groups']:
+        rows = [[(float(v.replace(',', '')) if v != '—' else None) for v in row['numbers'].split(' · ')]
+                for row in group['periods']]
+        balance.append([group['title'], *rows, max([1] + [sum(v or 0 for v in row) for row in rows]), group['unit']])
+    states = {'usual':'u','different':'d','conflict':'x','unknown':'-'}
+    condition = {row['label']: ''.join(states[c['state']] for c in row['cells']) for row in view['condition']['rows']}
+    event = cards['care'].get('event', {})
+    return {'days':days,'start':start.isoformat(),'weight':[weight.get(d) for d in days],
+            'eat':[tracks.get('g',{}).get(d) for d in days],'act':[tracks.get('분',{}).get(d) for d in days],
+            'balance':balance,'times':times,'condition':condition,
+            'care':[[p['date'],p['kind']] for p in cards['care']['chart']['events']],
+            'marker':event.get('date'),'window':event.get('window_days',0)}

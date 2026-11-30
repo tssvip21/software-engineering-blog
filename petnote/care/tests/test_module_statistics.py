@@ -221,9 +221,17 @@ class StatisticsIntegrationTests(CareCase):
         self.assertEqual(result['latest_weight']['ids'],[str(today.pk)])
         self.assertEqual(result['comparison_end'],services.local_date(self.room)-timedelta(days=1))
         response=self.client.get(reverse('overview',args=[self.room.pk]))
-        for text in ['최근 통계','측정값 비교','+0.4','+5%','평균','기록한']:
+        for text in ['최근 통계','체중 변화','모듈별 상세','+0.4','+5%','평균','원기록']:
             self.assertContains(response,text)
         self.assertNotContains(response,'최근 변화')
+        card=next(c for c in response.context['report']['integrated']['cards'] if c['key']=='weight')
+        self.assertEqual(card['value'],'8.4')
+        self.assertNotIn(str(today.pk),card['evidence_ids'])
+        for legacy in ('2', '3', '4', '5', '6', 'gallery'):
+            shown = self.client.get(reverse('overview', args=[self.room.pk]), {'design': legacy})
+            self.assertContains(shown, 'data-layout="A"', count=1)
+            self.assertContains(shown, 'data-board-design=', count=1)
+            self.assertEqual(shown.context['report']['integrated']['cards'][0]['evidence_ids'], card['evidence_ids'])
 
     def test_only_enabled_core_modules_and_no_irrelevant_external_average(self):
         self.room.module_settings.filter(key='walk').update(enabled=False)

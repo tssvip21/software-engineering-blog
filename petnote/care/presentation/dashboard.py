@@ -10,7 +10,7 @@ from django.utils import timezone
 
 from care.models import Activity
 from care.modules import compact, decimal, record_summary
-from care.reporting.stats import bounds, get_statistics, label_choice
+from care.reporting.stats import bounds, get_statistics, is_automatic, label_choice
 from care.services import local_date, visible_modules
 
 
@@ -72,7 +72,7 @@ def today_tiles(member, cards, records, day=None):
         if key not in allowed:
             continue
         all_rows = grouped[key]
-        rows = [a for a in all_rows if a.status == 'done' and lower <= a.occurred_at < upper]
+        rows = [a for a in all_rows if a.status == 'done' and not is_automatic(a) and lower <= a.occurred_at < upper]
         tile = {'value':'—','unit':'','caption':'오늘 완료한 기록이 없어요','empty':True,'secondary':[]}
         stats = get_statistics(member.room,key,day,day,all_records=all_rows,member=member)
         if stats['has_data']:
@@ -117,6 +117,11 @@ def today_tiles(member, cards, records, day=None):
         elif key=='shedding':
             active=[a for a in all_rows if a.status=='active' and a.occurred_at < upper]
             if active:tile.update(value=str(len(active)),_raw_value=len(active),unit='건',caption='진행 중 · 종료 기록을 남길 수 있어요',empty=False)
+        if stats.get('automatic_count'):
+            if tile['empty']:
+                tile.update(value=str(stats['automatic_count']),_raw_value=stats['automatic_count'],unit='건',caption='자동 기록 · 수행 미확인',empty=False)
+            else:
+                tile['secondary'].append({'label':'자동 기록 · 수행 미확인','value':str(stats['automatic_count']),'unit':'건'})
         from care.reporting.display_values import decorate_tile
         decorate_tile(tile,key)
         enriched.append({**card,'tile':tile})
@@ -127,7 +132,7 @@ def latest_module_records(member):
     allowed=visible_modules(member)
     rows=(Activity.objects.filter(room_id=member.room_id,module__in=allowed,voided=False,status='done',occurred_at__lte=timezone.now())
         .order_by().annotate(position_in_module=Window(expression=RowNumber(),partition_by=[F('module')],order_by=[F('occurred_at').desc(),F('created_at').desc(),F('id').desc()])).filter(position_in_module=1))
-    return {a.module:{'text':record_summary(a.module,a.payload),'at':a.occurred_at} for a in rows}
+    return {a.module:{'text':record_summary(a.module,a.payload)+(' · 자동 설정' if is_automatic(a) else ''),'at':a.occurred_at} for a in rows}
 
 
 def statistics_periods(room,module,selected_start,selected_end):

@@ -32,6 +32,8 @@ def save_product(member, form, product_id=None, *, _receipt=False):
     product.full_clean()
     product.save()
     bump(member.room, member, "product.updated" if product_id else "product.created", {"product_id": str(product.pk)})
+    from care.services.automation import sync_product_automation
+    sync_product_automation(product, member)
     return product
 
 

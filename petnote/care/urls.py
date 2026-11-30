@@ -3,6 +3,7 @@ from django.urls import path
 
 from care.views import (
     auth,
+    automation,
     browsing,
     completion,
     demo,
@@ -17,6 +18,11 @@ from care.views import (
 from care.views import dashboard as care_views
 
 urlpatterns = [
+    path("rooms/<uuid:room_id>/automatic-records/", automation.automation_settings, name="automation_settings"),
+    path("rooms/<uuid:room_id>/automatic-records/items/<uuid:item_id>/", automation.automation_settings, name="automation_edit"),
+    path("rooms/<uuid:room_id>/automatic-records/<uuid:rule_id>/correct/", automation.automation_bulk, name="automation_bulk"),
+    path("rooms/<uuid:room_id>/automatic-records/apply/", automation.automation_apply, name="automation_apply"),
+    path("rooms/<uuid:room_id>/automatic-records/confirm/<uuid:occurrence_id>/", automation.automation_confirm, name="automation_confirm"),
     path("rooms/<uuid:room_id>/routines/items/<uuid:item_id>/complete/", completion.complete, name="routine_complete"),
     path("rooms/<uuid:room_id>/space-management/", workspace.space_management, name="space_management"),
     path("rooms/<uuid:room_id>/preferences/", workspace.preferences, name="preferences"),

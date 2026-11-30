@@ -87,6 +87,8 @@ def save_preset(member,module,form,instance=None,*,_receipt=False):
     if preset.is_default:
         RecordPreset.objects.filter(room=member.room,module=module,is_default=True).exclude(pk=preset.pk).update(is_default=False)
     preset.full_clean();preset.save()
+    from care.services.automation import sync_preset_automation
+    sync_preset_automation(preset, member)
     services.bump(member.room,member,'preset.updated' if instance else 'preset.created',{'preset_id':str(preset.pk),'module':module})
     return preset
 
