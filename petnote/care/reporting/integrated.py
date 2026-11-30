@@ -281,7 +281,8 @@ def quantitative_facts(ctx):
                     if unit == "g":
                         # A missing amount in a mass-based record makes that
                         # day's sum partial, rather than invisibly smaller.
-                        subset += [a for a in chosen if a not in subset and a.payload.get("unit") in MASS]
+                        selected_ids = {a.pk for a in subset}
+                        subset += [a for a in chosen if a.pk not in selected_ids and a.payload.get("unit") in MASS]
                     if not subset:
                         continue
                     extractor = (lambda a, c=consumed: mass_amount(a, consumed=c)) if unit == "g" else (lambda a, c=consumed: value(a.payload.get("consumed" if c else "quantity")))

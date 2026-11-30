@@ -18,6 +18,8 @@ class ProductionSecretTests(SimpleTestCase):
                 DJANGO_SETTINGS_MODULE="config.settings",
                 DJANGO_DEBUG="1" if debug else "0",
                 DJANGO_SECRET_KEY=key,
+                APP_ORIGIN="http://127.0.0.1:8000" if debug else "https://release.localtest",
+                DJANGO_ALLOWED_HOSTS="127.0.0.1,localhost,release.localtest",
                 CARE_DEMO_MODE="0",
                 CARE_PUBLIC_DEMO="0",
                 CARE_PUBLIC_DEMO_ENTRY="0",

@@ -9,6 +9,7 @@ from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import ValidationError
+from django.db.models import Q
 from django.utils import timezone
 
 ZERO = Decimal(0)
@@ -72,8 +73,13 @@ def food_effect(payload, binding):
 def records_for(room, *, until=None):
     from care.inventory.supplies import STOCK_MODULES
     from care.models import Activity
-    return Activity.objects.filter(room=room, module__in=STOCK_MODULES,
-                                   status="done", voided=False, occurred_at__lte=until or timezone.now()).order_by("occurred_at", "created_at", "id")
+    # Unlinked care records never affect stock. Keep every explicit binding,
+    # including malformed legacy values, so validation and history stay visible.
+    return Activity.objects.filter(
+        Q(module="inventory") | Q(payload__has_key="_stock"),
+        room=room, module__in=STOCK_MODULES, status="done", voided=False,
+        occurred_at__lte=until or timezone.now(),
+    ).order_by("occurred_at", "created_at", "id")
 
 
 def events_from(records, *, until=None, strict=False):

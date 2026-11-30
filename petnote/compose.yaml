@@ -1,7 +1,9 @@
 name: petnote-local
 services:
   frontend:
-    image: caddy:2-alpine@sha256:78bd35025c7ba85961dd149ae670315129954e77abe2383ac47c89106b35ade9
+    build:
+      context: .
+      dockerfile: deploy/docker/caddy.Dockerfile
     restart: unless-stopped
     ports:
       - "127.0.0.1:${PETNOTE_PORT:-8096}:80"
@@ -39,13 +41,13 @@ services:
       CARE_DATA_DIR: /app/data
       POSTGRES_HOST: db
       POSTGRES_DB: petnote_demo
-      POSTGRES_USER: petnote
+      POSTGRES_USER: petnote_app
       APP_ORIGIN: http://127.0.0.1:${PETNOTE_PORT:-8096}
     entrypoint: [sh, /app/deploy/docker/start-local.sh]
     volumes:
       - localdata:/app/data
       - staticfiles:/app/staticfiles
-      - dbkey:/run/dbkey:ro
+      - appkey:/run/appkey:ro
     tmpfs:
       - /tmp:size=64m
     read_only: true
@@ -54,8 +56,8 @@ services:
     networks: [web, database]
     mem_limit: 768m
     depends_on:
-      db:
-        condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
     healthcheck:
       test: [CMD, python, /app/deploy/docker/healthcheck.py]
       interval: 5s
@@ -63,8 +65,34 @@ services:
       retries: 20
       start_period: 90s
     logging: *logging
+  db-init:
+    build: .
+    entrypoint: [python, /app/deploy/docker/init-db.py]
+    restart: "no"
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_DB: petnote_demo
+      POSTGRES_USER: petnote
+      POSTGRES_PASSWORD_FILE: /run/dbkey/password
+      POSTGRES_APP_USER: petnote_app
+      POSTGRES_APP_PASSWORD_FILE: /run/appkey/password
+    volumes:
+      - dbkey:/run/dbkey:ro
+      - appkey:/run/appkey:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [database]
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    mem_limit: 128m
+    logging: *logging
   db:
-    image: postgres:16-bookworm@sha256:5264710be20f409750ac6dc4e5706dcef929c87e241605463f0f9aefa932a8d9
+    build:
+      context: .
+      dockerfile: deploy/docker/postgres.Dockerfile
     restart: unless-stopped
     environment:
       POSTGRES_DB: petnote_demo
@@ -74,16 +102,19 @@ services:
       - sh
       - -ec
       - |
-        if [ ! -s /run/dbkey/password ]; then
-          umask 077
-          head -c 48 /dev/urandom | base64 > /run/dbkey/password.tmp
-          chmod 0444 /run/dbkey/password.tmp
-          mv /run/dbkey/password.tmp /run/dbkey/password
-        fi
+        for path in /run/dbkey/password /run/appkey/password; do
+          if [ ! -s "$$path" ]; then
+            umask 077
+            head -c 48 /dev/urandom | base64 > "$$path.tmp"
+            chmod 0444 "$$path.tmp"
+            mv "$$path.tmp" "$$path"
+          fi
+        done
         exec docker-entrypoint.sh postgres
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - dbkey:/run/dbkey
+      - appkey:/run/appkey
     networks: [database]
     mem_limit: 512m
     healthcheck:
@@ -99,5 +130,6 @@ networks:
 volumes:
   postgres_data:
   dbkey:
+  appkey:
   localdata:
   staticfiles:

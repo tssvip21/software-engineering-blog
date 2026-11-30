@@ -11,9 +11,10 @@ FILES = ("Dockerfile", ".dockerignore", "compose.production.yaml", "compose.demo
          "requirements.lock", "requirements-deploy.txt")
 DEPLOY_FILES = (
     "docker/Caddyfile", "docker/entrypoint.sh", "docker/entrypoint-demo.sh",
-    "docker/start-local.sh", "docker/serve.py", "docker/healthcheck.py",
+    "docker/start-local.sh", "docker/serve.py", "docker/healthcheck.py", "docker/init-db.py",
+    "docker/postgres.Dockerfile", "docker/caddy.Dockerfile",
     "docker/bootstrap-vm.sh", "docker/production.env.example", "__init__.py", "source_files.py",
-    "backup/backup-postgres.sh", "backup/petnote-backup.service",
+    "backup/backup-postgres.sh", "backup/backup-common.sh", "backup/petnote-backup.service",
     "backup/petnote-backup.timer", "backup/verify-backup.sh",
 )
 

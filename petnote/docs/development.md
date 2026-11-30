@@ -6,12 +6,14 @@
 
 Docker Desktop의 Linux 컨테이너 엔진을 켠 뒤 실행합니다.
 
+앱·PostgreSQL·Caddy는 고정한 공식 기반 이미지에서 프로젝트별 이미지로 빌드합니다. 앱과 DB의 PAM·zlib, 프록시의 OpenSSL·zlib는 해당 배포판의 공식 저장소에서 선택 갱신합니다. PostgreSQL과 Caddy 서버 바이너리 및 DB 형식은 유지합니다. PostgreSQL의 사용자 전환 도구 gosu는 공식 1.20을 별도 빌드 단계에서 아키텍처별 SHA-256과 공식 서명으로 검증해 교체합니다. 검증 도구는 실행 이미지에 포함하지 않습니다. 빌드 결과 이미지 ID를 배포 기록에 남기고 업데이트 때도 `--build`로 보안 패키지를 포함합니다. 앱 이미지는 의존성을 검증한 뒤 실행에 필요 없는 pip를 제거합니다.
+
 ```sh
 docker compose up --build -d --wait
 docker compose ps
 ```
 
-접속 주소는 `http://127.0.0.1:8096/`입니다. 관리자로 들어가 준비된 강아지·고양이 공간을 확인하거나 빈 계정에서 새 공간을 만들 수 있습니다. Caddy, Django, PostgreSQL의 세 서비스가 실행되며 DB 포트는 외부에 공개하지 않습니다. 비밀번호는 최초 실행 때 별도 Docker 볼륨에 생성됩니다.
+접속 주소는 `http://127.0.0.1:8096/`입니다. 관리자로 들어가 준비된 강아지·고양이 공간을 확인하거나 빈 계정에서 새 공간을 만들 수 있습니다. Caddy, Django, PostgreSQL의 세 서비스가 실행되며, 시작 전에 `db-init`이 앱 전용 DB 계정을 준비합니다. DB 포트는 외부에 공개하지 않습니다. 관리자와 앱 비밀번호는 최초 실행 때 서로 다른 Docker 볼륨에 생성되고 backend에는 앱 비밀번호만 전달됩니다.
 
 종료할 때는 `docker compose down`을 사용합니다. 기본 종료 명령은 DB 볼륨을 보존합니다. `down --volumes`는 해당 환경의 기록을 삭제하므로 일상적인 종료 명령으로 사용하지 않습니다.
 
@@ -32,7 +34,7 @@ docker compose -p petnote-local-review ps
 .\.venv\Scripts\python.exe scripts/local_compose.py check --project petnote-local-production-check --port 18098
 ```
 
-실행기는 `tmp/local-docker/<프로젝트>/runtime.env`의 기존 값을 보존합니다. 셸에 남은 운영 DB·OAuth·공개 바인딩·Compose 설정은 전달하지 않고, 검증한 로컬 설정으로 실행합니다. HTTP·HTTPS 바인딩, 포트, DB 이름, 허용 호스트 등이 로컬 조건과 다르면 컨테이너를 변경하기 전에 중단합니다. 자동 생성된 비밀값도 그대로 재사용하며 인용부호·변수 치환이 필요한 수동 변경값을 임의로 해석하지 않습니다.
+실행기는 `tmp/local-docker/<프로젝트>/runtime.env`의 기존 값을 보존합니다. 이전 형식에 앱 DB 계정이 없다면 `up`에서 기존 관리자 비밀번호를 유지한 채 앱 계정과 새 비밀번호를 추가합니다. `test`만 별도 테스트 DB를 만들기 위해 관리자 자격으로 테스트 프로세스를 실행하며, 평소 backend는 앱 계정을 사용합니다. 셸에 남은 운영 DB·OAuth·공개 바인딩·Compose 설정은 전달하지 않고, 검증한 로컬 설정으로 실행합니다. HTTP·HTTPS 바인딩, 포트, DB 이름, 허용 호스트 등이 로컬 조건과 다르면 컨테이너를 변경하기 전에 중단합니다. 자동 생성된 비밀값도 그대로 재사용하며 인용부호·변수 치환이 필요한 수동 변경값을 임의로 해석하지 않습니다.
 
 Docker의 실제 연결 대상을 확인해 로컬 Unix socket·Windows named pipe에서만 실행합니다. 원격 TCP·SSH context에서는 중단합니다. 환경 파일이 없는데 같은 프로젝트의 컨테이너나 볼륨이 남아 있으면 비밀번호를 새로 만들지 않습니다. 원래 `runtime.env`를 복구하거나 별도 프로젝트 이름을 선택해야 합니다. `stop`·`down`도 같은 프로젝트와 포트를 지정하며, 볼륨을 삭제하는 옵션은 제공하지 않습니다.
 
@@ -40,14 +42,14 @@ Docker의 실제 연결 대상을 확인해 로컬 Unix socket·Windows named pi
 
 현재 공개 펫노트는 Vercel과 Supabase에서 실행하며 Docker 컨테이너를 Vercel에 올리는 방식은 아닙니다. `compose.production.yaml`은 별도 서버에 설치할 때 사용하는 HTTPS·PostgreSQL 구성입니다.
 
-운영 환경 파일은 `deploy/docker/production.env.example`을 복사해 저장소 밖이나 Git 제외 위치에 보관합니다. 공개 도메인·HTTPS 원본·허용 호스트를 같은 주소로 맞추고, Django 비밀키와 DB 비밀번호는 각각 새 무작위 값으로 설정합니다. 기존 서버를 갱신할 때는 원래 Compose 프로젝트명과 DB 볼륨·비밀값을 그대로 사용합니다.
+운영 환경 파일은 `deploy/docker/production.env.example`을 복사해 저장소 밖이나 Git 제외 위치에 보관합니다. 공개 도메인·HTTPS 원본·허용 호스트를 같은 주소로 맞추고, Django 비밀키, 관리자 DB 비밀번호(`POSTGRES_PASSWORD`), 앱 DB 비밀번호(`POSTGRES_APP_PASSWORD`)는 서로 다른 무작위 값으로 설정합니다. `POSTGRES_USER`는 DB 초기화·백업 관리자이고 `POSTGRES_APP_USER`는 backend 전용 계정입니다. 기존 서버를 갱신할 때는 원래 Compose 프로젝트명과 DB 볼륨·비밀값을 그대로 사용합니다.
 
 ```sh
 docker compose -f compose.production.yaml --env-file /secure/path/petnote.env config --quiet
 docker compose -f compose.production.yaml --env-file /secure/path/petnote.env up --build -d --wait
 ```
 
-외부에 여는 포트는 Caddy의 80·443뿐입니다. DB는 TCP 접속 준비가 끝난 뒤 backend를 시작하며 backend의 상태 검사에 통과해야 frontend가 시작됩니다. 단일 backend 구성으로, 시작 시 마이그레이션·기준 자료 등록·정적 파일 수집을 수행합니다. 업데이트 전 백업 방법과 기존 서버의 복구 기록은 [배포와 운영](21_배포와운영.md)을 따릅니다.
+외부에 여는 포트는 Caddy의 80·443뿐입니다. DB의 TCP 접속이 준비되면 `db-init`이 앱 계정을 검증하고 현재 앱 테이블의 소유권을 준비합니다. 성공한 뒤 backend를 시작하며 backend의 상태 검사에 통과해야 frontend가 시작됩니다. 앱 계정에는 시작 시 마이그레이션에 필요한 `public` 스키마 생성 및 앱 테이블 소유 권한만 부여하며 superuser·역할 생성·DB 생성·복제·RLS 우회 권한은 부여하지 않습니다. 기존 볼륨은 원래 관리자 설정을 유지하고 새 앱 비밀번호만 추가합니다. 다른 앱의 테이블은 이전하지 않습니다. 단일 backend 구성으로, 시작 시 마이그레이션·기준 자료 등록·정적 파일 수집을 수행합니다. 업데이트 전 백업 방법과 기존 서버의 복구 기록은 [배포와 운영](21_배포와운영.md)을 따릅니다.
 
 공개 시연은 선택 사항입니다. 사용할 때만 `compose.demo.yaml`을 함께 지정하고, 별도 시연 비밀키 `DEMO_DJANGO_SECRET_KEY`와 실제 개인정보가 없는 합성 SQLite 자료 `PUBLIC_DEMO_SEED_PATH`를 준비합니다.
 
@@ -108,3 +110,7 @@ PostgreSQL의 백업·복원 참고 도구는 `deploy/backup/backup-postgres.sh`
 ## 정리와 업데이트
 
 의존성은 `requirements.lock`을 기준으로 설치하고 개발 도구는 `requirements-dev.txt`에서 고정합니다. 검사 결과는 `tmp/`, 캐시와 수집된 정적 파일은 제외 규칙에 따라 관리합니다. 기존 데이터가 있는 `data/`·`backups/`나 Docker 볼륨을 코드 정리 대상으로 삭제하지 않습니다.
+
+### PostgreSQL 백업 파일
+
+백업 스크립트는 겹쳐 실행해도 서로 다른 임시 파일을 사용하고, 완료된 dump와 SHA-256 쌍만 공개합니다. 두 파일을 함께 옮기면 복구 호스트에서도 검증할 수 있습니다. 기본 경로는 `/var/backups/<프로젝트>`이며, 별도 환경은 `PETNOTE_COMPOSE_PROJECT`, `PETNOTE_ENV_FILE`, `PETNOTE_BACKUP_DIR`로 지정합니다. 복원 검증은 관리자 계정으로 새 임시 DB를 만들고 종료 때 삭제하며, 기존 앱 DB를 덮어쓰지 않습니다.

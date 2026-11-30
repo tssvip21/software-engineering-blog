@@ -49,16 +49,24 @@ class ServerArchiveTests(unittest.TestCase):
                 self.assertIn("deploy/docker/Caddyfile", names)
                 self.assertIn("deploy/docker/start-local.sh", names)
                 self.assertIn("deploy/backup/backup-postgres.sh", names)
+                self.assertIn("deploy/backup/backup-common.sh", names)
+                for compose in ("compose.production.yaml", "compose.demo.yaml"):
+                    for line in (root / compose).read_text(encoding="utf-8").splitlines():
+                        if line.strip().startswith("dockerfile:"):
+                            with self.subTest(compose=compose, dockerfile=line):
+                                self.assertIn(line.split(":", 1)[1].strip(), names)
                 self.assertTrue(names.isdisjoint(excluded))
                 self.assertTrue(all(member.isfile() for member in archive.getmembers()))
 
     def test_missing_runtime_input_stops_before_writing_archive(self):
-        with tempfile.TemporaryDirectory() as folder:
-            root = self.fixture(folder)
-            (root / "deploy/docker/start-local.sh").unlink()
-            with mock.patch.object(package_deploy, "ROOT", root), self.assertRaises(ValueError):
-                package_deploy.main()
-            self.assertFalse((root / "tmp/deploy/petnote-source.tar.gz").exists())
+        for name in ("docker/start-local.sh", "docker/init-db.py", "docker/postgres.Dockerfile",
+                     "docker/caddy.Dockerfile", "backup/backup-common.sh"):
+            with self.subTest(missing=name), tempfile.TemporaryDirectory() as folder:
+                root = self.fixture(folder)
+                (root / "deploy" / name).unlink()
+                with mock.patch.object(package_deploy, "ROOT", root), self.assertRaises(ValueError):
+                    package_deploy.main()
+                self.assertFalse((root / "tmp/deploy/petnote-source.tar.gz").exists())
 
 
 if __name__ == "__main__":

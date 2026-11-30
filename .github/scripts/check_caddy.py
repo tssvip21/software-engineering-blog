@@ -9,8 +9,6 @@ import tempfile
 import time
 from uuid import uuid4
 
-from check_compose import render
-
 ROOT = Path(__file__).resolve().parents[2] / "petnote"
 UPSTREAM = """
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -33,12 +31,11 @@ ThreadingHTTPServer(("0.0.0.0", 8000), Handler).serve_forever()
 """
 
 
-def check_routes(backend_image: str) -> None:
+def check_routes(backend_image: str, caddy_image: str) -> None:
     """Use the already built Python image; never connect to an application DB."""
     prefix = "petnote-ci-caddy-" + uuid4().hex[:12]
     network = prefix + "-net"
     created = []
-    caddy_image = render("compose.production.yaml")["services"]["frontend"]["image"]
 
     def docker(*args: str, check: bool = True) -> str:
         result = subprocess.run(
@@ -144,4 +141,6 @@ with result:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--backend-image", required=True)
-    check_routes(parser.parse_args().backend_image)
+    parser.add_argument("--caddy-image", required=True)
+    args = parser.parse_args()
+    check_routes(args.backend_image, args.caddy_image)

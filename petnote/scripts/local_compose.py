@@ -32,6 +32,7 @@ def fixed_settings(port):
         "DJANGO_ALLOWED_HOSTS": "localhost,127.0.0.1,testserver",
         "APP_ORIGIN": f"http://127.0.0.1:{port}",
         "POSTGRES_DB": "petnote", "POSTGRES_USER": "petnote",
+        "POSTGRES_APP_USER": "petnote_app",
         "SITE_ADDRESS": "http://:80",
         "HTTP_BIND": "127.0.0.1", "HTTP_PORT": str(port),
         "HTTPS_BIND": "127.0.0.1", "HTTPS_PORT": str(port + 1000),
@@ -88,7 +89,7 @@ def ensure_new_project(docker, project, env):
             raise LocalComposeError("같은 Docker 프로젝트의 기존 자료가 있어요. 원래 runtime.env를 복구하거나 다른 프로젝트 이름을 사용해 주세요.")
 
 
-def read_settings(envfile, port):
+def read_settings(envfile, port, *, upgrade=False):
     settings = {}
     for line in envfile.read_text(encoding="utf-8").splitlines():
         if not line.strip() or line.lstrip().startswith("#"):
@@ -100,12 +101,29 @@ def read_settings(envfile, port):
             raise LocalComposeError("로컬 환경 파일에 중복 설정이 있어요. 파일을 덮어쓰지 않았어요.")
         settings[key] = value
     expected = fixed_settings(port)
-    allowed = set(expected) | {"DJANGO_SECRET_KEY", "POSTGRES_PASSWORD"}
-    if set(settings) != allowed or any(settings[key] != value for key, value in expected.items()):
+    allowed = set(expected) | {"DJANGO_SECRET_KEY", "POSTGRES_PASSWORD", "POSTGRES_APP_PASSWORD"}
+    legacy = set(settings) == allowed - {"POSTGRES_APP_USER", "POSTGRES_APP_PASSWORD"}
+    required = {key: value for key, value in expected.items() if not legacy or key != "POSTGRES_APP_USER"}
+    if (set(settings) != allowed and not legacy) or any(settings[key] != value for key, value in required.items()):
         raise LocalComposeError("기존 로컬 설정과 안전한 실행 조건이 달라요. 파일을 덮어쓰지 않았어요.")
-    for key in ("DJANGO_SECRET_KEY", "POSTGRES_PASSWORD"):
+    for key in ("DJANGO_SECRET_KEY", "POSTGRES_PASSWORD") + (() if legacy else ("POSTGRES_APP_PASSWORD",)):
         if not re.fullmatch(r"[A-Za-z0-9_-]+", settings[key]):
             raise LocalComposeError("자동 생성된 로컬 비밀 설정의 형식이 달라요. 파일을 덮어쓰지 않았어요.")
+    if legacy:
+        if not upgrade:
+            raise LocalComposeError("기존 로컬 설정은 up으로 앱 전용 DB 계정을 준비한 뒤 사용할 수 있어요.")
+        settings.update(POSTGRES_APP_USER=expected["POSTGRES_APP_USER"],
+                        POSTGRES_APP_PASSWORD=secrets.token_urlsafe(40))
+        replacement = envfile.with_name(envfile.name + ".upgrade")
+        descriptor = os.open(replacement, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        try:
+            with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as output:
+                output.write("\n".join(f"{key}={value}" for key, value in settings.items()) + "\n")
+            os.replace(replacement, envfile)
+        finally:
+            replacement.unlink(missing_ok=True)
+    if settings["POSTGRES_PASSWORD"] == settings["POSTGRES_APP_PASSWORD"]:
+        raise LocalComposeError("관리자와 앱 DB 비밀번호는 달라야 해요.")
     return settings
 
 
@@ -121,6 +139,7 @@ def create_settings(envfile, port):
     settings.update({
         "DJANGO_SECRET_KEY": secrets.token_urlsafe(48),
         "POSTGRES_PASSWORD": secrets.token_urlsafe(40),
+        "POSTGRES_APP_PASSWORD": secrets.token_urlsafe(40),
     })
     envfile.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     # Create exclusively with private permissions before writing any secret.
@@ -162,7 +181,7 @@ def main(argv=None):
             ensure_new_project(docker, args.project, env)
             ensure_ports_available(args.port)
             create_settings(envfile, args.port)
-        settings = read_settings(envfile, args.port)
+        settings = read_settings(envfile, args.port, upgrade=args.action == "up")
     except LocalComposeError as error:
         parser.error(str(error))
     except (OSError, UnicodeError, subprocess.SubprocessError):
@@ -176,7 +195,7 @@ def main(argv=None):
         "up": ["up", "-d", "--build", "--wait"],
         "stop": ["stop"], "down": ["down"], "status": ["ps"],
         "check": ["config", "--quiet"],
-        "test": ["exec", "-T", "backend", "python", "manage.py", "test", "care.tests", "--noinput", "--verbosity", "1"],
+        "test": ["exec", "-T", "-e", "POSTGRES_USER", "-e", "POSTGRES_PASSWORD", "backend", "python", "manage.py", "test", "care.tests", "--noinput", "--verbosity", "1"],
     }
     env.update(settings)
     env["CARE_PUBLIC_DEMO_ENTRY"] = "0"

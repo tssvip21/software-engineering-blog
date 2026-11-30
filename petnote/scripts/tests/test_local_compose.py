@@ -111,6 +111,7 @@ class LocalComposeTests(unittest.TestCase):
             "DJANGO_ALLOWED_HOSTS": "*", "GOOGLE_CLIENT_ID": "external-placeholder",
             "GOOGLE_CLIENT_SECRET": "external-placeholder",
             "DJANGO_SECRET_KEY": "", "POSTGRES_PASSWORD": "",
+            "POSTGRES_APP_USER": "petnote", "POSTGRES_APP_PASSWORD": "",
         }
         for key, value in unsafe.items():
             with self.subTest(setting=key):
@@ -259,6 +260,47 @@ class LocalComposeTests(unittest.TestCase):
         settings = runner.read_settings(self.envfile, self.port)
         self.assertEqual(settings["HTTP_BIND"], "127.0.0.1")
         self.assertNotEqual(settings["POSTGRES_PASSWORD"], settings["DJANGO_SECRET_KEY"])
+        self.assertNotEqual(settings["POSTGRES_PASSWORD"], settings["POSTGRES_APP_PASSWORD"])
+
+    def test_legacy_upgrade_preserves_admin_and_changes_only_application_credentials(self):
+        settings = self.saved_settings()
+        legacy = {key: value for key, value in settings.items()
+                  if key not in ("POSTGRES_APP_USER", "POSTGRES_APP_PASSWORD")}
+        self.write_settings(legacy)
+        original = self.envfile.read_bytes()
+        with self.assertRaises(ValueError):
+            runner.read_settings(self.envfile, self.port)
+        self.assertEqual(self.envfile.read_bytes(), original)
+        upgraded = runner.read_settings(self.envfile, self.port, upgrade=True)
+        self.assertEqual({key: upgraded[key] for key in legacy}, legacy)
+        self.assertNotEqual(upgraded["POSTGRES_APP_PASSWORD"], upgraded["POSTGRES_PASSWORD"])
+        self.assertEqual(runner.read_settings(self.envfile, self.port), upgraded)
+        self.assertFalse(self.envfile.with_name("runtime.env.upgrade").exists())
+
+    def test_invalid_legacy_environment_cannot_be_upgraded(self):
+        settings = self.saved_settings()
+        legacy = {key: value for key, value in settings.items()
+                  if key not in ("POSTGRES_APP_USER", "POSTGRES_APP_PASSWORD")}
+        self.write_settings(legacy | {"HTTP_BIND": "0.0.0.0"})
+        original = self.envfile.read_bytes()
+        with self.assertRaises(ValueError):
+            runner.read_settings(self.envfile, self.port, upgrade=True)
+        self.assertEqual(self.envfile.read_bytes(), original)
+
+    def test_equal_admin_and_application_password_is_rejected(self):
+        settings = self.saved_settings()
+        self.write_settings(settings | {"POSTGRES_APP_PASSWORD": settings["POSTGRES_PASSWORD"]})
+        with self.assertRaises(ValueError):
+            runner.read_settings(self.envfile, self.port)
+
+    def test_test_action_uses_administrator_only_for_the_isolated_test_process(self):
+        settings = self.saved_settings()
+        with patch.object(runner.subprocess, "run", side_effect=self.successful_run) as run:
+            self.assertEqual(self.call("test"), 0)
+        command, = run.call_args.args
+        self.assertIn("POSTGRES_PASSWORD", command)
+        self.assertNotIn(settings["POSTGRES_PASSWORD"], command)
+        self.assertNotIn(settings["POSTGRES_APP_PASSWORD"], command)
 
     def test_quoted_or_interpolated_secret_is_not_silently_changed(self):
         settings = self.saved_settings()

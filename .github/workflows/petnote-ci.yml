@@ -102,10 +102,11 @@ jobs:
         run: docker compose -f compose.yaml up --build --wait --wait-timeout 240 -d
       - name: Run Django tests with PostgreSQL
         run: |
+          docker compose -f compose.yaml exec -T db createdb -U petnote -O petnote_app test_petnote_demo
           docker compose -f compose.yaml exec -T -e CARE_DEMO_MODE=0 backend sh -ec '
-            export POSTGRES_PASSWORD="$(cat /run/dbkey/password)"
+            export POSTGRES_PASSWORD="$(cat /run/appkey/password)"
             python manage.py shell -c "from django.db import connection; connection.ensure_connection(); assert connection.vendor == \"postgresql\""
-            exec python manage.py test care.tests --noinput
+            exec python manage.py test care.tests --noinput --keepdb
           '
       - name: Verify HTTP, static files, restart persistence and backup restoration
         working-directory: .

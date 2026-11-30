@@ -1,6 +1,7 @@
 """One catalogue and one stock ledger for food and explicit care-supply use."""
 import json
 from decimal import Decimal
+from itertools import islice
 from urllib.parse import urlencode
 
 from django import forms
@@ -388,5 +389,7 @@ def stock_view(member):
         matches=[p for p in products if (inventory_ledger.normalized_item(p.stock_item),p.stock_unit)==item['key']]
         item['context']=stock_context(matches[0] if len(matches)==1 else None,item)
         item['url']=reverse('records',args=[member.room_id])+'?'+urlencode({'module':'inventory','q':item['name']})
-        item['recent_events']=[dict(e,url=reverse('record_detail',args=[member.room_id,e['id']])) for e in reversed(item['events']) if e['module'] in visible][:8]
+        recent = (event for event in reversed(item['events']) if event['module'] in visible)
+        item['recent_events'] = [dict(event, url=reverse('record_detail', args=[member.room_id, event['id']]))
+                                 for event in islice(recent, 8)]
     return result

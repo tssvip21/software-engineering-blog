@@ -13,6 +13,8 @@ VALUES = {
     'DJANGO_ALLOWED_HOSTS': 'petnote.example.invalid',
     'DJANGO_SECRET_KEY': 'compose-validation-only-' * 4,
     'POSTGRES_PASSWORD': 'compose-validation-only-' * 3,
+    'POSTGRES_APP_PASSWORD': 'application-compose-validation-' * 3,
+    'POSTGRES_APP_USER': 'petnote_app',
     'POSTGRES_DB': 'petnote', 'POSTGRES_USER': 'petnote',
     'DEMO_DJANGO_SECRET_KEY': 'separate-compose-validation-' * 3,
     'PUBLIC_DEMO_SEED_PATH': './tmp/synthetic-seed.sqlite3',
@@ -51,12 +53,25 @@ def common(config):
     backend = services['backend']
     assert backend['read_only'] and 'ALL' in backend['cap_drop']
     assert 'no-new-privileges:true' in backend['security_opt']
-    for name in ('frontend', 'db'):
-        assert re.search(r'@sha256:[a-f0-9]{64}$', services[name]['image']), 'Pin runtime images by digest'
+    for name, filename in (('frontend', 'caddy'), ('db', 'postgres')):
+        build = services[name]['build']
+        expected = f'deploy/docker/{filename}.Dockerfile'
+        assert build['dockerfile'] == expected
+        assert Path(build['context']).resolve() == ROOT.resolve()
+        stages = [line for line in (ROOT / expected).read_text(encoding='utf-8').splitlines()
+                  if line.startswith('FROM ')]
+        assert stages
+        assert all(re.fullmatch(r'FROM [a-z0-9:.-]+@sha256:[a-f0-9]{64}(?: AS [a-z0-9-]+)?', line)
+                   for line in stages), 'Pin all runtime and verification-stage base images by digest'
     for name in ('backend', 'db'):
         assert services[name].get('healthcheck')
     assert services['frontend']['depends_on']['backend']['condition'] == 'service_healthy'
-    assert services['backend']['depends_on']['db']['condition'] == 'service_healthy'
+    assert services['backend']['depends_on']['db-init']['condition'] == 'service_completed_successfully'
+    initializer = services['db-init']
+    assert initializer['depends_on']['db']['condition'] == 'service_healthy'
+    assert initializer['read_only'] and 'ALL' in initializer['cap_drop']
+    assert set(initializer['networks']) == {'database'} and not initializer.get('ports')
+    assert initializer['entrypoint'] == ['python', '/app/deploy/docker/init-db.py']
     assert '-h 127.0.0.1' in ' '.join(services['db']['healthcheck']['test']), 'Wait for the final TCP database server'
     for service in services.values():
         assert service['logging']['options']['max-size'] == '10m'
@@ -69,10 +84,21 @@ def main():
     assert local['services']['backend']['environment']['CARE_DEMO_MODE'] == '1'
     assert not local['services']['backend']['environment'].get('POSTGRES_PASSWORD')
     assert local['services']['frontend'].get('healthcheck')
+    assert local['services']['backend']['environment']['POSTGRES_USER'] == 'petnote_app'
+    secrets = {volume['target']: volume['source'] for volume in local['services']['backend']['volumes']}
+    assert secrets['/run/appkey'] == 'appkey'
+    assert '/run/dbkey' not in secrets
     production = render('compose.production.yaml')
     common(production)
     assert production['services']['backend']['environment']['DJANGO_DEBUG'] == '0'
     assert production['services']['backend']['environment']['CARE_DEMO_MODE'] == '0'
+    application = production['services']['backend']['environment']
+    assert application['POSTGRES_USER'] == VALUES['POSTGRES_APP_USER']
+    assert application['POSTGRES_PASSWORD'] == VALUES['POSTGRES_APP_PASSWORD']
+    assert VALUES['POSTGRES_PASSWORD'] not in application.values()
+    assert production['services']['db-init']['environment']['POSTGRES_PASSWORD'] == VALUES['POSTGRES_PASSWORD']
+    health = ' '.join(production['services']['frontend']['healthcheck']['test'])
+    assert '2019/config/' in health and 'backend:8000/health/' in health
     assert production['services']['frontend']['environment']['CARE_PUBLIC_DEMO_ENTRY'] == '0'
     assert production['services']['backend']['environment']['CARE_PUBLIC_DEMO_ENTRY'] == '0'
     public_demo = render('compose.production.yaml', 'compose.demo.yaml')
@@ -83,11 +109,11 @@ def main():
     assert demo['read_only'] and not demo.get('ports')
     assert demo['environment']['GOOGLE_CLIENT_SECRET'] == ''
     assert 'POSTGRES_HOST' not in demo['environment']
-    for key in ('DJANGO_SECRET_KEY', 'POSTGRES_PASSWORD', 'APP_ORIGIN', 'DJANGO_ALLOWED_HOSTS', 'SITE_ADDRESS'):
+    for key in ('DJANGO_SECRET_KEY', 'POSTGRES_PASSWORD', 'POSTGRES_APP_PASSWORD', 'APP_ORIGIN', 'DJANGO_ALLOWED_HOSTS', 'SITE_ADDRESS'):
         render('compose.production.yaml', missing=key)
     for key in ('DEMO_DJANGO_SECRET_KEY', 'PUBLIC_DEMO_SEED_PATH'):
         render('compose.production.yaml', 'compose.demo.yaml', missing=key)
-    print('Compose contracts passed: local, production, optional demo, TCP readiness, and seven missing-setting checks.')
+    print('Compose contracts passed: local, production, optional demo, limited application role, startup dependencies, and eight missing-setting checks.')
 
 
 if __name__ == '__main__':

@@ -1,10 +1,13 @@
 name: petnote
 services:
   frontend:
-    image: caddy:2-alpine@sha256:78bd35025c7ba85961dd149ae670315129954e77abe2383ac47c89106b35ade9
+    build:
+      context: .
+      dockerfile: deploy/docker/caddy.Dockerfile
     restart: unless-stopped
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:?Set SITE_ADDRESS}
+      APP_ORIGIN: ${APP_ORIGIN:?Set APP_ORIGIN}
       CARE_PUBLIC_DEMO_ENTRY: ${CARE_PUBLIC_DEMO_ENTRY:-0}
     ports:
       - "${HTTP_BIND:-0.0.0.0}:${HTTP_PORT:-80}:80"
@@ -25,7 +28,14 @@ services:
     cap_add: [NET_BIND_SERVICE]
     mem_limit: 128m
     healthcheck:
-      test: [CMD, wget, --quiet, -O, /dev/null, http://127.0.0.1:2019/config/]
+      test:
+        - CMD-SHELL
+        - >-
+          wget --quiet -O /dev/null http://127.0.0.1:2019/config/ &&
+          wget --quiet -O /dev/null
+          --header "Host: $${APP_ORIGIN#*://}"
+          --header "X-Forwarded-Proto: $${APP_ORIGIN%%://*}"
+          http://backend:8000/health/
       interval: 20s
       timeout: 5s
       retries: 4
@@ -47,8 +57,8 @@ services:
       CARE_PUBLIC_DEMO_ENTRY: ${CARE_PUBLIC_DEMO_ENTRY:-0}
       POSTGRES_HOST: db
       POSTGRES_DB: ${POSTGRES_DB:-petnote}
-      POSTGRES_USER: ${POSTGRES_USER:-petnote}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      POSTGRES_USER: ${POSTGRES_APP_USER:-petnote_app}
+      POSTGRES_PASSWORD: ${POSTGRES_APP_PASSWORD:?Set POSTGRES_APP_PASSWORD}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
     volumes:
@@ -59,8 +69,8 @@ services:
     security_opt: [no-new-privileges:true]
     cap_drop: [ALL]
     depends_on:
-      db:
-        condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
     networks: [web, database]
     mem_limit: 768m
     healthcheck:
@@ -70,8 +80,31 @@ services:
       start_period: 60s
       retries: 5
     logging: *logging
+  db-init:
+    build: .
+    entrypoint: [python, /app/deploy/docker/init-db.py]
+    restart: "no"
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_DB: ${POSTGRES_DB:-petnote}
+      POSTGRES_USER: ${POSTGRES_USER:-petnote}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      POSTGRES_APP_USER: ${POSTGRES_APP_USER:-petnote_app}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?Set POSTGRES_APP_PASSWORD}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [database]
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    mem_limit: 128m
+    logging: *logging
   db:
-    image: postgres:16-bookworm@sha256:5264710be20f409750ac6dc4e5706dcef929c87e241605463f0f9aefa932a8d9
+    build:
+      context: .
+      dockerfile: deploy/docker/postgres.Dockerfile
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-petnote}

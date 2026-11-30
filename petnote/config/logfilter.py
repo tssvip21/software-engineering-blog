@@ -1,15 +1,40 @@
 import logging
 import re
+from urllib.parse import unquote_plus
 
-PRIVATE_QUERY_VALUE = re.compile(
-    r'([?&](?:code|state|token|id_token|access_token|refresh_token|client_secret|code_verifier)=)[^&\s"]+',
-    re.IGNORECASE,
+PRIVATE_QUERY_KEYS = {
+    "code", "state", "token", "id_token", "access_token",
+    "refresh_token", "client_secret", "code_verifier",
+}
+QUERY_VALUE = re.compile(r"""([?&])([^=?&\s"']+)=([^&\s"']*)""")
+URL_IDENTITY = re.compile(r"\b([a-z][a-z0-9+.-]*://)[^/\s@]+" + chr(64), re.IGNORECASE)
+AUTHORIZATION_VALUE = re.compile(
+    r"""(\bauthorization\s*[:=]\s*(?:Bearer|Basic)\s+)[^\s,"']+""", re.IGNORECASE,
 )
+
+
+def redact_diagnostic(text):
+    def query(match):
+        key = unquote_plus(match[2]).casefold()
+        if key in PRIVATE_QUERY_KEYS:
+            return match[1] + match[2] + "=[redacted]"
+        return match[0]
+
+    text = QUERY_VALUE.sub(query, text)
+    text = URL_IDENTITY.sub(lambda match: match[1] + "[redacted]" + chr(64), text)
+    return AUTHORIZATION_VALUE.sub(r"\1[redacted]", text)
 
 
 class RedactQuery(logging.Filter):
     def filter(self, record):
-        message = record.getMessage()
-        message = PRIVATE_QUERY_VALUE.sub(r"\1[redacted]", message)
-        record.msg, record.args = message, ()
+        record.msg, record.args = redact_diagnostic(record.getMessage()), ()
+        # A filter normally sees only the message; a formatter appends the
+        # exception later. Format and redact the chain before that happens.
+        if record.exc_info:
+            record.exc_text = redact_diagnostic(logging.Formatter().formatException(record.exc_info))
+            record.exc_info = None
+        elif record.exc_text:
+            record.exc_text = redact_diagnostic(record.exc_text)
+        if record.stack_info:
+            record.stack_info = redact_diagnostic(record.stack_info)
         return True
