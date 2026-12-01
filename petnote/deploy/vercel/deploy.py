@@ -30,6 +30,12 @@ from deploy.vercel.ci import GateError, GitHubGate, verify_checkout
 CLI_VERSION = "67.0.0"
 ROOT_FILES = (".python-version", "manage.py", "requirements.txt", "requirements.lock", "vercel.json")
 BUILD_FILES = ("deploy/__init__.py", "deploy/vercel/__init__.py", "deploy/vercel/build.py")
+LOCAL_ONLY_FILES = (
+    "care/demo_fixtures.py",
+    "care/management/commands/seed_demo.py",
+    "care/management/commands/seed_references.py",
+    "care/management/commands/tick_autorecords.py",
+)
 OVERVIEW_ASSETS = ("/static/care/overview-board.css", "/static/care/overview-a-source.js",
                    "/static/care/integrated.js")
 
@@ -157,7 +163,8 @@ def package_sources(destination, *, root=None):
     requirements = safe_source_file(root, "requirements.lock").read_bytes()
     destination = Path(destination)
     destination.mkdir(parents=True, exist_ok=False)
-    paths = sorted(set(application_files(root)) | {Path(name) for name in (*ROOT_FILES, *BUILD_FILES)},
+    runtime_files = set(application_files(root)) - {Path(name) for name in LOCAL_ONLY_FILES}
+    paths = sorted(runtime_files | {Path(name) for name in (*ROOT_FILES, *BUILD_FILES)},
                    key=lambda path: path.as_posix())
     manifest = {}
     for relative in paths:
