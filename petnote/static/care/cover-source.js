@@ -22,6 +22,21 @@ function careSvg(w){let s=`<line x1="8" x2="${w-8}" y1="24" y2="24" stroke="curr
 const ex=sx(8,w),d=sx(3,w)-sx(0,w);s+=`<rect x="${ex-d}" y="38" width="${d}" height="18" rx="4" fill="currentColor" fill-opacity=".06"/><rect x="${ex}" y="38" width="${d}" height="18" rx="4" fill="#E0884F" fill-opacity=".14"/>`;return `<svg viewBox="0 0 ${w} 60" aria-label="돌봄 사건과 전후 구간">${s}</svg>`}
 const fill={w:()=>weightSvg(320,170),b:()=>balanceSvg(260),p:()=>patternSvg(260),c:()=>condSvg(260),k:()=>careSvg(260)};
 document.querySelectorAll('[data-chart]').forEach(el=>el.innerHTML=fill[el.dataset.chart]());
-requestAnimationFrame(()=>document.querySelectorAll('.card svg text').forEach(t=>{const b=t.getBBox(),r=document.createElementNS('http://www.w3.org/2000/svg','rect');
-  Object.entries({x:b.x,y:b.y+b.height/2-3,width:Math.max(b.width*.8,10),height:6,rx:3,fill:'currentColor','fill-opacity':.14}).forEach(([k,v])=>r.setAttribute(k,v));t.replaceWith(r)}));
+requestAnimationFrame(() => {
+  // Read every label before altering the SVG. Interleaving getBBox with
+  // replaceWith forces a new layout for each label on the cover.
+  const labels = Array.from(document.querySelectorAll('.card svg text'), text => ({
+    text, bounds: text.getBBox(),
+  }));
+  for (const {text, bounds} of labels) {
+    const bar = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    const attributes = {
+      x: bounds.x, y: bounds.y + bounds.height / 2 - 3,
+      width: Math.max(bounds.width * .8, 10), height: 6, rx: 3,
+      fill: 'currentColor', 'fill-opacity': .14,
+    };
+    for (const [name, value] of Object.entries(attributes)) bar.setAttribute(name, value);
+    text.replaceWith(bar);
+  }
+});
 })();

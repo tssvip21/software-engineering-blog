@@ -106,6 +106,7 @@ class Context:
         self.actual_window = [a for a in self.window if source(a) == "observed"]
         self.by_id = {str(a.pk): a for a in rows}
         self.root = reverse("records", args=[self.room.pk])
+        self.evidence_rows = {}
         self.facts = []
         self.advice = []
 
@@ -125,9 +126,11 @@ class Context:
             a = self.by_id.get(ident)
             if a is None:
                 continue
-            result.append({"id": ident, "url": reverse("record_detail", args=[self.room.pk, a.pk]),
+            if ident not in self.evidence_rows:
+                self.evidence_rows[ident] = {"id": ident, "url": reverse("record_detail", args=[self.room.pk, a.pk]),
                            "date": self.day(a).isoformat(), "module": logical_module(a.module),
-                           "label": MODULES[a.module].name, "source": source(a)})
+                           "label": MODULES[a.module].name, "source": source(a)}
+            result.append(self.evidence_rows[ident])
         return result
 
     def card(self, key, title, *, ids=(), series=None, breakdown=None, state="insufficient",

@@ -163,6 +163,13 @@ class RecordBrowsingPerformanceTests(CareCase):
                 self.assertTrue(all(not ids for ids in self.sections(response).values()))
                 self.assertEqual(response.context["page_obj"].paginator.count, 0)
 
+    def test_older_sparse_category_is_retained_after_busy_module_fills_recent_batch(self):
+        rare = self.record("cleaning", at=timezone.now() - timedelta(days=30))
+        self.seed_category("activity", count=36)
+        response = self.response()
+        self.assertEqual(self.sections(response)["living"], [rare.pk])
+        self.assertEqual(len(self.sections(response)["activity"]), 3)
+
     def test_equal_timestamps_have_a_stable_tiebreaker(self):
         moment = timezone.now() - timedelta(hours=1)
         ids = [uuid.UUID(int=value) for value in (10, 50, 30, 20, 40)]

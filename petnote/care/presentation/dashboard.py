@@ -3,18 +3,19 @@ from collections import defaultdict
 from datetime import timedelta
 from urllib.parse import urlencode
 
-from django.db.models import F, Q, Subquery, Window
+from django.db.models import Case, DateTimeField, Exists, F, OuterRef, Q, Subquery, Value, When, Window
 from django.db.models.functions import RowNumber
 from django.urls import reverse
 from django.utils import timezone
 
-from care.models import Activity
+from care.models import Activity, ModuleSetting, Room
 from care.modules import compact, decimal, record_summary
+from care.reporting.history import latest_weight_rows, possible_older_interval
 from care.reporting.stats import bounds, get_statistics, is_automatic, label_choice
 from care.services import local_date, visible_modules
 
 
-def board_records(member, day=None, *, module=None):
+def board_records(member, day=None, *, module=None, configured=None):
     """Load the histories that can affect today's board and its recent records.
 
     Sleep intervals can cross midnight and weight uses the last measured BCS.
@@ -30,28 +31,69 @@ def board_records(member, day=None, *, module=None):
     allowed = set(visible_modules(member))
     if module is not None:
         allowed = {key for key in allowed if logical_module(key) == logical_module(module)}
+    now = timezone.now()
     base = Activity.objects.filter(
-        room_id=member.room_id, module__in=allowed, voided=False, occurred_at__lte=timezone.now(),
+        room_id=member.room_id, module__in=allowed, voided=False, occurred_at__lte=now,
     )
-    retained = ("weight", "sleep", "inventory")
-    other = base.exclude(module__in=retained)
-    recent = other.order_by("-occurred_at", "-created_at", "-id").values("pk")[:6]
-    latest = (
-        other.filter(status="done").order_by()
-        .annotate(board_rank=Window(
-            expression=RowNumber(), partition_by=[F("module")],
-            order_by=[F("occurred_at").desc(), F("created_at").desc(), F("id").desc()],
-        ))
-        .filter(board_rank=1).values("pk")
-    )
-    lower, _ = bounds(member.room, day, day)
-    needed = (
-        Q(occurred_at__gte=lower) | Q(status="active") | Q(module__in=retained)
-        | Q(pk__in=Subquery(recent)) | Q(pk__in=Subquery(latest))
-    )
+    # Eligible activity IDs are gathered with the room/module/time index before
+    # loading rows and their authors. The small per-module lookups avoid ranking
+    # the room's entire history for every visit to Today or Modules.
+    newest = ("-occurred_at", "-created_at", "-id")
+    lower, upper = bounds(member.room, day, day)
+    private_inventory = "medication" not in visible_modules(member)
+    other = base.exclude(module="inventory") if private_inventory else base
+    recent_query = other
+    # A single module already has an ordered index. For the multi-module board,
+    # use a date bound only after proving that it contains six eligible rows.
+    if len(allowed) > 1:
+        week = lower - timedelta(days=7)
+        six_in_week = other.filter(occurred_at__gte=week).order_by().values("pk")[5:6]
+        date_floor = Case(
+            When(Exists(six_in_week), then=Value(week)),
+            default=Subquery(other.order_by("occurred_at").values("occurred_at")[:1]),
+            output_field=DateTimeField(),
+        )
+        recent_query = other.filter(occurred_at__gte=date_floor)
+    recent = recent_query.order_by(*newest).values("pk")[:6]
+
+    def ids(query):
+        return query.order_by().values("pk")
+
+    candidates = [
+        ids(base.filter(occurred_at__gte=lower)),
+        ids(base.filter(status="active")),
+        ids(Activity.objects.filter(pk__in=Subquery(recent))),
+    ]
+    anchor = Room.objects.filter(pk=member.room_id).order_by()
+
+    def last_id(query):
+        return anchor.annotate(board_id=Subquery(query.order_by(*newest).values("pk")[:1])).values("board_id")
+
+    if private_inventory and "inventory" in allowed:
+        candidates.append(ids(base.filter(module="inventory")))
+    completed = Activity.objects.filter(room_id=member.room_id, status="done", voided=False,
+                                        occurred_at__lte=now)
+    latest_keys = allowed - ({"inventory"} if private_inventory else set())
+    if len(allowed) > 1 and configured is not None:
+        configured = set(configured) & latest_keys
+        present = ModuleSetting.objects.filter(room_id=member.room_id, key__in=configured).order_by()
+        candidates.append(present.annotate(board_id=Subquery(
+            completed.filter(module=OuterRef("key")).order_by(*newest).values("pk")[:1]
+        )).values("board_id"))
+        latest_keys = latest_keys - configured
+    for key in sorted(latest_keys):
+        candidates.append(last_id(completed.filter(module=key)))
+
+    if "sleep" in allowed:
+        candidates.append(ids(base.filter(module="sleep").filter(possible_older_interval(lower))))
+    if "weight" in allowed:
+        weights = base.filter(module="weight", occurred_at__lt=upper)
+        for selected in latest_weight_rows(weights, now):
+            candidates.append(anchor.annotate(board_id=Subquery(selected)).values("board_id"))
+    board_ids = candidates[0].union(*candidates[1:], all=True)
     return filter_rows(
         member,
-        base.filter(needed).select_related("author", "performer").order_by("-occurred_at", "-created_at", "-id"),
+        Activity.objects.filter(pk__in=Subquery(board_ids)).select_related("author", "performer").order_by(*newest),
     )
 
 

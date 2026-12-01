@@ -82,6 +82,12 @@ def records_for(room, *, until=None):
     ).order_by("occurred_at", "created_at", "id")
 
 
+def event_rows(room, *, until=None):
+    """Project the fields needed for balances, chronology and member visibility."""
+    return records_for(room, until=until).values_list(
+        'pk', 'room_id', 'module', 'status', 'voided', 'occurred_at', 'created_at', 'payload', named=True)
+
+
 def events_from(records, *, until=None, strict=False):
     """Yield normalized events; invalid legacy values are surfaced, never made zero."""
     output, issues = [], []
@@ -128,9 +134,11 @@ def ledger(records, *, until=None, strict=False):
     items = {}
     for event in events:
         key = event["key"]
-        item = items.setdefault(key, {"key": key, "id": hashlib.sha256((key[0]+"\0"+key[1]).encode()).hexdigest()[:20],
-            "name": event["name"], "unit": event["unit"], "balance": ZERO, "minimum": None,
-            "events": [], "unknown_ids": [], "automatic_ids": [], "negative": False})
+        if key not in items:
+            items[key] = {"key": key, "id": hashlib.sha256((key[0]+"\0"+key[1]).encode()).hexdigest()[:20],
+                          "name": event["name"], "unit": event["unit"], "balance": ZERO, "minimum": None,
+                          "events": [], "unknown_ids": [], "automatic_ids": [], "negative": False}
+        item = items[key]
         event = dict(event, before=item["balance"])
         if event["unknown"]:
             item["unknown_ids"].append(event["id"])

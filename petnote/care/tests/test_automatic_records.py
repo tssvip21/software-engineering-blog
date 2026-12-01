@@ -567,6 +567,33 @@ class AutomaticRecordTests(CareCase):
         self.assertEqual(self.generate(rule)["created"], 2)
         self.assertEqual(rule.occurrences.count(), 3)
 
+    def test_due_rule_filter_agrees_with_room_entry_at_throttle_boundary(self):
+        from django.test import RequestFactory
+        from care.services.automatic_worker import run_cycle
+
+        rules = [self.setup_rule()[0] for _ in range(3)]
+        at = timezone.now()
+        request = RequestFactory().get('/')
+        request.user, request.session = self.owner_user, {}
+        AutomaticRecordRule.objects.filter(room=self.room).update(last_checked_at=at)
+        with patch('django.utils.timezone.now', return_value=at):
+            with self.assertNumQueries(1):
+                services.get_room(request, self.room.pk)
+        with self.assertNumQueries(1):
+            self.assertEqual(run_cycle(room_id=self.room.pk, now=at), {'created': 0, 'errors': 0})
+
+        AutomaticRecordRule.objects.filter(pk=rules[0].pk).update(last_checked_at=None)
+        AutomaticRecordRule.objects.filter(pk=rules[1].pk).update(last_checked_at=at-timedelta(seconds=30))
+        AutomaticRecordRule.objects.filter(pk=rules[2].pk).update(last_checked_at=at-timedelta(seconds=29))
+        with patch('django.utils.timezone.now', return_value=at):
+            self.assertTrue(services.my_memberships(request).get(room=self.room).has_due_automatic_records)
+        with patch('care.services.automation.catch_up_rule', return_value={'created': 0, 'errors': 0}) as catch:
+            run_cycle(room_id=self.room.pk, now=at)
+            self.assertEqual([call.args[0] for call in catch.call_args_list], [rules[0].pk, rules[1].pk])
+            catch.reset_mock()
+            run_cycle(room_id=self.room.pk, now=at, force=True)
+            self.assertEqual({call.args[0] for call in catch.call_args_list}, {rule.pk for rule in rules})
+
     def test_bounded_worker_visits_unchecked_rules_before_recent_rules(self):
         from care.services.automatic_worker import run_cycle
 

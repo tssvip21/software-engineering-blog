@@ -58,12 +58,13 @@ def board_data(member, *, module=None, enabled_only=False, pinned_only=False):
     if module is not None:
         allowed = {key for key in allowed if schedule.logical_module(key) == schedule.logical_module(module)}
     day = services.local_date(room)
+    all_settings = services.read_module_settings(room)
     settings_rows = [
         {
             'spec': MODULES[setting.key], 'enabled': setting.enabled, 'pinned': setting.pinned,
             'category': organization.CATEGORY_OF[setting.key],
         }
-        for setting in services.read_module_settings(room)
+        for setting in all_settings
         if setting.key in allowed and setting.key in SELECTABLE_MODULES
         and (not (enabled_only or pinned_only) or setting.enabled)
         and (not pinned_only or setting.pinned)
@@ -73,7 +74,7 @@ def board_data(member, *, module=None, enabled_only=False, pinned_only=False):
     for preset in presets:
         presets_by_module[preset.module].append(preset)
 
-    records = board_records(member, day, module=module)
+    records = board_records(member, day, module=module, configured=[setting.key for setting in all_settings])
     completed = defaultdict(list)
     for record in records:
         if record.status == 'done':
@@ -189,7 +190,7 @@ def module_page(request,room_id,module):
     room,member=services.get_room(request,room_id);services.require_module(member,module)
     cards,records=board_data(member,module=module);canonical=schedule.logical_module(module)
     card=next((c for c in cards if c['spec'].key==canonical),None)
-    report=module_reports.build_report(member,request.GET.get('days',7),module=canonical)
+    report=module_reports.build_report(member,request.GET.get('days',7),module=canonical,card_only=True)
     current=next((c for c in report['module_cards'] if c['key']==canonical),None)
     from django.core.paginator import Paginator
     query=Activity.objects.filter(room=room,module__in=[k for k in services.visible_modules(member) if schedule.logical_module(k)==canonical]).select_related('author','performer').order_by('-occurred_at','-created_at','-id')
@@ -214,7 +215,7 @@ def statistics(request,room_id,module):
     form=StatsFilterForm(submitted,initial=initial);chosen=initial if submitted is None else form.cleaned_data if form.is_valid() else {}
     stats=get_statistics(room,module,chosen['start'],chosen['end'],member=member) if chosen else None
     days=(chosen['end']-chosen['start']).days+1 if chosen else 7
-    report=module_reports.build_report(member,days,end=chosen.get('end'),module=module) if chosen and days in (7,30,90) and chosen['end']<today_date else None
+    report=module_reports.build_report(member,days,end=chosen.get('end'),module=module,card_only=True) if chosen and days in (7,30,90) and chosen['end']<today_date else None
     card=next((c for c in report['module_cards'] if c['key']==schedule.logical_module(module)),None) if report else None
     periods=[{'label':f'최근 {n}일','url':'?start='+(end-timedelta(days=n-1)).isoformat()+'&end='+end.isoformat(),
               'selected':bool(chosen and chosen['start']==end-timedelta(days=n-1) and chosen['end']==end)} for n in (7,30,90)]
@@ -378,8 +379,12 @@ def evidence(request,room_id):
             raise ValueError()
     except ValueError:
         return render(request,'care/error.html',{'title':'날짜 확인','detail':'올바른 비교 기준일을 선택해 주세요.'},status=400)
-    report=module_reports.build_report(member,request.GET.get('days',7),end=until)
-    selected=next((m for m in report['measurements'] if m['key']==request.GET.get('metric')),None)
+    metric_key = request.GET.get('metric', '')
+    module = metric_key.partition('_')[0]
+    if module not in SELECTABLE_MODULES:
+        raise Http404('현재 볼 수 있는 비교 지표가 아니에요.')
+    report=module_reports.build_report(member,request.GET.get('days',7),end=until,module=module,card_only=True)
+    selected=next((m for m in report['measurements'] if m['key']==metric_key),None)
     if selected is None:raise Http404('현재 볼 수 있는 비교 지표가 아니에요.')
     side=request.GET.get('period','all')
     if side not in ('all','before','recent'):raise Http404()
