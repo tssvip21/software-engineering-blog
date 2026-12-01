@@ -5,6 +5,7 @@ from datetime import timedelta
 from pathlib import Path
 import json
 import os
+import re
 import socket
 import sqlite3
 import subprocess
@@ -14,18 +15,18 @@ import traceback
 import uuid
 
 ROOT = next(parent for parent in Path(__file__).resolve().parents if (parent / "manage.py").is_file())
-OUT = ROOT / 'tmp/handoff/phase6/flows'
-BASE = 'http://127.0.0.1:8028'
-RESULT = {'checks': [], 'errors': []}
 
 
-def main():
+def main(*, phase='phase6', port=8028, drag_edge=False):
+    OUT = ROOT / 'tmp/handoff' / phase / 'flows'
+    BASE = f'http://127.0.0.1:{port}'
+    RESULT = {'checks': [], 'errors': []}
     with socket.socket() as sock:
-        if sock.connect_ex(('127.0.0.1', 8028)) == 0:
+        if sock.connect_ex(('127.0.0.1', port)) == 0:
             raise RuntimeError('Port occupied; no existing server stopped')
     OUT.mkdir(parents=True, exist_ok=True)
-    source = json.loads((ROOT/'tmp/handoff/phase6/browser/results.json').read_text(encoding='utf8'))
-    data = ROOT/'tmp/handoff/phase6'/('flow-data-'+uuid.uuid4().hex[:8])
+    source = json.loads((OUT.parent/'browser/results.json').read_text(encoding='utf8'))
+    data = OUT.parent/('flow-data-'+uuid.uuid4().hex[:8])
     data.mkdir()
     with closing(sqlite3.connect((Path(source['data'])/'demo.sqlite3').as_uri()+'?mode=ro', uri=True)) as src, closing(sqlite3.connect(data/'demo.sqlite3')) as dst:
         src.backup(dst)
@@ -62,12 +63,12 @@ def main():
     connections.close_all()
     path = source['room_path']
     log=(OUT/'server.log').open('w',encoding='utf8')
-    server=subprocess.Popen([sys.executable,'manage.py','runserver','127.0.0.1:8028','--noreload'],cwd=ROOT,env=env,stdout=log,stderr=subprocess.STDOUT)
+    server=subprocess.Popen([sys.executable,'manage.py','runserver',f'127.0.0.1:{port}','--noreload'],cwd=ROOT,env=env,stdout=log,stderr=subprocess.STDOUT)
     page=None
     try:
         for _ in range(100):
             with socket.socket() as s:
-                if s.connect_ex(('127.0.0.1',8028))==0:break
+                if s.connect_ex(('127.0.0.1',port))==0:break
             if server.poll() is not None:raise RuntimeError('Test server exited')
             time.sleep(.1)
         os.environ['DJANGO_ALLOW_ASYNC_UNSAFE']='1'  # Test-side assertions only.
@@ -123,7 +124,8 @@ def main():
             assert g.request.get(BASE+path).status==404;guest.close()
             RESULT['checks'].append('invite-guest-record-remove-preserves-authored-record')
             page.goto(BASE+path+'modules/settings/',wait_until='networkidle');first=page.locator('#chosen-modules .chosen-row').first;last=page.locator('#chosen-modules .chosen-row').nth(2);moved=first.get_attribute('data-key');first.locator('.drag-handle').scroll_into_view_if_needed();a=first.locator('.drag-handle').bounding_box();b=last.bounding_box()
-            page.mouse.move(a['x']+20,a['y']+20);page.mouse.down();page.mouse.move(b['x']+b['width']/2,b['y']+b['height']/2,steps=20);page.mouse.up();expect(page.locator('[data-module-config]')).to_have_attribute('data-status','saved');page.reload(wait_until='networkidle');assert page.locator('#chosen-modules .chosen-row').nth(2).get_attribute('data-key')==moved
+            target = (a['x']+20, b['y']+b['height']-6) if drag_edge else (b['x']+b['width']/2, b['y']+b['height']/2)
+            page.mouse.move(a['x']+20,a['y']+20);page.mouse.down();page.mouse.move(*target,steps=20);page.mouse.up();expect(page.locator('[data-module-config]')).to_have_attribute('data-status','saved');page.reload(wait_until='networkidle');assert page.locator('#chosen-modules .chosen-row').nth(2).get_attribute('data-key')==moved
             RESULT['checks'].append('mouse-drag-persists-in-desktop-config')
             separator=page.locator('#sidebar-resize');separator.focus();page.keyboard.press('End');expect(separator).to_have_attribute('aria-valuenow','360');page.reload(wait_until='networkidle');expect(page.locator('#sidebar-resize')).to_have_attribute('aria-valuenow','360');page.locator('#sidebar [data-sidebar-toggle]').click();expect(page.locator('body')).to_have_class(re.compile('sidebar-closed'));page.reload(wait_until='networkidle');page.locator('.workspace-topbar [data-sidebar-toggle]').click();expect(page.locator('#sidebar')).to_be_visible()
             RESULT['checks'].append('desktop-sidebar-resize-and-collapse-persist')
@@ -143,5 +145,4 @@ def main():
 
 
 if __name__=='__main__':
-    import re
     raise SystemExit(main())

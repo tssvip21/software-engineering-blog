@@ -41,7 +41,7 @@ def sources(root):
         "care/models.py": b"# model\n",
         "care/data/breeds.json": b"{}",
         "config/settings.py": b"# settings\n",
-        "templates/care/home.html": HOME,
+        "templates/care/cover.html": HOME,
         "static/care/app.css": CSS,
         "static/care/fonts/Manrope-OFL.txt": b"license",
     }

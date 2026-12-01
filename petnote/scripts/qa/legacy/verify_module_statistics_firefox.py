@@ -5,11 +5,11 @@ import argparse,json,traceback
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright,expect
 ROOT=next(parent for parent in Path(__file__).resolve().parents if (parent / "manage.py").is_file())
-OUT=ROOT/'tmp/handoff/phase6/firefox';OUT.mkdir(parents=True,exist_ok=True)
 
 
-def main():
-    parser=argparse.ArgumentParser();parser.add_argument('--port',type=int,default=8025);args=parser.parse_args()
+def main(*, phase='phase6', default_port=8025):
+    OUT=ROOT/'tmp/handoff'/phase/'firefox';OUT.mkdir(parents=True,exist_ok=True)
+    parser=argparse.ArgumentParser();parser.add_argument('--port',type=int,default=default_port);args=parser.parse_args()
     base=f'http://127.0.0.1:{args.port}';fixture=json.loads((OUT.parent/'fixture.json').read_text(encoding='utf8'));path='/rooms/'+fixture['rooms']['rich']+'/'
     report={'pages':[],'checks':[],'errors':[],'requests':[]}
     try:

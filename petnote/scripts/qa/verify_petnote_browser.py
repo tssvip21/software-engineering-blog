@@ -61,9 +61,16 @@ def test_session():
     fixture = """
 import json, os, uuid
 from pathlib import Path
-os.environ["POSTGRES_PASSWORD"] = Path(
-    os.environ.get("POSTGRES_PASSWORD_FILE", "/run/dbkey/password")
-).read_text(encoding="utf-8").strip()
+password_file = os.environ.get("POSTGRES_PASSWORD_FILE")
+if password_file:
+    os.environ["POSTGRES_PASSWORD"] = Path(password_file).read_text(encoding="utf-8").strip()
+elif not os.environ.get("POSTGRES_PASSWORD"):
+    password_file = next((path for path in (
+        Path("/run/appkey/password"), Path("/run/dbkey/password")
+    ) if path.is_file()), None)
+    if password_file is None:
+        raise RuntimeError("No password source in the isolated QA backend.")
+    os.environ["POSTGRES_PASSWORD"] = password_file.read_text(encoding="utf-8").strip()
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 import django
 django.setup()

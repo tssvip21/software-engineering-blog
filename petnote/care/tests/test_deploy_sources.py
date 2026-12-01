@@ -9,7 +9,7 @@ class DeploymentSourceTests(TestCase):
     def test_packages_runtime_data_and_font_licenses_but_excludes_local_files(self):
         included = {
             Path("care/data/breeds.json"), Path("config/settings.py"),
-            Path("templates/care/home.html"), Path("static/care/fonts/Manrope-OFL.txt"),
+            Path("templates/care/cover.html"), Path("static/care/fonts/Manrope-OFL.txt"),
             Path("static/care/fonts/Pretendard-OFL.txt"), Path("static/care/brand/logo.svg"),
         }
         local_only = {
