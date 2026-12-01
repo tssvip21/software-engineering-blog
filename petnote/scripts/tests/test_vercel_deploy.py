@@ -128,6 +128,46 @@ class SourceTests(unittest.TestCase):
             self.assertEqual(hashes["requirements.txt"], hashlib.sha256(expected["requirements.lock"]).hexdigest())
             self.assertEqual((root / "requirements.txt").read_bytes(), expected["requirements.txt"])
 
+    def test_vercel_omits_local_commands_but_preserves_shared_application_sources(self):
+        application = Path(__file__).resolve().parents[2]
+        local_only = (
+            "care/demo_fixtures.py",
+            "care/management/commands/seed_demo.py",
+            "care/management/commands/seed_references.py",
+            "care/management/commands/tick_autorecords.py",
+        )
+        runtime = (
+            "care/management/commands/check_runtime_database_role.py",
+            "care/management/commands/check_data_api_protection.py",
+            "care/services/automatic_worker.py",
+            "care/views/scheduled.py",
+            "care/migrations/0001_initial.py",
+        )
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder) / "application"
+            expected = sources(root)
+            content = b"# isolated packaging fixture\n"
+            for relative in (*local_only, *runtime):
+                path = root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(content)
+            expected.update({relative: content for relative in runtime})
+            shared = set(application_files(root))
+            self.assertTrue({Path(relative) for relative in local_only}.issubset(shared))
+            package = Path(folder) / "package"
+            hashes = deploy_vercel.package_sources(package, root=root)
+            self.assertEqual(set(hashes), set(expected))
+            ignore_lines = (application / ".vercelignore").read_text(encoding="utf-8").splitlines()
+            for relative in local_only:
+                with self.subTest(relative=relative):
+                    self.assertFalse((package / relative).exists())
+                    self.assertEqual((root / relative).read_bytes(), content)
+                    self.assertIn(relative, ignore_lines)
+            self.assertEqual(set(application_files(root)), shared)
+            for relative in runtime:
+                with self.subTest(relative=relative):
+                    self.assertEqual((package / relative).read_bytes(), content)
+
     def test_additional_requirement_directives_cannot_be_silently_dropped(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder) / "application"

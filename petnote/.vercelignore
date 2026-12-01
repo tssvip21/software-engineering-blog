@@ -20,6 +20,10 @@ deploy/vercel/*
 !deploy/vercel/__init__.py
 !deploy/vercel/build.py
 care/tests/
+care/demo_fixtures.py
+care/management/commands/seed_demo.py
+care/management/commands/seed_references.py
+care/management/commands/tick_autorecords.py
 config/tests/
 **/__pycache__/
 **/*.pyc
