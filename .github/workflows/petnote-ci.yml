@@ -120,6 +120,11 @@ jobs:
       - name: Verify HTTP, static files, restart persistence and backup restoration
         working-directory: .
         run: python3 .github/scripts/check_compose_runtime.py --project "$COMPOSE_PROJECT_NAME" --port "$PETNOTE_PORT"
+      - name: Prepare the pinned PostgreSQL image for isolated maintenance checks
+        run: |
+          postgres_image="$(awk '$1 == "FROM" && $2 ~ /^postgres:/ { print $2 }' deploy/docker/postgres.Dockerfile | sort -u)"
+          [[ "$postgres_image" =~ ^postgres:[0-9]+-bookworm@sha256:[0-9a-f]{64}$ ]]
+          docker pull "$postgres_image"
       - name: Verify maintenance, restore and restricted roles in separate PostgreSQL clusters
         run: python scripts/qa/verify_supabase.py --output tmp/ci-checks/supabase-maintenance.json
       - name: Preserve synthetic database maintenance results
