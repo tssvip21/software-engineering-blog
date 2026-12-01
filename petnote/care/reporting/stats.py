@@ -6,6 +6,7 @@ from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from dateutil.relativedelta import relativedelta
+from django.db.models import Q, Subquery
 from django.utils import timezone
 
 from ..models import Activity, Reference, RoutineRun
@@ -88,6 +89,7 @@ def union_seconds(intervals):
 
 
 def get_statistics(room, module, start, end, all_records=None, *, member=None):
+    now = timezone.now()
     tz = ZoneInfo(room.timezone)
     lower, upper = bounds(room, start, end)
     if all_records is None:
@@ -98,11 +100,21 @@ def get_statistics(room, module, start, end, all_records=None, *, member=None):
         if module in ("meal", "treat", "water", "toilet", "walk", "play", "training",
                       "medication", "observation", "environment", "reproduction", "expense"):
             query = query.filter(occurred_at__gte=lower)
+        elif module == "weight":
+            from .history import latest_weight_rows
+            latest, scored = latest_weight_rows(query, now)
+            query = query.filter(Q(occurred_at__gte=lower) | Q(pk=Subquery(latest)) | Q(pk=Subquery(scored)))
+        elif module == "sleep":
+            from .history import possible_older_interval
+            query = query.filter(possible_older_interval(lower))
+        elif module == "inventory":
+            # Historical balances are calculated below from the stock ledger.
+            query = query.filter(occurred_at__gte=lower)
         all_records = list(query.order_by("occurred_at", "created_at", "id"))
     else:
         all_records = [a for a in all_records if a.module == module and not a.voided and a.occurred_at < upper]
         all_records.sort(key=lambda a: (a.occurred_at, a.created_at, str(a.pk)))
-    all_records = [a for a in all_records if a.room_id == room.pk and (a.status == "planned" or a.occurred_at <= timezone.now())]
+    all_records = [a for a in all_records if a.room_id == room.pk and (a.status == "planned" or a.occurred_at <= now)]
     if member is not None:
         from care.inventory.supplies import filter_rows
         all_records = filter_rows(member, all_records)
@@ -111,7 +123,7 @@ def get_statistics(room, module, start, end, all_records=None, *, member=None):
     # Scheduled generated values are bookkeeping settings, not measured values
     # or human confirmation. Keep their source visible without mixing the axes.
     observed_records = [a for a in all_records if not is_automatic(a)]
-    completed = [a for a in observed_records if a.status == "done" and (not a.ended_at or a.ended_at <= timezone.now())]
+    completed = [a for a in observed_records if a.status == "done" and (not a.ended_at or a.ended_at <= now)]
     rows = [a for a in completed if lower <= a.occurred_at < upper]
     day_of = lambda a: a.occurred_at.astimezone(tz).date()
     count_daily = Counter(day_of(a) for a in rows)
@@ -344,7 +356,7 @@ def get_statistics(room, module, start, end, all_records=None, *, member=None):
                 continue
             begin = a.occurred_at.timestamp()
             finish = begin + float(decimal(a.payload["minutes"]) * 60)
-            clipped = (max(begin, lower.timestamp()), min(finish, upper.timestamp(), timezone.now().timestamp()))
+            clipped = (max(begin, lower.timestamp()), min(finish, upper.timestamp(), now.timestamp()))
             if clipped[1] > clipped[0]:
                 intervals[a.payload["kind"]].append(clipped)
         observed = union_seconds([i for values in intervals.values() for i in values]) / 60
@@ -419,11 +431,11 @@ def get_statistics(room, module, start, end, all_records=None, *, member=None):
             display_quantity,
             ledger,
             period_movement,
-            records_for,
+            event_rows,
         )
         # The stock read model includes explicitly linked food consumption as well as manual movements.
-        cutoff = min(upper - timedelta(microseconds=1), timezone.now())
-        stock_rows = records_for(room, until=cutoff)
+        cutoff = min(upper - timedelta(microseconds=1), now)
+        stock_rows = event_rows(room, until=cutoff)
         if member is not None:
             from care.inventory.supplies import filter_rows
             stock_rows = filter_rows(member, list(stock_rows))
@@ -438,18 +450,21 @@ def get_statistics(room, module, start, end, all_records=None, *, member=None):
             add(item["name"] + " 기간 사용량", movement["used"], unit, "연결된 제공·사용량을 한 번씩 합산" + (" · 자동 설정 사용량 포함" if movement.get('automatic_records') else ""))
             if item["unit"] == "g":
                 add(item["name"] + " kg 잔량", item["balance"] / 1000, "kg")
-            daily = {}
-            current = ZERO
-            for event in item["events"]:
-                if event["date"] < lower:
-                    current = event["after"]
-            for day in dates(start,end):
-                for event in item["events"]:
-                    if event["date"].astimezone(tz).date() == day:
-                        current = event["after"]
-                if item["events"] and day >= item["events"][0]["date"].astimezone(tz).date():
-                    daily[day] = current
             if len(stats["charts"]) < 12:
+                # Events are chronological. The last balance for a day carries
+                # into subsequent dates, including the pre-period opening value.
+                last_balance = {}
+                current = ZERO
+                for event in item["events"]:
+                    if event["date"] < lower:
+                        current = event["after"]
+                    else:
+                        last_balance[event["date"].astimezone(tz).date()] = event["after"]
+                first_day = item["events"][0]["date"].astimezone(tz).date()
+                daily = {}
+                for day in dates(max(start, first_day), end):
+                    current = last_balance.get(day, current)
+                    daily[day] = current
                 stats["charts"].append(chart(item["name"] + " 잔량", unit, daily, start, end, "line"))
         if result["items"]:
             stats["has_data"] = True

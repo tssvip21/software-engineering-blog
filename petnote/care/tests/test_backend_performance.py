@@ -175,6 +175,21 @@ class BoardHistoryTests(CareCase):
                     get_statistics(self.room, key, day, day, all_records=complete, member=self.owner),
                 )
 
+    def test_board_keeps_old_bcs_across_automatic_and_empty_scores(self):
+        now = timezone.now()
+        self.activity("weight", now-timedelta(days=80), {"weight":"8", "unit":"kg", "bcs":"5"})
+        for index, score in enumerate((None, "", False, 0)):
+            self.activity("weight", now-timedelta(days=20-index),
+                          {"weight":"8.5", "unit":"kg", "bcs":score})
+        self.activity("weight", now-timedelta(days=2),
+                      {"weight":"9", "unit":"kg", "bcs":"6", "_provenance":{"source":"automatic"}})
+        expected = self.all_visible(self.owner)
+        bounded = board_records(self.owner)
+        day = services.local_date(self.room)
+        self.assertEqual(get_statistics(self.room, "weight", day, day, all_records=bounded, member=self.owner),
+                         get_statistics(self.room, "weight", day, day, all_records=expected, member=self.owner))
+        self.assertTrue(any(row.payload.get("bcs") == "5" for row in bounded))
+
     def test_board_inventory_keeps_opening_balance_before_today(self):
         now = timezone.now()
         self.activity("inventory", now-timedelta(days=120),
@@ -216,3 +231,20 @@ class BoardHistoryTests(CareCase):
             actual = get_statistics(self.room, "walk", start, end, member=self.owner)
         self.assertEqual(actual, expected)
         self.assertEqual(materialized.call_count, 1)
+
+    def test_board_week_shortcut_matches_recent_rows_and_missing_legacy_settings(self):
+        now = timezone.now()
+        self.room.module_settings.filter(key="grooming").delete()
+        configured = list(self.room.module_settings.values_list("key", flat=True))
+        previous = self.activity("grooming", now - timedelta(days=90), {"task": "brush"})
+        for age in range(9, 18):
+            self.activity("walk", now - timedelta(days=age), {"minutes": "20"})
+        for recent_count in (0, 1, 5, 6, 8):
+            while Activity.objects.filter(room=self.room, module="water").count() < recent_count:
+                self.activity("water", now - timedelta(days=2), {"kind": "replace"})
+            for member in (self.owner, self.guest):
+                with self.subTest(recent=recent_count, role=member.role):
+                    chosen = board_records(member, configured=configured)
+                    expected = self.all_visible(member)
+                    self.assertEqual([row.pk for row in chosen[:6]], [row.pk for row in expected[:6]])
+                    self.assertIn(previous.pk, {row.pk for row in chosen})

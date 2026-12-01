@@ -1,5 +1,6 @@
 """One catalogue and one stock ledger for food and explicit care-supply use."""
 import json
+from collections import defaultdict
 from decimal import Decimal
 from itertools import islice
 from urllib.parse import urlencode
@@ -38,7 +39,9 @@ def hidden_stock_names(member):
     if can_see_private(member):return set()
     names=set(Product.objects.filter(room=member.room,category__in=PRIVATE).exclude(stock_item='').values_list('stock_item',flat=True))
     # Past private use remains private after renaming/disconnecting a current item.
-    for row in Activity.objects.filter(room=member.room,module__in=('medication','inventory')).values('module','payload'):
+    candidates = (Q(module='medication', payload__has_key='_stock')
+                  | (Q(module='inventory') & (Q(payload__has_key='_supply_private') | Q(payload__has_key='_supply'))))
+    for row in Activity.objects.filter(candidates, room=member.room).values('module', 'payload'):
         p=row['payload']
         stock, supply = p.get('_stock'), p.get('_supply')
         if row['module']=='medication' and isinstance(stock,dict) and stock.get('item'):names.add(stock['item'])
@@ -368,25 +371,43 @@ def apply_usage(member,module,data,payload,activity):
     return payload
 
 
-def stock_view(member):
+def _visible_stock_ledger(member):
     if not member.active:
         return {"items": [], "issues": [], "events": []}
-    rows = list(inventory_ledger.records_for(member.room))
+    rows = list(inventory_ledger.event_rows(member.room))
     result = inventory_ledger.ledger(rows)
     hidden = hidden_stock_names(member)
+    if not hidden and set(STOCK_MODULES).issubset(services.visible_modules(member)):
+        return result
     visible_ids = {str(row.pk) for row in filter_rows(member, rows, hidden_names=hidden)}
     result['items'] = [item for item in result['items'] if item['key'][0] not in hidden]
     result['issues'] = [issue for issue in result['issues'] if issue['id'] in visible_ids]
     result['events'] = [event for event in result['events']
                         if event['id'] in visible_ids and event['key'][0] not in hidden]
-    visible=set(services.visible_modules(member))
-    products=list(visible_products(member).exclude(stock_item=''))
+    return result
+
+
+def catalogue_balances(member, products):
+    """Registered product cards need balances only when a shown product tracks stock."""
+    if not any(product.stock_item for product in products):
+        return {}
+    return {item['key']: item for item in _visible_stock_ledger(member)['items']}
+
+
+def stock_view(member):
+    result = _visible_stock_ledger(member)
+    if not result['items']:
+        return result
+    visible = set(services.visible_modules(member))
+    products = defaultdict(list)
+    for product in visible_products(member).exclude(stock_item=''):
+        products[inventory_ledger.normalized_item(product.stock_item), product.stock_unit].append(product)
     for item in result['items']:
         from care.reporting.display_values import measure
         shown=measure(item['balance'],item['unit'])
         item['display_value'],item['display_unit']=shown.value,shown.unit
         from care.inventory.packaging import stock_context
-        matches=[p for p in products if (inventory_ledger.normalized_item(p.stock_item),p.stock_unit)==item['key']]
+        matches = products[item['key']]
         item['context']=stock_context(matches[0] if len(matches)==1 else None,item)
         item['url']=reverse('records',args=[member.room_id])+'?'+urlencode({'module':'inventory','q':item['name']})
         recent = (event for event in reversed(item['events']) if event['module'] in visible)

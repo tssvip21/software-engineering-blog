@@ -44,6 +44,28 @@ class ReportHistoryTests(CareCase):
         self.assertEqual(result["record_count"], 7)
         self.assertLessEqual(loaded, 16)
 
+    def test_old_short_intervals_and_superseded_weights_leave_the_same_report(self):
+        from django.template.loader import render_to_string
+        for offset in (2, 5, 9, 160):
+            self.record("weight", offset, weight=str(8 + offset), unit="kg", bcs="4", bcs_by="vet")
+        for offset in range(50, 90):
+            self.record("sleep", offset, kind="rest", minutes="30.5")
+        self.record("sleep", 120, kind="rest", minutes=None)
+        self.record("sleep", 130, kind="rest", minutes=str(125 * 24 * 60))
+        self.record("walk", 3, minutes="20")
+        self.record("meal", 4, quantity="25", unit="g")
+        for member in (self.owner, self.guest):
+            with self.subTest(role=member.role):
+                full, loaded = self.assert_matches_history(member=member)
+                self.assertLess(loaded, 15)
+                compact = build_report(member, end=self.end, module="weight", card_only=True)
+                def weight_fragment(report):
+                    card = next(card for card in report["module_cards"] if card["key"] == "weight")
+                    return render_to_string("care/statistics/_module_comparison.html", {
+                        "member": member, "room": self.room, "report": report, "comparison": card,
+                    })
+                self.assertEqual(weight_fragment(compact), weight_fragment(full))
+
     def test_old_weights_bcs_measurement_interval_and_legacy_overlap_are_preserved(self):
         self.record("weight", 150, weight="invalid", unit="kg", bcs="4", bcs_by="vet")
         self.record("weight", 90, weight="8", unit="kg")

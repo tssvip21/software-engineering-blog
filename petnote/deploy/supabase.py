@@ -218,6 +218,24 @@ def inspect_database(parameters):
                   "role_capabilities": dict(zip(
                       ("superuser", "create_database", "create_role", "replication", "bypass_rls"), role)),
                   "applied_migrations": migration_state(connection)}
+        # Metadata only. These privileges need a separate review from row policies.
+        grants = connection.execute("""
+            WITH public_tables AS (
+                SELECT c.oid FROM pg_catalog.pg_class c
+                JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+                WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
+            )
+            SELECT r.rolname, count(t.oid) AS tables_checked,
+                   count(t.oid) FILTER (WHERE pg_catalog.has_table_privilege(r.oid, t.oid, 'TRUNCATE')) AS can_truncate,
+                   count(t.oid) FILTER (WHERE pg_catalog.has_any_column_privilege(r.oid, t.oid, 'REFERENCES')) AS can_reference,
+                   count(t.oid) FILTER (WHERE pg_catalog.has_table_privilege(r.oid, t.oid, 'TRIGGER')) AS can_trigger
+            FROM pg_catalog.pg_roles r LEFT JOIN public_tables t ON true
+            WHERE r.rolname IN ('anon', 'authenticated') GROUP BY r.oid, r.rolname ORDER BY r.rolname
+        """).fetchall()
+        result["data_api_public_table_grants"] = {
+            name: {"tables_checked": total, "truncate": truncate, "references": references, "trigger": trigger}
+            for name, total, truncate, references, trigger in grants
+        }
         try:
             with connection.transaction():
                 cron = connection.execute("SELECT to_regclass('cron.job')").fetchone()[0]
