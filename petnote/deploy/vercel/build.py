@@ -21,6 +21,7 @@ def main():
     try:
         for arguments in (
             ("check", "--deploy", "--fail-level", "ERROR"),
+            ("check_runtime_database_role",),
             ("migrate", "--check", "--noinput"),
             ("check_data_api_protection",),
         ):
