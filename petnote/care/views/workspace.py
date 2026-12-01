@@ -77,23 +77,36 @@ def supply_list(request,room_id):
     room,member=services.get_room(request,room_id)
     tab='stock' if request.GET.get('tab')=='stock' else 'registered'
     query=request.GET.get('q','').strip()[:100]
-    items=supplies.visible_products(member).order_by('-active','category','name')
-    if query:items=items.filter(name__icontains=query)
-    allowed=set(services.visible_modules(member));enabled=set(room.module_settings.filter(enabled=True).values_list('key',flat=True))&allowed
-    inventory=supplies.stock_view(member) if 'inventory' in allowed else {'items':[],'issues':[]}
-    stock_map={x['key']:x for x in inventory['items']}
-    rows=[]
-    for item in items:
-        module={'meal':'meal','treat':'treat','both':'meal','supp':'medication','medicine':'medication','hygiene':'hygiene','supply':'cleaning'}[item.category]
-        stock=stock_map.get((supplies.inventory_ledger.normalized_item(item.stock_item),item.stock_unit)) if item.stock_item else None
+    catalogue = supplies.visible_products(member)
+    allowed = set(services.visible_modules(member))
+    enabled = {setting.key for setting in services.read_module_settings(room) if setting.enabled} & allowed
+    context = {'title':'물품 관리','active_tab':'supplies','tab':tab,'query':query,
+               'can_record_stock':'inventory' in enabled,'categories':supplies.CATEGORIES}
+    if tab == 'stock':
+        context['inventory'] = supplies.stock_view(member) if 'inventory' in allowed else {'items': [], 'issues': []}
+        context['supplies_count'] = catalogue.count()
+    else:
+        items = catalogue.order_by('-active', 'category', 'name')
+        if query:
+            items = items.filter(name__icontains=query)
+        items = list(items)
+        context['supplies_count'] = catalogue.count() if query else len(items)
+        balances = supplies.catalogue_balances(member, items) if 'inventory' in allowed else {}
         from care.inventory.packaging import stock_context
-        rows.append({'item':item,'stock':stock,'stock_context':stock_context(item,stock),'record_module':module,
-            'record_url':reverse('record_entry',args=[room.pk,module])+'?product='+str(item.pk) if module in enabled and item.active else None,
-            'stock_url':reverse('record_entry',args=[room.pk,'inventory'])+'?product='+str(item.pk) if item.stock_item and 'inventory' in enabled else None,
-            'edit_url':reverse('product_edit',args=[room.pk,item.pk]) if member.can_manage else None})
-    return render(request,'care/space/supplies.html',{'title':'물품 관리','active_tab':'supplies','tab':tab,'rows':rows,'query':query,
-        'inventory':inventory,'can_record_stock':'inventory' in enabled,'supplies_count':supplies.visible_products(member).count(),
-        'categories':supplies.CATEGORIES})
+        entry_urls = {module: reverse('record_entry', args=[room.pk, module]) + '?product='
+                      for module in enabled & {'meal','treat','medication','hygiene','cleaning','inventory'}}
+        rows = []
+        for item in items:
+            module = {'meal':'meal','treat':'treat','both':'meal','supp':'medication',
+                      'medicine':'medication','hygiene':'hygiene','supply':'cleaning'}[item.category]
+            stock = balances.get((supplies.inventory_ledger.normalized_item(item.stock_item), item.stock_unit))
+            rows.append({'item': item, 'stock': stock, 'stock_context': stock_context(item, stock),
+                         'record_module': module,
+                         'record_url': entry_urls[module] + str(item.pk) if module in enabled and item.active else None,
+                         'stock_url': entry_urls['inventory'] + str(item.pk) if item.stock_item and 'inventory' in enabled else None,
+                         'edit_url': reverse('product_edit', args=[room.pk, item.pk]) if member.can_manage else None})
+        context['rows'] = rows
+    return render(request, 'care/space/supplies.html', context)
 
 
 @require_http_methods(['GET','POST'])

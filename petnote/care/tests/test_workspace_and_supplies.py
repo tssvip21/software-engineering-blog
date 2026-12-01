@@ -207,6 +207,18 @@ class PetSettingsTests(WorkspaceCase):
 
 
 class UnifiedSuppliesTests(WorkspaceCase):
+    def test_unlinked_catalogue_search_skips_ledger_but_stock_tab_keeps_manual_items(self):
+        self.make('inventory', item='Manual stock', movement='in', quantity='5', unit='g')
+        product = Product.objects.create(room=self.room, name='Unlinked product', category='supply')
+        url = reverse('supplies', args=[self.room.pk])
+        with patch.object(inventory_ledger, 'records_for', wraps=inventory_ledger.records_for) as reads:
+            catalogue = self.client.get(url, {'q': product.name})
+            self.assertContains(catalogue, product.name)
+            self.assertGreater(catalogue.context['supplies_count'], 1)
+            reads.assert_not_called()
+            self.assertContains(self.client.get(url, {'tab': 'stock'}), 'Manual stock')
+            reads.assert_called_once()
+
     def test_all_seven_categories_persist_without_duplicate_records(self):
         before=Activity.objects.count()
         for kind,_ in supplies.CATEGORIES:

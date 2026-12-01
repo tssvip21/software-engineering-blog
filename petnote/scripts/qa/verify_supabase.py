@@ -113,6 +113,10 @@ def main(argv=None):
             installed = cli("migrate", "--backup", str(first), "--confirm-maintenance")
             check("initial_migrations", installed["applied"] >= 24)
             check("new_tables_api_protected", installed["data_api"] == "protected")
+            grants = cli("inspect")["data_api_public_table_grants"]
+            check("new_tables_have_no_api_table_management_grants", set(grants) == {"anon", "authenticated"}
+                  and all(row["tables_checked"] > 0 and row["truncate"] == row["references"] == row["trigger"] == 0
+                          for row in grants.values()))
             cli("migrate", "--backup", str(first), "--confirm-maintenance", expected=1)
             with operations.connect(source) as connection:
                 connection.execute("CREATE TABLE qa_entity (id bigserial PRIMARY KEY, removed text, label text NOT NULL)")
@@ -125,6 +129,10 @@ def main(argv=None):
                 check("reference_data_seeded", connection.execute("SELECT count(*) FROM care_reference").fetchone()[0] == 2)
                 check("deleted_physical_column_case", connection.execute("""SELECT max(attnum)>count(*)
                     FROM pg_attribute WHERE attrelid='qa_entity'::regclass AND attnum>0 AND NOT attisdropped""").fetchone()[0])
+            # The two QA tables inherit the fixture's default privileges. Inspect only metadata.
+            grants = cli("inspect")["data_api_public_table_grants"]
+            check("existing_table_management_grants_visible", set(grants) == {"anon", "authenticated"}
+                  and all(row["truncate"] == row["references"] == row["trigger"] == 2 for row in grants.values()))
             operations.configure_django(source)
             from django.contrib.auth import get_user_model
             from django.db import connections

@@ -418,9 +418,10 @@ def relationships(metrics,enabled,notes,inventory,weight):
     return result
 
 
-def build_report(member,days=7,*,end=None,records=None,module=None):
+def build_report(member,days=7,*,end=None,records=None,module=None,card_only=False):
     # A detail page renders one comparison card. Weight keeps the full context
     # because its card includes previous measurements and intervening activity.
+    weight_detail = module == 'weight' and card_only
     comparison_only = module is not None and logical_module(module) != 'weight'
     member=services.read_member(member);room=member.room;now=timezone.now();today=services.local_date(room)
     try:days=int(days)
@@ -435,24 +436,30 @@ def build_report(member,days=7,*,end=None,records=None,module=None):
         enabled &= {selected}
         allowed = {key for key in allowed if logical_module(key) == selected}
     if records is None:
-        query = Activity.objects.filter(room=room,module__in=allowed,voided=False,status='done',occurred_at__lte=now)
+        query = Activity.objects.filter(room=room,module__in=allowed,voided=False,status='done',occurred_at__lte=now).only(
+            'id', 'room_id', 'module', 'payload', 'nutrition', 'note', 'status', 'voided',
+            'occurred_at', 'created_at', 'ended_at',
+        )
         if comparison_only and module != 'sleep':
             lower, upper = bounds(room, start-timedelta(days=days), end)
             query = query.filter(occurred_at__gte=lower, occurred_at__lt=upper)
         # These calculations never display the author. Keep row data without
         # materializing a joined membership for every historical activity.
-        if comparison_only:
+        if weight_detail and 'weight' not in enabled:
+            records = []
+        elif comparison_only:
             records=list(query.order_by('occurred_at','created_at','id'))
         else:
             from .history import report_records
             records=report_records(query, room=room, enabled=enabled, start=start,
-                                   end=end, days=days, now=now, today=today)
+                                   end=end, days=days, now=now, today=today, weight_detail=weight_detail)
     from care.inventory.supplies import filter_rows
     rows=filter_rows(member,eligible(records,room.pk,allowed,now))
     # Scheduled automatic entries are not observations or completed care.
     # The integrated report presents their provision settings separately.
     observed_rows=[a for a in rows if (a.payload.get('_provenance') or {}).get('source')!='automatic']
-    metrics,grouped=build_measurements(room,observed_rows,enabled,start,end,days,now)
+    displayed = enabled & {'weight'} if weight_detail else enabled
+    metrics,grouped=build_measurements(room,observed_rows,displayed,start,end,days,now)
     module_cards=[]
     priority=['weight','walk','meal','treat','water','play','training','sleep','environment']
     for key in priority:
@@ -466,12 +473,13 @@ def build_report(member,days=7,*,end=None,records=None,module=None):
         m['evidence_url']=evidence_root+'?'+urlencode({**base,'period':'all'})
         for side in ('before','recent'):
             m[side]['url']=evidence_root+'?'+urlencode({**base,'period':side})
-    if comparison_only:
+    if comparison_only or weight_detail:
         from .display_values import decorate_report
+        weight = latest_weight_context(room,observed_rows,enabled,start,end) if weight_detail else {}
         return decorate_report({
             'days':days,'start':start,'end':end,'previous_start':start-timedelta(days=days),
             'previous_end':start-timedelta(days=1),'today':today,
-            'module_cards':module_cards,'measurements':metrics,'enabled':enabled,
+            'module_cards':module_cards,'measurements':metrics,'enabled':enabled,**weight,
         })
     notes=context_notes(room,observed_rows,start,end) if 'observation' in enabled else []
     inventory=inventory_report(room,rows,start,end,days) if 'inventory' in enabled else {'items':[],'issues':[]}

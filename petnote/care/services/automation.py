@@ -18,6 +18,7 @@ from care.inventory.ledger import food_effect, product_binding
 from care.models import (Activity, ActivityRevision, AutomaticBulkEdit, AutomaticOccurrence,
                          AutomaticRecordRule, AutomaticRuleVersion, RecordPreset, Room, RoutineItem, RoutineRun)
 from care.modules import MODULES
+from care.services.automatic_worker import RECHECK_INTERVAL
 from care.services.presets import input_for, snapshot as preset_snapshot
 from care.services.products import nutrition_values, product_snapshot, validate_inventory
 from care.services.records import activity_snapshot
@@ -196,7 +197,7 @@ def catch_up_rule(rule_id, *, now=None, max_days=366, force=False, deadline=None
     now = now or timezone.now()
     reference = AutomaticRecordRule.objects.filter(pk=rule_id).values("room_id", "enabled", "last_checked_at").first()
     if (not reference or not reference["enabled"] or
-            (not force and reference["last_checked_at"] and now-reference["last_checked_at"] < timedelta(seconds=30))):
+            (not force and reference["last_checked_at"] and now-reference["last_checked_at"] < RECHECK_INTERVAL)):
         return {"created": 0, "errors": 0}
     # Leave the no-work path outside atomic(): SQLite uses BEGIN IMMEDIATE, so
     # entering that transaction would lock writers even without SELECT FOR UPDATE.
@@ -216,7 +217,7 @@ def _catch_up_rule(rule_id, room_id, *, now, max_days, force, deadline, skip_loc
         return {"created": 0, "errors": 0}
     reference = AutomaticRecordRule.objects.select_related("configured_by__room", "item").filter(pk=rule_id).first()
     if (not reference or not reference.enabled or
-            (not force and reference.last_checked_at and now-reference.last_checked_at < timedelta(seconds=30))):
+            (not force and reference.last_checked_at and now-reference.last_checked_at < RECHECK_INTERVAL)):
         return {"created": 0, "errors": 0}
     try:
         member = services.fresh_member(reference.configured_by)
@@ -240,7 +241,7 @@ def _catch_up_rule(rule_id, room_id, *, now, max_days, force, deadline, skip_loc
             last_checked_at=now, last_error="권한과 기능 사용 설정을 확인해 주세요.")
         return {"created": 0, "errors": 1}
     rule = AutomaticRecordRule.objects.select_for_update(of=("self",)).select_related("item__routine").get(pk=rule_id)
-    if not rule.enabled or (not force and rule.last_checked_at and now - rule.last_checked_at < timedelta(seconds=30)):
+    if not rule.enabled or (not force and rule.last_checked_at and now - rule.last_checked_at < RECHECK_INTERVAL):
         return {"created": 0, "errors": 0}
     versions = list(rule.versions.all())
     if not versions:

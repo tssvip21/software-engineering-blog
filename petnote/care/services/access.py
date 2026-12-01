@@ -14,6 +14,7 @@ from django.utils import timezone
 
 from care.models import AutomaticRecordRule, Membership, ModuleSetting, RateBucket, Room
 from care.modules import MODULES, SENSITIVE_KEYS
+from care.services.automatic_worker import due_rule_condition
 
 
 def guest_identity(request):
@@ -26,7 +27,8 @@ def guest_identity(request):
 
 def my_memberships(request):
     base = Membership.objects.filter(active=True, room__archived_at__isnull=True).select_related("room").annotate(
-        has_automatic_records=Exists(AutomaticRecordRule.objects.filter(room_id=OuterRef('room_id'), enabled=True)))
+        has_due_automatic_records=Exists(AutomaticRecordRule.objects.filter(
+            due_rule_condition(timezone.now()), room_id=OuterRef('room_id'), enabled=True)))
     if request.user.is_authenticated:
         return base.filter(user=request.user)
     key = guest_identity(request)
@@ -69,7 +71,7 @@ def get_room(request, room_id):
     # The worker records while the app is closed. Room entry also recovers any
     # missed run after a worker restart, under the same idempotent room lock.
     from care.services.automation import catch_up_room
-    changes = catch_up_room(member.room_id) if member.has_automatic_records else {'created': 0}
+    changes = catch_up_room(member.room_id) if member.has_due_automatic_records else {'created': 0}
     if changes['created']:
         member.room.refresh_from_db()
         member.room._care_read_cache = {}

@@ -3,14 +3,21 @@ import atexit
 import logging
 import threading
 import time
+from datetime import timedelta
 
 from django.db import DatabaseError, InterfaceError, close_old_connections, connection, connections, transaction
-from django.db.models import F
+from django.db.models import F, Q
 from django.utils import timezone
 
 logger = logging.getLogger(__name__)
 _worker = None
 _start_lock = threading.Lock()
+RECHECK_INTERVAL = timedelta(seconds=30)
+
+
+def due_rule_condition(at):
+    """An unchecked rule or one whose recheck interval elapsed by this instant."""
+    return Q(last_checked_at__isnull=True) | Q(last_checked_at__lte=at - RECHECK_INTERVAL)
 
 
 def _note_failure(rule_id, version, last_checked_at, *, now):
@@ -46,6 +53,8 @@ def run_cycle(*, budget_seconds=None, max_days=366, room_id=None, now=None, forc
     # Older checks lead each cycle so a bounded serverless run continues with
     # the next rules instead of repeatedly spending its budget on the first room.
     rules = AutomaticRecordRule.objects.filter(enabled=True, room__archived_at__isnull=True)
+    if not force:
+        rules = rules.filter(due_rule_condition(now or timezone.now()))
     if room_id is not None:
         rules = rules.filter(room_id=room_id)
     rules = rules.order_by(F("last_checked_at").asc(nulls_first=True), "id").values_list(
