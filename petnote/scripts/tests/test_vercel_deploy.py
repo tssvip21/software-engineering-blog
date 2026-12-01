@@ -1,7 +1,9 @@
 """Regression checks for deployment packaging and the staged release boundary."""
 import hashlib
+import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -9,12 +11,14 @@ import unittest
 from contextlib import ExitStack
 from pathlib import Path
 from unittest import mock
+from urllib.error import HTTPError
 
 from deploy.source_files import application_files, safe_source_file
 from deploy.vercel import build as vercel_build
 from deploy.vercel import deploy as deploy_vercel
 
 CSS = b"body { color: #111; background: #fff; }\n"
+JS = b"/* synthetic overview asset */\n"
 HOME = '<!doctype html><title>펫노트</title><link rel="stylesheet" href="/static/care/app.css">'.encode()
 HEADERS = {
     "content-type": "text/html; charset=utf-8",
@@ -43,6 +47,9 @@ def sources(root):
         "config/settings.py": b"# settings\n",
         "templates/care/cover.html": HOME,
         "static/care/app.css": CSS,
+        "static/care/overview-board.css": CSS,
+        "static/care/overview-a-source.js": JS,
+        "static/care/integrated.js": JS,
         "static/care/fonts/Manrope-OFL.txt": b"license",
     }
     for name, content in entries.items():
@@ -57,6 +64,10 @@ def response(path):
         return 200, {"content-type": "application/json", "cache-control": "private, no-store"}, b'{"status":"ok"}'
     if path == "/":
         return 200, dict(HEADERS), HOME
+    if path == "/internal/automatic-records/":
+        return 405, {"allow": "POST"}, b""
+    if path.endswith(".js"):
+        return 200, {"content-type": "text/javascript"}, JS
     return 200, {"content-type": "text/css"}, CSS
 
 
@@ -72,7 +83,7 @@ class SourceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder) / "application"
             sources(root)
-            for relative in ("deploy/vercel/deploy.py", "deploy/source_files.py"):
+            for relative in ("deploy/vercel/deploy.py", "deploy/vercel/ci.py", "deploy/source_files.py"):
                 target = root / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes((application / relative).read_bytes())
@@ -194,17 +205,18 @@ class BuildTests(unittest.TestCase):
             vercel_build.main()
         self.assertEqual([call.args for call in self.command.call_args_list], [
             ("check", "--deploy", "--fail-level", "ERROR"),
+            ("check_runtime_database_role",),
             ("migrate", "--check", "--noinput"),
             ("check_data_api_protection",),
         ])
         self.assert_pool_stopped()
 
     def test_missing_schema_stops_the_build_and_pool(self):
-        self.command.side_effect = [None, SystemExit(1)]
+        self.command.side_effect = [None, None, SystemExit(1)]
         with mock.patch.dict(os.environ, {"VERCEL": "1"}, clear=True):
             with self.assertRaises(SystemExit):
                 vercel_build.main()
-        self.assertEqual(self.command.call_count, 2)
+        self.assertEqual(self.command.call_count, 3)
         self.assert_pool_stopped()
 
     def test_accidental_local_execution_is_rejected(self):
@@ -216,12 +228,22 @@ class BuildTests(unittest.TestCase):
 
     def test_data_api_exposure_stops_the_build_and_pool(self):
         from django.core.management.base import CommandError
-        self.command.side_effect = [None, None, CommandError("Data API protection failed")]
+        self.command.side_effect = [None, None, None, CommandError("Data API protection failed")]
         with mock.patch.dict(os.environ, {"VERCEL": "1"}, clear=True):
             with self.assertRaises(CommandError):
                 vercel_build.main()
-        self.assertEqual(self.command.call_count, 3)
+        self.assertEqual(self.command.call_count, 4)
         self.assertEqual(self.command.call_args.args, ("check_data_api_protection",))
+        self.assert_pool_stopped()
+
+    def test_privileged_runtime_role_stops_before_schema_and_pool_is_closed(self):
+        from django.core.management.base import CommandError
+        self.command.side_effect = [None, CommandError("Runtime database role is too privileged")]
+        with mock.patch.dict(os.environ, {"VERCEL": "1"}, clear=True):
+            with self.assertRaises(CommandError):
+                vercel_build.main()
+        self.assertEqual(self.command.call_count, 2)
+        self.assertEqual(self.command.call_args.args, ("check_runtime_database_role",))
         self.assert_pool_stopped()
 
     def test_non_pooled_connection_cleanup_does_not_require_postgresql(self):
@@ -240,6 +262,16 @@ class BuildTests(unittest.TestCase):
 
 
 class ProbeTests(unittest.TestCase):
+    def test_public_probe_preserves_http_error_status_and_headers_without_following_redirects(self):
+        error = HTTPError("https://example.invalid/internal/automatic-records/", 405, "Method Not Allowed",
+                          {"Allow": "POST"}, io.BytesIO(b""))
+        opener = mock.Mock()
+        opener.open.side_effect = error
+        with mock.patch.object(deploy_vercel, "build_opener", return_value=opener) as factory:
+            result = deploy_vercel.fetch_public("https://example.invalid", "/internal/automatic-records/")
+        self.assertEqual(result, (405, {"allow": "POST"}, b""))
+        factory.assert_called_once_with(deploy_vercel.NoRedirects)
+
     def test_cli_prefix_and_proxy_headers_are_parsed(self):
         payload = b"unrelated Windows output\n" + wire((200, {}, b"")) + wire(response("/health/"))
         status, headers, body = deploy_vercel.parse_http_output(payload)
@@ -267,13 +299,18 @@ class ProbeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             sources(root)
-            self.assertEqual(len(deploy_vercel.smoke(response, root)), 3)
+            self.assertEqual(len(deploy_vercel.smoke(response, root)), 7)
             for route, result in (
                 ("/health/", (503, {}, b"")),
                 ("/health/", (200, {"cache-control": "no-store"}, b'{"status":"error"}')),
                 ("/", (200, {**HEADERS, "x-frame-options": "SAMEORIGIN"}, HOME)),
                 ("/", (200, {**HEADERS, "cache-control": "public"}, HOME)),
                 ("/static/care/app.css", (200, {"content-type": "text/css"}, b"stale CSS")),
+                ("/static/care/overview-board.css", (404, {}, b"")),
+                ("/static/care/overview-a-source.js", (200, {"content-type": "text/javascript"}, b"stale JS")),
+                ("/static/care/integrated.js", (200, {"content-type": "text/html"}, JS)),
+                ("/internal/automatic-records/", (200, {"allow": "POST"}, b"")),
+                ("/internal/automatic-records/", (405, {}, b"")),
             ):
                 with self.subTest(route=route, result=result):
                     fetch = lambda path: result if path == route else response(path)
@@ -289,6 +326,21 @@ class ProbeTests(unittest.TestCase):
 
 
 class DiagnosticTests(unittest.TestCase):
+    def test_ci_token_is_only_in_subprocess_environment_and_never_in_diagnostics(self):
+        token = "synthetic-deployment-credential"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            failure = subprocess.CompletedProcess(["vercel"], 1, token.encode(), token.encode())
+            with mock.patch.object(deploy_vercel, "ROOT", root), mock.patch.object(
+                    deploy_vercel.subprocess, "run", return_value=failure) as run:
+                with self.assertRaises(deploy_vercel.DeploymentError) as raised:
+                    deploy_vercel.run_cli(["vercel"], ["deploy"], diagnostic_dir=root / "tmp/logs",
+                                          environment={"VERCEL_TOKEN": token})
+            self.assertNotIn(token, repr(run.call_args.args))
+            self.assertEqual(run.call_args.kwargs["env"]["VERCEL_TOKEN"], token)
+            saved = next((root / "tmp/logs").glob("*.log")).read_text(encoding="utf-8")
+            self.assertNotIn(token, saved + str(raised.exception))
+
     def test_failed_deploy_retains_cause_but_redacts_sensitive_output(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "application"
@@ -356,6 +408,12 @@ class ReleaseTests(unittest.TestCase):
         self.paused = False
         self.domain = "petnote.duckdns.org"
         self.bad_health = False
+        self.target = "production"
+        self.other_deployment = None
+        self.rolled_back = False
+        self.previous_url = PREVIOUS
+        self.owner = "team_example"
+        self.project_name = "petnote"
         self.stack = ExitStack()
         self.addCleanup(self.stack.close)
         self.stack.enter_context(mock.patch.object(deploy_vercel, "ROOT", self.root))
@@ -368,8 +426,12 @@ class ReleaseTests(unittest.TestCase):
         if arguments[0] == "api":
             if "/domains?" in arguments[1]:
                 return json.dumps({"domains": [{"name": self.domain}]}).encode()
-            return json.dumps({"id": "prj_example", "paused": self.paused, "rootDirectory": None,
-                               "targets": {"production": {"url": STAGED if self.promoted else PREVIOUS}},
+            if "/v13/deployments/" in arguments[1]:
+                return json.dumps({"projectId": "prj_example", "readyState": "READY", "target": self.target,
+                                   "meta": {"petnoteCommit": deploy_vercel.source_commit(self.root)}}).encode()
+            return json.dumps({"id": "prj_example", "accountId": self.owner, "name": self.project_name,
+                               "paused": self.paused, "rootDirectory": None,
+                               "targets": {"production": {"url": self.other_deployment or (STAGED if self.promoted else self.previous_url)}},
                                "env": [{"value": "synthetic-confidential-value"}]}).encode()
         if arguments[0] == "link":
             link = Path(kwargs["cwd"]) / ".vercel"
@@ -389,10 +451,17 @@ class ReleaseTests(unittest.TestCase):
                 return wire((503, {}, b""))
             return wire(response(arguments[1]))
         if arguments[0] == "promote":
-            self.assertEqual(arguments, ["promote", STAGED, "--scope", "petnote", "--yes"])
+            flags = ["--scope", "petnote"] if "--scope" in arguments else []
+            self.assertEqual(arguments, ["promote", STAGED, *flags, "--yes"])
             self.assertEqual(Path(kwargs["cwd"]), self.root / "tmp/release/source")
             self.assertTrue((Path(kwargs["cwd"]) / ".vercel/project.json").is_file())
             self.promoted = True
+            return b""
+        if arguments[0] == "rollback":
+            flags = ["--scope", "petnote"] if "--scope" in arguments else []
+            self.assertEqual(arguments, ["rollback", PREVIOUS, *flags, "--yes"])
+            self.promoted = False
+            self.rolled_back = True
             return b""
         self.fail("Unexpected command that could change project settings.")
 
@@ -423,7 +492,185 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(result, 0)
         self.assertTrue(self.promoted)
         self.assertEqual(manifest["status"], "promoted")
-        self.assertEqual(len(manifest["public_checks"]), 3)
+        self.assertEqual(len(manifest["public_checks"]), 7)
+
+    def test_preview_never_uses_production_target_or_promotion(self):
+        self.target = None
+        result, manifest = self.release("--target", "preview", "--production-project", "prj_production")
+        self.assertEqual(result, 0)
+        self.assertEqual(manifest["status"], "verified_preview")
+        self.assertNotIn("rollback_command", manifest)
+        command = next(call for call in self.calls if call[0] == "deploy")
+        self.assertIn("--environment=preview", command)
+        self.assertNotIn("--prod", command)
+        self.assertFalse(any(call[0] in {"promote", "rollback"} for call in self.calls))
+
+    def test_preview_cannot_use_actual_production_project(self):
+        result, _ = self.release("--target", "preview", "--production-project", "prj_example")
+        self.assertEqual(result, 1)
+        self.assertFalse(any(call[0] in {"link", "deploy", "promote"} for call in self.calls))
+
+    def test_preview_cannot_pass_production_environment_validation(self):
+        result, _ = self.release("--target", "preview", "--production-project", "prj_production")
+        self.assertEqual(result, 1)
+        self.assertFalse(self.promoted)
+
+    def test_new_preview_project_cannot_accidentally_create_its_first_production_deployment(self):
+        self.previous_url = None
+        result, manifest = self.release("--target", "preview", "--production-project", "prj_production")
+        self.assertEqual(result, 1)
+        self.assertIn("Bootstrap this project separately", manifest["error"])
+        self.assertFalse(any(call[0] in {"link", "deploy", "promote"} for call in self.calls))
+
+    def test_preview_promote_option_and_missing_ci_configuration_fail_before_cloud_calls(self):
+        for arguments in (("--target", "preview", "--promote"), ("--ci",)):
+            with self.subTest(arguments=arguments), mock.patch("sys.stderr", new=io.StringIO()):
+                with self.assertRaises(SystemExit):
+                    deploy_vercel.main(list(arguments))
+        self.assertEqual(self.calls, [])
+
+    def prepare_ci(self):
+        if not shutil.which("git"):
+            self.skipTest("Git is required for source provenance checks.")
+        (self.root / ".gitignore").write_text("tmp/\n", encoding="utf-8")
+        for arguments in (("init", "-q"), ("add", "."),
+                          ("-c", "user.name=PetNote Test", "-c", "user.email=", "commit", "-qm", "Test fixture")):
+            completed = subprocess.run(["git", "-C", str(self.root), *arguments], capture_output=True, timeout=20)
+            self.assertEqual(completed.returncode, 0, "Fixture Git operation failed.")
+        sha = deploy_vercel.source_commit(self.root)
+        event = Path(self.temporary.name) / "event.json"
+        event.write_text(json.dumps({"repository": {"full_name": "petnote-example/application"},
+                                     "ref": "refs/heads/main", "after": sha}), encoding="utf-8")
+        self.stack.enter_context(mock.patch.dict(os.environ, {
+            "GITHUB_ACTIONS": "true", "GITHUB_REPOSITORY": "petnote-example/application",
+            "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "1", "GITHUB_EVENT_NAME": "push",
+            "GITHUB_REF": "refs/heads/main", "GITHUB_EVENT_PATH": str(event),
+            "GITHUB_TOKEN": "synthetic-github-credential", "VERCEL_TOKEN": "synthetic-deployment-credential",
+        }))
+        return sha
+
+    def ci_metadata(self, sha):
+        return {
+            "/actions/runs/123": {"head_sha": sha, "event": "push", "path": ".github/workflows/petnote-ci.yml",
+                                  "run_attempt": 1, "status": "in_progress", "conclusion": None},
+            "/actions/runs/123/attempts/1/jobs?per_page=100": {"jobs": [
+                {"name": name, "status": "completed", "conclusion": "success"}
+                for name in ("quality-and-browser", "compose-and-postgres")]},
+            "/git/ref/heads/main": {"object": {"sha": sha}},
+        }
+
+    def test_ci_release_packages_and_promotes_only_the_tested_clean_commit(self):
+        sha = self.prepare_ci()
+        metadata = self.ci_metadata(sha)
+        with mock.patch.object(deploy_vercel.GitHubGate, "request", side_effect=lambda path: metadata[path]):
+            result, manifest = self.release("--ci", "--expected-commit", sha, "--project", "prj_example",
+                                            "--scope", "team_example", "--production-project", "prj_example", "--promote")
+        self.assertEqual(result, 0)
+        self.assertEqual(manifest["git_commit"], sha)
+        command = next(call for call in self.calls if call[0] == "deploy")
+        self.assertIn("petnoteCommit=" + sha, command)
+        self.assertIn("APP_ORIGIN=https://petnote.duckdns.org", command)
+        self.assertNotIn("synthetic-deployment-credential", repr(self.calls))
+        self.assertFalse(any(call[0] == "link" or "--scope" in call for call in self.calls))
+        link = json.loads((self.root / "tmp/release/source/.vercel/project.json").read_text(encoding="utf-8"))
+        self.assertEqual(link, {"projectId": "prj_example", "orgId": "team_example", "projectName": "petnote"})
+        self.assertTrue(self.promoted)
+
+    def test_ci_rejects_scope_slugs_before_any_cloud_call(self):
+        with mock.patch("sys.stderr", new=io.StringIO()), self.assertRaises(SystemExit):
+            deploy_vercel.main(["--ci", "--expected-commit", "a" * 40, "--scope", "petnote"])
+        self.assertEqual(self.calls, [])
+
+    def test_ci_rejects_project_owner_mismatch_before_link_or_deployment(self):
+        sha = self.prepare_ci()
+        self.owner = "team_other"
+        metadata = self.ci_metadata(sha)
+        with mock.patch.object(deploy_vercel.GitHubGate, "request", side_effect=lambda path: metadata[path]):
+            result, manifest = self.release("--ci", "--expected-commit", sha, "--project", "prj_example",
+                                            "--scope", "team_example", "--production-project", "prj_example")
+        self.assertEqual(result, 1)
+        self.assertIn("project owner", manifest["error"])
+        self.assertFalse(any(call[0] in {"link", "deploy", "promote"} for call in self.calls))
+        self.assertFalse((self.root / "tmp/release/source/.vercel").exists())
+
+    def test_ci_rejects_missing_project_name_before_creating_local_link(self):
+        self.project_name = ""
+        with self.assertRaisesRegex(deploy_vercel.DeploymentError, "project owner"):
+            deploy_vercel.project_state(["vercel"], "prj_example", None, "https://petnote.duckdns.org",
+                                         expected_owner="team_example")
+        self.assertFalse(any(call[0] in {"link", "deploy", "promote"} for call in self.calls))
+
+    def test_ci_commit_that_becomes_stale_during_build_never_promotes(self):
+        sha = self.prepare_ci()
+        metadata = self.ci_metadata(sha)
+        checks = 0
+        def request(path):
+            nonlocal checks
+            if path == "/git/ref/heads/main":
+                checks += 1
+                if checks >= 3:
+                    return {"object": {"sha": "b" * 40}}
+            return metadata[path]
+        with mock.patch.object(deploy_vercel.GitHubGate, "request", side_effect=request):
+            result, manifest = self.release("--ci", "--expected-commit", sha, "--project", "prj_example",
+                                            "--scope", "team_example", "--production-project", "prj_example", "--promote")
+        self.assertEqual(result, 1)
+        self.assertEqual(manifest["failed_at"], "staged")
+        self.assertFalse(self.promoted)
+
+    def test_changed_production_is_preserved_before_promotion(self):
+        original = deploy_vercel.smoke
+        def changed(fetch, source):
+            result = original(fetch, source)
+            self.other_deployment = "https://petnote-concurrent.vercel.app"
+            return result
+        with mock.patch.object(deploy_vercel, "smoke", side_effect=changed):
+            result, _ = self.release("--promote")
+        self.assertEqual(result, 1)
+        self.assertFalse(self.promoted)
+        self.assertFalse(self.rolled_back)
+
+    def test_failed_public_health_restores_only_our_promoted_deployment(self):
+        with mock.patch.object(deploy_vercel, "fetch_public", return_value=(503, {}, b"")):
+            result, manifest = self.release("--promote")
+        self.assertEqual(result, 1)
+        self.assertTrue(self.rolled_back)
+        self.assertEqual(manifest["rollback_status"], "restored_previous")
+
+    def test_lost_promotion_response_restores_only_the_confirmed_staged_version(self):
+        original = self.cli
+        def uncertain(cli, arguments, **kwargs):
+            result = original(cli, arguments, **kwargs)
+            if arguments[0] == "promote":
+                raise deploy_vercel.DeploymentError("Vercel promote timed out.")
+            return result
+        with mock.patch.object(deploy_vercel, "run_cli", side_effect=uncertain):
+            result, manifest = self.release("--promote")
+        self.assertEqual(result, 1)
+        self.assertTrue(self.rolled_back)
+        self.assertEqual(manifest["failed_at"], "promoting")
+        self.assertEqual(manifest["rollback_status"], "restored_previous")
+
+    def test_failed_public_health_preserves_concurrent_deployment(self):
+        def unavailable(origin, path):
+            self.other_deployment = "https://petnote-concurrent.vercel.app"
+            return 503, {}, b""
+        with mock.patch.object(deploy_vercel, "fetch_public", side_effect=unavailable):
+            result, manifest = self.release("--promote")
+        self.assertEqual(result, 1)
+        self.assertFalse(self.rolled_back)
+        self.assertEqual(manifest["rollback_status"], "skipped_concurrent_deployment")
+
+    def test_changed_source_during_build_stops_before_promotion(self):
+        original = deploy_vercel.smoke
+        def changed(fetch, source):
+            result = original(fetch, source)
+            (self.root / "care/models.py").write_text("# changed source\n", encoding="utf-8")
+            return result
+        with mock.patch.object(deploy_vercel, "smoke", side_effect=changed):
+            result, _ = self.release("--promote")
+        self.assertEqual(result, 1)
+        self.assertFalse(self.promoted)
 
     def test_bad_stage_never_promotes(self):
         self.bad_health = True

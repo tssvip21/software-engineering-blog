@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: petnote-ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   PYTHONUTF8: "1"
@@ -28,6 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -40,7 +41,7 @@ jobs:
       - name: Check complete commit history and current repository files
         working-directory: .
         run: |
-          python .github/scripts/check_privacy.py --history "$GITHUB_SHA"
+          python .github/scripts/check_privacy.py --history "$(git rev-parse HEAD)"
           python .github/scripts/check_privacy.py --working-tree
           python -m unittest discover -s .github/scripts -v
       - name: Scan complete Git history for exposed secrets
@@ -91,7 +92,13 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: petnote/requirements.lock
       - name: Validate local, production and optional demo configurations
         working-directory: .
         run: python3 .github/scripts/check_compose.py
@@ -100,6 +107,8 @@ jobs:
           while IFS= read -r -d "" script; do bash -n "$script"; done < <(find deploy -type f -name "*.sh" -print0)
       - name: Build and start the isolated Compose stack
         run: docker compose -f compose.yaml up --build --wait --wait-timeout 240 -d
+      - name: Install locked dependencies for database maintenance verification
+        run: python -m pip install -r requirements.lock
       - name: Run Django tests with PostgreSQL
         run: |
           docker compose -f compose.yaml exec -T db createdb -U petnote -O petnote_app test_petnote_demo
@@ -111,9 +120,100 @@ jobs:
       - name: Verify HTTP, static files, restart persistence and backup restoration
         working-directory: .
         run: python3 .github/scripts/check_compose_runtime.py --project "$COMPOSE_PROJECT_NAME" --port "$PETNOTE_PORT"
+      - name: Verify maintenance, restore and restricted roles in separate PostgreSQL clusters
+        run: python scripts/qa/verify_supabase.py --output tmp/ci-checks/supabase-maintenance.json
+      - name: Preserve synthetic database maintenance results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: petnote-database-maintenance-${{ github.run_id }}-${{ github.run_attempt }}
+          path: petnote/tmp/ci-checks/supabase-maintenance.json
+          retention-days: 7
+          if-no-files-found: ignore
       - name: Show container status on failure
         if: failure()
         run: docker compose -f compose.yaml ps -a
       - name: Stop only the disposable CI stack
         if: always()
         run: docker compose -f compose.yaml down --volumes
+
+  deploy-production:
+    needs: [quality-and-browser, compose-and-postgres]
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      vars.PETNOTE_CD_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    environment:
+      name: petnote-production
+      url: ${{ steps.release.outputs.deployment_url }}
+    concurrency:
+      group: petnote-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.13"
+      - name: Verify checks, stage, probe and promote the current main commit
+        id: release
+        working-directory: petnote
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          RELEASE_PROJECT: ${{ vars.VERCEL_PROJECT_ID }}
+          RELEASE_SCOPE: ${{ vars.VERCEL_SCOPE }}
+          RELEASE_ORIGIN: ${{ vars.PETNOTE_ORIGIN }}
+          PRODUCTION_PROJECT: ${{ vars.PETNOTE_PRODUCTION_PROJECT_ID }}
+        run: >-
+          python deploy/vercel/deploy.py --ci --target production --promote
+          --expected-commit "$GITHUB_SHA" --project "$RELEASE_PROJECT"
+          --scope "$RELEASE_SCOPE" --origin "$RELEASE_ORIGIN"
+          --production-project "$PRODUCTION_PROJECT"
+
+  deploy-preview:
+    needs: [quality-and-browser, compose-and-postgres]
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      vars.PETNOTE_PREVIEW_CD_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    environment:
+      name: petnote-preview
+      url: ${{ steps.release.outputs.deployment_url }}
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.13"
+      - name: Verify checks and deploy only to the isolated preview project
+        id: release
+        working-directory: petnote
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          RELEASE_SHA: ${{ github.event.pull_request.head.sha }}
+          RELEASE_PROJECT: ${{ vars.VERCEL_PROJECT_ID }}
+          RELEASE_SCOPE: ${{ vars.VERCEL_SCOPE }}
+          RELEASE_ORIGIN: ${{ vars.PETNOTE_ORIGIN }}
+          PRODUCTION_PROJECT: ${{ vars.PETNOTE_PRODUCTION_PROJECT_ID }}
+          PETNOTE_PREVIEW_DATABASE_ISOLATED: ${{ vars.PETNOTE_PREVIEW_DATABASE_ISOLATED }}
+        run: >-
+          python deploy/vercel/deploy.py --ci --target preview
+          --expected-commit "$RELEASE_SHA" --project "$RELEASE_PROJECT"
+          --scope "$RELEASE_SCOPE" --origin "$RELEASE_ORIGIN"
+          --production-project "$PRODUCTION_PROJECT"
