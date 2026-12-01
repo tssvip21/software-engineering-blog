@@ -1,6 +1,6 @@
 """Category-first record browsing and narrowly scoped module configuration."""
 import uuid
-from datetime import date
+from datetime import date, timedelta
 from urllib.parse import urlencode, urlsplit
 
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -11,6 +11,8 @@ from django.db.models.functions import RowNumber
 from django.http import Http404, JsonResponse
 from django.shortcuts import render
 from django.urls import reverse
+from django.utils import timezone
+from django.utils.functional import SimpleLazyObject
 from django.views.decorators.http import require_GET, require_http_methods
 
 from care import services
@@ -41,10 +43,37 @@ def with_return(path, return_to):
 
 
 def category_previews(query, categories):
-    """Read at most three already-authorized records per category in one query."""
+    """Use a bounded recent batch when it covers all requested categories."""
     populated = [entry for entry in categories if entry["count"] and entry["modules"]]
     if not populated:
         return {}
+    order = ("-occurred_at", "-created_at", "-id")
+    category_of = {item["key"]: entry["key"] for entry in populated for item in entry["modules"]}
+    previews = {}
+    sample_size = 3 * len(populated) * 2
+    recent_query = query
+    limit_by_date = sum(entry["count"] for entry in populated) > sample_size
+    # Constrain the indexed time range before sorting a long-lived room.
+    # If any category is missing its top three, rank the unrestricted query below.
+    if limit_by_date:
+        recent_query = query.filter(occurred_at__gte=timezone.now() - timedelta(days=7))
+    latest_ids = recent_query.order_by(*order).values("pk")[:sample_size]
+    recent = list(Activity.objects.filter(pk__in=Subquery(latest_ids)).select_related(
+        "author", "performer").order_by(*order))
+    for row in recent:
+        key = category_of.get(row.module)
+        if key is not None:
+            rows = previews.setdefault(key, [])
+            if len(rows) < 3:
+                row.browse_category = key
+                rows.append(row)
+    if not limit_by_date and len(recent) < sample_size:
+        return previews
+    if all(len(previews.get(entry["key"], ())) == 3 for entry in populated):
+        return previews
+
+    # A rare category can be far back in time. For that case, use the complete
+    # filtered result in one statement, including categories seen above.
     category = Case(*[
         When(module__in=[item["key"] for item in entry["modules"]], then=Value(entry["key"]))
         for entry in populated
@@ -224,8 +253,14 @@ def records(request, room_id):
                            "modules": [{"key": k, "label": MODULES[k].name, "count": counts.get(k, 0),
                                         "url": link(category=key, module=k, modules="", group="")} for k in visible]})
     matching = qs.filter(module__in=CATEGORIES[category][1]) if category else qs
-    page = Paginator(matching, 20).get_page(request.GET.get("page"))
-    page.object_list = [prepare(a) for a in page.object_list]
+    def record_page():
+        page = Paginator(matching, 20).get_page(request.GET.get("page"))
+        page.object_list = [prepare(a) for a in page.object_list]
+        return page
+
+    # The all-categories view renders previews only. Keep its full page available
+    # for consumers of the response context without querying and formatting it.
+    page = SimpleLazyObject(record_page)
     sections = []
     if not category:
         previews = category_previews(qs, categories)

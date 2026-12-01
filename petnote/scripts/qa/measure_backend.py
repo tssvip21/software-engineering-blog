@@ -204,25 +204,39 @@ def activity_materialization_counter():
         yield counter
 
 
-def measure_requests(user, room, product, samples):
-    from django.db import connection
-    from django.test import Client
-    from django.test.utils import CaptureQueriesContext
+def benchmark_pages(room, product, *, statistics_last=False):
     from django.urls import reverse
-    from care.models import Activity
 
-    client = Client()
-    client.force_login(user)
-    pages = (
+    primary = (
         ("today", reverse("today", args=[room.pk]), {}),
         ("modules", reverse("modules", args=[room.pk]), {}),
         ("records", reverse("records", args=[room.pk]), {}),
         ("overview", reverse("overview", args=[room.pk]), {"days": 7}),
+    )
+    statistics = (
+        ("weight_detail", reverse("module", args=[room.pk, "weight"]), {}),
+        ("weight_statistics", reverse("statistics", args=[room.pk, "weight"]), {}),
+        ("weight_evidence", reverse("statistics_evidence", args=[room.pk]), {"metric": "weight"}),
+        ("walk_evidence", reverse("statistics_evidence", args=[room.pk]), {"metric": "walk_minutes"}),
+    )
+    management = (
         ("automatic_settings", reverse("automation_settings", args=[room.pk]), {}),
         ("routines", reverse("routines", args=[room.pk]), {}),
         ("supplies", reverse("supplies", args=[room.pk]), {}),
         ("record_entry", reverse("record_entry", args=[room.pk, "hygiene"]), {"product": str(product.pk)}),
     )
+    return primary + (management + statistics if statistics_last else statistics + management)
+
+
+def measure_requests(user, room, product, samples):
+    from django.db import connection
+    from django.test import Client
+    from django.test.utils import CaptureQueriesContext
+    from care.models import Activity
+
+    client = Client()
+    client.force_login(user)
+    pages = benchmark_pages(room, product)
     original_count = Activity.objects.count()
 
     def check(page, response):

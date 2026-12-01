@@ -1,12 +1,36 @@
 """Load the history needed by a report without decoding unrelated old records."""
-from datetime import timedelta
+from datetime import timedelta, timezone
 
 from django.db.models import Q
 
 from .stats import bounds
 
 
-def report_records(query, *, room, enabled, start, end, days, now, today):
+def possible_older_interval(cutoff):
+    """A duration below 1,000 minutes cannot span a full day.
+
+    Unusual encodings, unmeasured intervals and long legacy observations stay
+    in Python, where existing validation and missing-value rules are applied.
+    The UTC subtraction is independent of local daylight-saving transitions.
+    """
+    one_day_before = cutoff.astimezone(timezone.utc) - timedelta(days=1)
+    return (Q(occurred_at__gte=one_day_before) | Q(payload__minutes__isnull=True) | Q(payload__minutes=None)
+            | ~Q(payload__minutes__regex=r"^[0-9]{1,3}([.][0-9]+)?$"))
+
+
+def latest_weight_rows(query, now):
+    """Last manual weight and last nonempty body-condition score at a cutoff."""
+    observed = (query.filter(status="done", occurred_at__lte=now)
+                .filter(Q(ended_at__isnull=True) | Q(ended_at__lte=now))
+                .filter(Q(payload___provenance__source__isnull=True) | Q(payload___provenance__source=None)
+                        | ~Q(payload___provenance__source="automatic"))
+                .order_by("-occurred_at", "-created_at", "-id"))
+    with_score = (observed.filter(payload__bcs__isnull=False)
+                  .exclude(payload__bcs=None).exclude(payload__bcs__in=["", False, 0]))
+    return observed.values("pk")[:1], with_score.values("pk")[:1]
+
+
+def report_records(query, *, room, enabled, start, end, days, now, today, weight_detail=False):
     # Imports stay local because module_reports calls this loader after defining
     # the canonical unit conversions used to select valid measurements.
     from .module_reports import WEIGHT, value
@@ -23,29 +47,47 @@ def report_records(query, *, room, enabled, start, end, days, now, today):
 
     weights = []
     if "weight" in enabled:
-        weights = list(query.filter(module="weight", occurred_at__lt=upper)
-                       .order_by("occurred_at", "created_at", "id"))
-        measured = [row for row in weights
-                    if (row.payload.get("_provenance") or {}).get("source") != "automatic"
-                    and value(row.payload.get("weight")) and row.payload.get("unit") in WEIGHT]
+        weight_query = query.filter(module="weight", occurred_at__lt=upper).order_by("occurred_at", "created_at", "id")
+        weights = list(weight_query.filter(occurred_at__gte=lower))
+
+        def is_measured(row):
+            return ((row.payload.get("_provenance") or {}).get("source") != "automatic"
+                    and value(row.payload.get("weight")) and row.payload.get("unit") in WEIGHT)
+
+        measured = [row for row in weights if is_measured(row)]
+        # The full history contributes at most the last three real measurements
+        # and the most recent body-condition score. If either is still missing,
+        # retain the original fallback (including incomplete historic records).
+        has_scored_measurement = any(
+            str(row.payload.get("bcs")) in ("1", "2", "3", "4", "5", "6", "7", "8", "9")
+            and row.payload.get("bcs_by") in ("guardian", "vet") for row in measured
+        )
+        if len(measured) < 3 or (room.species in ("dog", "cat") and not has_scored_measurement):
+            older = list(weight_query.filter(occurred_at__lt=lower))
+            weights = older + weights
+            measured = [row for row in older if is_measured(row)] + measured
+        if len(measured) < 2 and weight_detail:
+            return weights
         if len(measured) >= 2:
             before, recent = measured[-2].occurred_at, measured[-1].occurred_at
-            needed |= Q(module__in=("meal", "treat", "walk", "play", "training", "observation", "reproduction"),
-                        occurred_at__gt=before, occurred_at__lte=recent)
-            # Older intervals can cross the first measurement. A legacy interval
-            # without an end has no safe database cutoff: preserve it for Python
-            # to validate its recorded duration, including unusually long values.
+            interval = Q(module__in=("meal", "treat", "walk", "play", "training", "observation", "reproduction"),
+                         occurred_at__gt=before, occurred_at__lte=recent)
+            if weight_detail:
+                return weights + list(query.filter(interval))
+            needed |= interval
+            # Older intervals can cross the first measurement, including legacy
+            # entries with a duration in the payload and no recorded end.
             needed |= (Q(module__in=("walk", "play", "training"), occurred_at__lt=recent)
-                       & (Q(ended_at__isnull=True) | Q(ended_at__gt=before)))
+                       & ((Q(ended_at__isnull=True) & possible_older_interval(before)) | Q(ended_at__gt=before)))
 
     # Integrated activity splits actual intervals across midnight. Keep the
     # preceding day's starts, matching that calculation's supported window.
     needed |= Q(module__in=("walk", "play", "training"),
                 occurred_at__gte=lower-timedelta(days=1), occurred_at__lt=upper)
     if "sleep" in enabled:
-        # Sleep comparisons retain all history for long legacy overlaps and their
-        # existing missing-measurement counters; do not impose a duration guess.
-        needed |= Q(module="sleep")
+        # Include the integrated rest window and older uncertain or long
+        # durations for midnight overlaps and missing-measurement counters.
+        needed |= Q(module="sleep") & possible_older_interval(lower-timedelta(days=3))
     if "inventory" in enabled:
         # The ledger needs opening balances, earlier stocktakes and unknown use.
         # An unlinked meal never becomes stock usage retroactively. Keep malformed
