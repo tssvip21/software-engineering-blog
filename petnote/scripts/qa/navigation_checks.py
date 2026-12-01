@@ -553,7 +553,8 @@ def accelerated_session_boundary(page, root, flows, passed):
     target = flows.BASE + root + "modules/"
     def changed_context(route):
         if route.request.resource_type == "fetch":
-            response = route.fetch()
+            # This fixture rewrites HTML, so request a directly decodable body.
+            response = route.fetch(headers={**route.request.headers, "accept-encoding": "identity"})
             body = re.sub(r'data-navigation-context="[^"]+"',
                           'data-navigation-context="changed-context"', response.text(), count=1)
             route.fulfill(response=response, body=body)

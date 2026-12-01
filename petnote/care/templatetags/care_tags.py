@@ -89,17 +89,10 @@ def result_category(value):
             "activity": "activity", "rest": "activity"}.get(value, "wellbeing")
 
 
-
 @register.simple_tag
 def displayed(value,unit='',kind=''):
     from care.reporting.display_values import measure
     return measure(value,unit,kind=kind)
-
-
-@register.filter
-def readable_number(value):
-    from care.reporting.display_values import number
-    return number(value)
 
 
 @register.filter
@@ -137,54 +130,6 @@ def pet_profile(room, day=None):
             months = (today.year - born.year) * 12 + today.month - born.month - (today.day < born.day)
             parts.append(f"{max(months, 0)}개월")
     return " · ".join(parts)
-
-
-@register.simple_tag
-def day_strip(records, pending, completed, day):
-    """06시부터 24시까지 한 시간 한 칸. 상태: now, record, done, todo, future, empty."""
-    from django.utils import timezone
-    now = timezone.localtime()
-    is_today = now.date() == day
-    cells = {h: {"hour": h, "record": 0, "done": 0, "todo": 0} for h in range(6, 24)}
-    for a in records or []:
-        at = getattr(a, "occurred_at", None) or (a.get("occurred_at") if isinstance(a, dict) else None)
-        if not at:
-            continue
-        local = timezone.localtime(at)
-        if local.date() == day and local.hour in cells:
-            cells[local.hour]["record"] += 1
-    for key, rows in (("todo", pending or []), ("done", completed or [])):
-        for row in rows:
-            at = row.get("at") if isinstance(row, dict) else getattr(row, "at", None)
-            hour = timezone.localtime(at).hour if hasattr(at, "tzinfo") and getattr(at, "tzinfo", None) else getattr(at, "hour", None)
-            if hour in cells:
-                cells[hour][key] += 1
-    out = []
-    for h in range(6, 24):
-        c = cells[h]
-        if is_today and h == now.hour:
-            state = "now"
-        elif c["record"]:
-            state = "record"
-        elif c["done"]:
-            state = "done"
-        elif c["todo"]:
-            state = "todo"
-        elif is_today and h > now.hour:
-            state = "future"
-        else:
-            state = "empty"
-        bits = []
-        if c["record"]:
-            bits.append(f"기록 {c['record']}건")
-        if c["done"]:
-            bits.append(f"끝낸 일 {c['done']}")
-        if c["todo"]:
-            bits.append(f"남은 일 {c['todo']}")
-        c["state"] = state
-        c["label"] = f"{h}시" + (" · " + ", ".join(bits) if bits else "") + (" · 지금" if state == "now" else "")
-        out.append(c)
-    return out
 
 
 @register.simple_tag

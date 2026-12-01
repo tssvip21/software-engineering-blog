@@ -1,16 +1,12 @@
 (() => {
   'use strict';
   let activeTrigger = null;
-  let pageBindings = null;
   const initialize = () => {
     const report = document.querySelector('[data-integrated-report]');
     if (!report || report.dataset.integratedBound) return;
-    pageBindings?.abort();
-    pageBindings = new AbortController();
     report.dataset.integratedBound = 'true';
     const dialog = document.getElementById('integrated-dialog');
     const body = dialog?.querySelector('[data-integrated-dialog-body]');
-    const picker = report.querySelector('[data-design-picker]');
     report.addEventListener('click', event => {
       const trigger = event.target.closest('[data-analysis-open]');
       if (trigger && dialog?.showModal && body) {
@@ -49,12 +45,6 @@
       const bounds = dialog.getBoundingClientRect();
       if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) dialog.close();
     });
-    document.addEventListener('pointerdown', event => {
-      if (picker?.open && !picker.contains(event.target)) picker.open = false;
-    }, {signal: pageBindings.signal});
-    document.addEventListener('keydown', event => {
-      if (event.key === 'Escape' && picker?.open) { picker.open = false; picker.querySelector('summary').focus(); }
-    }, {signal: pageBindings.signal});
     report.addEventListener('toggle', event => {
       if (!event.target.matches('[data-module-detail]')) return;
       const button = report.querySelector('[data-modules-toggle]');

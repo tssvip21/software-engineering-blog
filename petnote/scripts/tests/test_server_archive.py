@@ -19,7 +19,7 @@ class ServerArchiveTests(unittest.TestCase):
             target = root / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes((application / relative).read_bytes())
-        for name in ("care/models.py", "config/settings.py", "templates/care/home.html", "static/care/app.css"):
+        for name in ("care/models.py", "config/settings.py", "templates/care/cover.html", "static/care/app.css"):
             target = root / name
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text("synthetic fixture", encoding="utf-8")

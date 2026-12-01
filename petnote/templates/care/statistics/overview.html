@@ -5,7 +5,7 @@
 {% integrated_module_details report room as module_details %}
 <div class="integrated-report" data-integrated-report data-report-design="1">
   {% include 'care/statistics/_overview_focus.html' %}
-  {% integrated_board report '1' as detail_board %}
+  {% integrated_board report as detail_board %}
   <details class="integrated-evidence-section" id="integrated-evidence">
     <summary>다섯 항목의 근거 <span>계산에 사용한 기록과 비교 범위</span>{% icon 'down' %}</summary>
     <div class="integrated-evidence-list">{% for card in detail_board.cards %}<section id="analysis-{{ card.key }}" class="integrated-evidence-card" data-analysis-detail="{{ card.key }}" aria-labelledby="analysis-title-{{ card.key }}">{% include 'care/statistics/_integrated_evidence.html' %}</section>{% endfor %}{% if report.today_observations %}<section class="integrated-evidence-card integrated-today-observations" aria-labelledby="today-observations-title"><header class="integrated-evidence-heading"><h3 id="today-observations-title">오늘 평소와 다르다고 남긴 기록</h3><span>통계 기간 밖</span></header><p class="integrated-evidence-note">오늘 기록은 위 기간 비교에 포함하지 않았어요.</p><div class="integrated-source-list">{% for item in report.today_observations %}<a href="{{ item.url }}"><time>{{ item.date|date:'m.d H:i' }}</time><span>{{ item.text }}</span><b aria-hidden="true">↗</b></a>{% endfor %}</div></section>{% endif %}</div>
