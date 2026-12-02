@@ -9,9 +9,12 @@ export class PetnoteApiError extends Error {
   }
 }
 
-const base = '/api/v1/';
-
-export function createPetnoteClient() {
+export function createPetnoteClient(basePath = globalThis.document?.querySelector('meta[name="petnote-api-base"]')?.content || '/api/v1/') {
+  const root = new URL(basePath, globalThis.location.origin);
+  if (root.origin !== globalThis.location.origin || !root.pathname.endsWith('/api/v1/') || root.search || root.hash) {
+    throw new TypeError('펫노트 API 시작 주소를 확인해 주세요.');
+  }
+  const base = root.pathname;
   let discovery;
   let csrf;
 

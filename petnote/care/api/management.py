@@ -10,8 +10,10 @@ from care.services.profiles import apply_once
 from .common import form_data, form_schema, invalid_form, ok
 
 
-def posted(request):
-    return form_data(request.api_data) if request.method == "POST" else None
+def posted(request, form_class=None, *, list_fields=()):
+    if request.method != "POST":
+        return None
+    return form_data(request.api_data, fields=form_class.base_fields if form_class else None, list_fields=list_fields)
 
 
 def token_field(form):

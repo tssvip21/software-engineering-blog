@@ -90,6 +90,13 @@ class NavigationTests(CareCase):
         self.assertEqual(len(back), 1)
         self.assertEqual(back[0]["attrs"]["href"], reverse("today", args=[self.room.pk]))
 
+    def test_public_cover_reports_selected_device_layout(self):
+        from django.test import Client
+        web = Client()
+        for headers, chosen in (({"HTTP_USER_AGENT": "iPhone Safari"}, "mobile"),
+                                ({"HTTP_SEC_CH_UA_MOBILE": "?1"}, "mobile"), ({}, "desktop")):
+            self.assertContains(web.get("/", **headers), f'data-layout="{chosen}"')
+
     def test_today_has_global_navigation_and_one_current_destination(self):
         _, markup = self.page("today")
         dock = self.dock(markup, "global")

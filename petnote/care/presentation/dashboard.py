@@ -23,12 +23,12 @@ def board_records(member, day=None, *, module=None, configured=None):
     """Load the histories that can affect today's board and its recent records.
 
     Sleep intervals can cross midnight and weight uses the last measured BCS.
-    Inventory visibility depends on historical private supply links, so keep its
-    history until visibility has been checked. Other modules need today's rows,
+    Inventory previews check historic private supply links before choosing their
+    most recent rows. Stock balances use the complete ledger. Other modules need today's rows,
     active timers, their last completion and the latest six visible candidates.
     Full reports and inventory balances use their own complete history queries.
     """
-    from care.inventory.supplies import filter_rows
+    from care.inventory.supplies import filter_rows, hidden_stock_names, visible_records
     from care.services.schedule import logical_module
 
     day = day or local_date(member.room)
@@ -73,8 +73,14 @@ def board_records(member, day=None, *, module=None, configured=None):
     def last_id(query):
         return anchor.annotate(board_id=Subquery(query.order_by(*newest).values("pk")[:1])).values("board_id")
 
+    private_names = None
     if private_inventory and "inventory" in allowed:
-        candidates.append(ids(base.filter(module="inventory")))
+        private_names = hidden_stock_names(member)
+        stock = visible_records(member, base.filter(module="inventory"), hidden_names=private_names)
+        # Six public rows suffice for a six-row feed, even when this module accounts for the whole feed.
+        recent_stock = stock.order_by(*newest).values("pk")[:6]
+        candidates.append(ids(Activity.objects.filter(pk__in=Subquery(recent_stock))))
+        candidates.append(last_id(stock.filter(status="done")))
     completed = Activity.objects.filter(room_id=member.room_id, status="done", voided=False,
                                         occurred_at__lte=now)
     latest_keys = allowed - ({"inventory"} if private_inventory else set())
@@ -96,7 +102,7 @@ def board_records(member, day=None, *, module=None, configured=None):
             candidates.append(anchor.annotate(board_id=Subquery(selected)).values("board_id"))
     board_ids = candidates[0].union(*candidates[1:], all=True)
     rows = filter_rows(member, Activity.objects.filter(pk__in=Subquery(board_ids))
-                       .select_related("author", "performer").order_by(*newest))
+                       .select_related("author", "performer").order_by(*newest), hidden_names=private_names)
     if "weight" in allowed:
         recovered = recover_legacy_measurements(rows, weights.select_related("author", "performer"), now, upper)
         if recovered:
@@ -179,10 +185,24 @@ def today_tiles(member, cards, records, day=None):
 
 
 def latest_module_records(member):
-    allowed=visible_modules(member)
-    rows=(Activity.objects.filter(room_id=member.room_id,module__in=allowed,voided=False,status='done',occurred_at__lte=timezone.now())
-        .order_by().annotate(position_in_module=Window(expression=RowNumber(),partition_by=[F('module')],order_by=[F('occurred_at').desc(),F('created_at').desc(),F('id').desc()])).filter(position_in_module=1))
-    return {a.module:{'text':record_summary(a.module,a.payload)+(' · 자동 설정' if is_automatic(a) else ''),'at':a.occurred_at} for a in rows}
+    from care.inventory.supplies import visible_records
+    from care.services.record_visibility import shared_record
+
+    scoped = Activity.objects.filter(room_id=member.room_id, module__in=visible_modules(member),
+                                     voided=False, status="done", occurred_at__lte=timezone.now())
+    newest = [F(key).desc() for key in ("occurred_at", "created_at", "id")]
+    rows = scoped.order_by().annotate(position_in_module=Window(
+        expression=RowNumber(), partition_by=[F("module")], order_by=newest)).filter(position_in_module=1)
+    result = {}
+    for row in rows:
+        if row.module == "inventory" and "medication" not in visible_modules(member):
+            row = visible_records(member, scoped.filter(module="inventory")).order_by(*newest).first()
+            if row is None:
+                continue
+        row = shared_record(member, row)
+        result[row.module] = {"text": record_summary(row.module, row.payload) + (" · 자동 설정" if is_automatic(row) else ""),
+                              "at": row.occurred_at}
+    return result
 
 
 def statistics_periods(room,module,selected_start,selected_end):

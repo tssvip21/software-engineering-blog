@@ -30,7 +30,13 @@ def measure(item):
     value = numeric(raw)
     display = item.get("display")
     result = {"label": item["label"], "value": value, "unit": unit,
-              "text": display.text if display else str(raw or ""), "note": item.get("note", "")}
+              "text": display.text if display else str(raw) if raw is not None else "", "note": item.get("note", "")}
+    result.update(fields(item, ("key", "dimensions")))
+    if "statistics" in item:
+        result["statistics"] = {key: numeric(amount) for key, amount in item["statistics"].items()}
+    if "_minimum_value" in item:
+        result["minimum"] = numeric(item["_minimum_value"])
+        result["complete"] = item["_complete"]
     if value is None and raw is not None:
         result["text_value"] = str(raw)
     if "_ratio" in item:
@@ -41,14 +47,17 @@ def measure(item):
 
 
 def comparison(metric):
+    show_total = metric.get("show_total", False) or metric["aggregation"] == "sum"
+
     def side(data):
         return {**fields(data, ("start", "end", "observed_days", "recorded_days", "records", "partial_days")),
-                "value": numeric(data["value"]), "total": numeric(data["total"]), "evidence_ids": data["ids"],
+                "value": numeric(data["value"]), "total": numeric(data["total"]) if show_total else None,
+                "evidence_ids": data["ids"],
                 "points": [{"date": p["date"], "value": numeric(p["value"]), "evidence_ids": p["ids"]}
                            for p in data["values"]]}
     change = metric["change"]
     return {**fields(metric, ("key", "name", "unit", "basis", "aggregation", "note", "quality", "low_sample")),
-            "previous": side(metric["before"]), "current": side(metric["recent"]),
+            "total_applicable": show_total, "previous": side(metric["before"]), "current": side(metric["recent"]),
             "change": {"available": change["available"], "value": numeric(change["delta"]),
                        "unit": change.get("unit_override") or metric["unit"], "percent": numeric(change["percent"]),
                        "direction": change["direction"]}}
@@ -59,7 +68,7 @@ def compact_card(card):
                            "findings", "coverage", "series", "evidence_ids", "measurement_date", "time_minutes",
                            "weight_benchmarks", "daily_context", "observation_grid", "event", "changes"))
     result["text"] = card["value"]
-    # A clock is also available in minutes from midnight through chart.comparisons.
+    # Clock-valued cards expose their numeric representation in time_minutes.
     result["value"] = card["raw_value"]
     result["chart"] = fields(card["chart"], ("kind", "label", "unit", "comparisons"))
     result["chart"]["events"] = [
@@ -111,12 +120,12 @@ def integrated_module_details(report, room):
     metrics = {item['key']: item for item in report.get('module_cards') or []}
     counts = {item['module']: item for item in report.get('counts') or []}
     result = []
+    date_query = {'start': str(report.get('start') or ''), 'end': str(report.get('end') or '')}
     for key in SELECTABLE_MODULES:
         if key not in enabled or key not in MODULES:
             continue
         spec = MODULES[key]
         card, count = metrics.get(key), counts.get(key)
-        date_query = {'start': str(report.get('start') or ''), 'end': str(report.get('end') or '')}
         entry = {'key': key, 'name': spec.name, 'icon': spec.icon, 'comparison': card, 'count': count,
                  'url': reverse('statistics', args=[room.pk, key]) + '?' + urlencode(date_query),
                  'records_url': (count or {}).get('url') or reverse('records', args=[room.pk]) + '?' + urlencode({**date_query, 'modules': key, 'state': 'done'}),

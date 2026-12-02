@@ -70,7 +70,7 @@ class PrivateResponseMiddleware:
             timezone.deactivate()
         response = requested_json_redirect(request, response)
         if not request.path.startswith("/static/"):
-            if request.method == "GET":
+            if request.method == "GET" and not request.path_info.startswith("/api/"):
                 layout = request.GET.get("layout")
                 if layout in ("mobile", "desktop"):
                     response.set_cookie("petnote_layout", layout, httponly=True,

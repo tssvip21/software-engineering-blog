@@ -299,9 +299,19 @@ def api_smoke(fetch):
     index = read(root, 200).get("data")
     if not isinstance(index, dict) or not isinstance(index.get("routes"), list):
         raise DeploymentError("Data API route discovery is incomplete.")
-    available = {r.get("name") for r in index["routes"] if isinstance(r, dict) and isinstance(r.get("name"), str)}
-    if not {"session", "today", "records", "routine-schedule", "stock", "statistics-module"} <= available:
-        raise DeploymentError("Data API routes are missing.")
+    if index.get("base") != root or index.get("session") != bootstrap:
+        raise DeploymentError("Data API discovery does not identify the expected mount.")
+    available = {r["name"]: r for r in index["routes"] if isinstance(r, dict) and isinstance(r.get("name"), str)}
+    required = {"session", "today", "records", "routine-schedule", "stock", "statistics-module"}
+    for name in required:
+        route = available.get(name, {})
+        if (not isinstance(route.get("template"), str) or not isinstance(route.get("parameters"), list)
+                or not isinstance(route.get("methods"), list) or "GET" not in route["methods"]):
+            raise DeploymentError("Data API routes are missing or incomplete.")
+    records = available["records"]
+    if ("POST" not in records["methods"] or "{room_id}" not in records["template"]
+            or {"name": "room_id", "type": "uuid"} not in records["parameters"]):
+        raise DeploymentError("Record route is incompatible with the browser client.")
     session = read(bootstrap, 200).get("data")
     if not isinstance(session, dict) or session.get("identity") != "anonymous" or not session.get("csrf_token"):
         raise DeploymentError("Anonymous API bootstrap failed.")

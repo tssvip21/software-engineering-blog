@@ -46,8 +46,12 @@ class StatisticsApiTests(CareCase):
         self.assertEqual({r["id"] for r in evidence["records"]}, set(data["cards"][0]["evidence_ids"]))
         module = self.stats("weight", **request).json()["data"]
         self.assertEqual(module["primary"]["value"], 5.25)
+        self.assertEqual(self.client.get(data["cards"][0]["evidence_url"]).json()["data"], evidence)
+        self.assertEqual(self.client.get(data["modules_url"]).json()["data"]["period"], data["period"])
         metric = module["comparisons"][0]
         self.assertEqual((metric["previous"]["value"], metric["current"]["value"], metric["change"]["value"]), (5, 5.25, .25))
+        self.assertFalse(metric["total_applicable"])
+        self.assertIsNone(metric["current"]["total"])
 
     def test_empty_each_module_and_date_validation(self):
         for key in SELECTABLE_MODULES:
@@ -71,6 +75,10 @@ class StatisticsApiTests(CareCase):
         self.assertNotIn(str(disabled.pk), result.content.decode())
         self.assertNotIn("비공개", result.content.decode())
         self.assertEqual(self.stats("medication", end=self.end).status_code, 403)
+        drilldown = "api_v1:statistics-metric-evidence"
+        self.assertEqual(self.client.get(reverse(drilldown, args=[self.room.pk, "medication", "private"])).status_code, 403)
+        self.assertEqual(self.client.get(reverse(drilldown, args=[self.room.pk, "water", "water_measured"])).status_code, 404)
+        self.assertEqual(self.client.get(reverse("api_v1:statistics-card-evidence", args=[self.room.pk, "absent"])).status_code, 404)
         detail = self.stats("water", end=self.end).json()["data"]
         self.assertFalse(detail["module"]["enabled"])
         self.assertEqual(detail["count"], 1)
@@ -117,7 +125,7 @@ class StatisticsApiTests(CareCase):
         self.create("walk", self.end - timedelta(days=1), {"minutes": "7", "distance": 90})
         query = {"start": self.end - timedelta(days=1), "end": self.end}
         data = self.stats("walk", **query).json()["data"]
-        metric = next(m for m in data["metrics"] if m["label"] == "확인된 이동 거리")
+        metric = next(m for m in data["metrics"] if m["key"] == "known_walk_distance")
         chart = next(c for c in data["charts"] if c["unit"] == "km")
         self.assertEqual(metric["value"], 1.25)
         self.assertEqual([d["value"] for d in chart["points"]], [None, 1.25])
@@ -147,6 +155,7 @@ class StatisticsApiTests(CareCase):
                 data = response.json()["data"]
                 self.assertEqual(data["module"]["key"], module)
                 self.assertEqual(data["count"], 1)
+                self.assertTrue(all(m["key"] for m in data["metrics"]))
                 self.assertEqual([(r["id"], r["source"]) for r in data["evidence"]], [(str(record.pk), "observed")])
                 self.assertNotIn("note", data["evidence"][0])
 

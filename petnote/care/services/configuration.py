@@ -9,12 +9,21 @@ from care.modules import MODULES, SELECTABLE_MODULES
 from care.services.organization import CATEGORIES
 
 
+def _read_configuration(room):
+    # Version and rows must come from the same database snapshot.
+    rows = list(Room.objects.filter(pk=room.pk).order_by("module_settings__position", "module_settings__id")
+                .values_list("settings_version", "revision", "module_settings__key", "module_settings__enabled",
+                             "module_settings__pinned"))
+    if not rows:
+        raise Http404()
+    return rows[0][0], rows[0][1], {key: (enabled, pinned) for _, _, key, enabled, pinned in rows if key}
+
+
 def config_state(room):
-    rows = [row for row in room.module_settings.all() if row.key in SELECTABLE_MODULES and row.enabled]
-    current = Room.objects.values("settings_version", "revision").get(pk=room.pk)
-    enabled = [row.key for row in rows]
-    return {"version": current["settings_version"], "revision": current["revision"],
-            "order": enabled, "enabled": enabled, "pinned": [row.key for row in rows if row.pinned]}
+    version, revision, settings = _read_configuration(room)
+    enabled = [key for key, (active, _) in settings.items() if active and key in SELECTABLE_MODULES]
+    return {"version": version, "revision": revision, "order": enabled, "enabled": enabled,
+            "pinned": [key for key in enabled if settings[key][1]]}
 
 
 def save_module_config(member, values):
@@ -35,11 +44,10 @@ def save_module_config(member, values):
 def category_state(room, category):
     title, keys = CATEGORIES[category]
     keys = tuple(k for k in keys if k in SELECTABLE_MODULES)
-    settings = {row.key: row for row in room.module_settings.all()}
-    room.refresh_from_db(fields=["settings_version"])
-    return {"ok": True, "category": category, "title": title, "version": room.settings_version,
+    version, _, settings = _read_configuration(room)
+    return {"ok": True, "category": category, "title": title, "version": version,
             "items": [{"key": k, "name": MODULES[k].name, "description": MODULES[k].description,
-                       "selected": settings[k].enabled} for k in keys]}
+                       "selected": settings.get(k, (False, False))[0]} for k in keys]}
 
 
 @transaction.atomic
@@ -64,5 +72,3 @@ def apply_category(member, category, values):
         # Only activation changes. Order and every existing pin remain untouched.
         services.update_modules(member, enabled, [row.key for row in rows], room.settings_version, pinned=None)
     return category_state(room, category)
-
-

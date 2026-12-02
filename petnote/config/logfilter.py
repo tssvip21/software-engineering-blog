@@ -4,10 +4,14 @@ from urllib.parse import unquote_plus
 
 PRIVATE_QUERY_KEYS = {
     "code", "state", "token", "id_token", "access_token",
-    "refresh_token", "client_secret", "code_verifier",
+    "refresh_token", "client_secret", "code_verifier", "csrfmiddlewaretoken", "csrf_token",
+    "request_token", "client_key", "cursor", "q", "email", "return_to",
 }
 QUERY_VALUE = re.compile(r"""([?&])([^=?&\s"']+)=([^&\s"']*)""")
 URL_IDENTITY = re.compile(r"\b([a-z][a-z0-9+.-]*://)[^/\s@]+" + chr(64), re.IGNORECASE)
+INVITE_FRAGMENT = re.compile(r"(/join/#)([A-Za-z0-9_-]{32,120})(?=[^A-Za-z0-9_-]|$)")
+COOKIE_HEADER = re.compile(r"(?im)(\b(?:set-cookie|cookie)\s*:\s*)[^\r\n]+")
+CSRF_HEADER = re.compile(r"""(?i)(\bx-csrftoken\s*[:=]\s*)[^\s,"']+""")
 AUTHORIZATION_VALUE = re.compile(
     r"""(\bauthorization\s*[:=]\s*(?:Bearer|Basic)\s+)[^\s,"']+""", re.IGNORECASE,
 )
@@ -21,6 +25,9 @@ def redact_diagnostic(text):
         return match[0]
 
     text = QUERY_VALUE.sub(query, text)
+    text = COOKIE_HEADER.sub(r"\1[redacted]", text)
+    text = CSRF_HEADER.sub(r"\1[redacted]", text)
+    text = INVITE_FRAGMENT.sub(r"\1[redacted]", text)
     text = URL_IDENTITY.sub(lambda match: match[1] + "[redacted]" + chr(64), text)
     return AUTHORIZATION_VALUE.sub(r"\1[redacted]", text)
 

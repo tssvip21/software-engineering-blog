@@ -2,7 +2,7 @@
 from django.core.exceptions import ValidationError
 from django.http import Http404
 from django.shortcuts import get_object_or_404
-from django.urls import path
+from django.urls import path, reverse
 
 from care import services
 from care.inventory import packaging
@@ -33,7 +33,7 @@ def product_info(product):
 def supply_form(request, member, instance=None):
     category = request.GET.get("category", "meal")
     initial = {"category": category} if not instance and category in dict(inventory.CATEGORIES) else {}
-    return inventory.SupplyForm(posted(request), member=member, instance=instance, initial=initial)
+    return inventory.SupplyForm(posted(request, inventory.SupplyForm), member=member, instance=instance, initial=initial)
 
 
 def write_supply(member, form, product=None):
@@ -83,7 +83,8 @@ def supplies(request, member):
 @room_endpoint("GET")
 def supply_new(request, member):
     services.require_manager(member)
-    return ok({"form": form_schema(supply_form(request, member))})
+    return ok({"form": form_schema(supply_form(request, member)),
+               "stock_names_url": reverse("api_v1:stock-names", args=[member.room_id])})
 
 
 @room_endpoint("GET", "POST")
@@ -95,7 +96,21 @@ def supply_detail(request, member, product_id):
     result = {"item": product_info(product)}
     if member.can_manage:
         result["form"] = form_schema(supply_form(request, member, product))
+        result["stock_names_url"] = reverse("api_v1:stock-names", args=[member.room_id])
     return ok(result)
+
+
+@room_endpoint("GET")
+def stock_names(request, member):
+    services.require_manager(member)
+    search = request.GET.get("q", "").strip()
+    if len(search) > 100:
+        raise ApiProblem(400, "invalid_query", "재고 검색어는 100자까지 입력해 주세요.")
+    page = page_number(request.GET.get("page", 1), maximum=1_000_000)
+    limit = page_number(request.GET.get("limit", 50), maximum=100)
+    start = (page - 1) * limit
+    items = list(inventory.stock_names(member, search)[start:start + limit + 1])
+    return ok({"items": items[:limit], "page": page, "next_page": page + 1 if len(items) > limit else None})
 
 
 def stock_balance(item):
@@ -151,7 +166,7 @@ def presets(request, member, module, preset_id=None):
             result["form"] = form_schema(token_field(PresetForm(member=member, module=module, instance=obj)))
         return ok(result)
     services.require_manager(member)
-    form = PresetForm(posted(request), member=member, module=module, instance=obj)
+    form = PresetForm(posted(request, PresetForm), member=member, module=module, instance=obj)
     return persist(request, member, form, "api.preset.save", str(preset_id or "new:"+module),
                    lambda actor: saved(save_preset(actor, module, form, obj, _receipt=True)), create=obj is None)
 
@@ -168,6 +183,7 @@ urlpatterns = [
     path(base+"supplies/", supplies, name="supplies"),
     path(base+"supplies/form/", supply_new, name="supply-form"),
     path(base+"supplies/stock/", stock, name="stock"),
+    path(base+"supplies/stock-names/", stock_names, name="stock-names"),
     path(base+"supplies/<uuid:product_id>/", supply_detail, name="supply-detail"),
     path(base+"presets/", preset_modules, name="preset-modules"),
     path(base+"presets/<slug:module>/", presets, name="presets"),

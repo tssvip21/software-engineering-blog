@@ -72,7 +72,7 @@ class SpacePreferencesForm(forms.Form):
 
 
 @transaction.atomic
-def register_pet(request, form):
+def register_pet_with_result(request, form):
     """Serialize registrations for one account, including a retry after a lost response."""
     user = get_user_model().objects.select_for_update().get(pk=request.user.pk)
     token = form.cleaned_data.get("request_token")
@@ -85,13 +85,18 @@ def register_pet(request, form):
             if (previous.request_hash != digest or not previous.actor.active
                     or previous.room.archived_at is not None):
                 raise services.Conflict("이 등록 요청은 이미 처리됐어요. 내 돌봄 공간을 확인해 주세요.")
-            return previous.room
+            return previous.room, False
     if not services.rate_limit(request, "room-create", 10, 3600):
-        return None
+        return None, False
     room = services.create_room(user, form)
     if token:
         ActionReceipt.objects.create(room=room, actor=room.members.get(user=user),
                                      token=token, request_hash=digest, operation="room.create")
+    return room, True
+
+
+def register_pet(request, form):
+    room, _ = register_pet_with_result(request, form)
     return room
 
 

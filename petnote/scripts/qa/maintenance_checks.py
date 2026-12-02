@@ -137,9 +137,20 @@ def api_client_workflow(browser, cookie, flows, passed):
                 recorded:updated.record.id === today.latest_record.id, timeline:daily.record_count,
                 period:statistics.period.end === today.date, invalid};
         }""")
-        assert codes == [403, 201, 201], codes
+        assert codes == [403, 201, 200], codes
         assert result == {"replay": True, "breed": "cat-korean-shorthair", "recorded": True,
                           "timeline": 1, "period": True, "invalid": True}, result
+        def mounted_session(route):
+            route.fulfill(json={"api_version": 1, "data": {"identity": "guest", "csrf_token": "test-only"}})
+        page.route("**/try/api/v1/session/", mounted_session)
+        assert page.evaluate("""async () => {
+            const {createPetnoteClient} = await import('/static/care/api-client.mjs');
+            document.querySelector('meta[name="petnote-api-base"]').content = '/try/api/v1/';
+            const mounted = createPetnoteClient();
+            if ((await mounted.session()).identity !== 'guest') return false;
+            try { await mounted.get('/api/v1/rooms/'); } catch (error) { return error instanceof TypeError; }
+            return false;
+        }""")
         passed("데이터 API만으로 국내 품종 등록·체중 기록·오늘·통계 조회 및 세션 재시도")
     finally:
         context.close()

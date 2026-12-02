@@ -55,7 +55,7 @@ def invitation_data(invite):
 @room_endpoint("GET", "POST")
 def invitations(request, member):
     services.require_owner(member)
-    form = token_field(InvitationForm(form_data(request.api_data) if request.method == "POST" else None))
+    form = token_field(InvitationForm(form_data(request.api_data, fields=InvitationForm.base_fields) if request.method == "POST" else None))
     if request.method == "POST":
         if not form.is_valid():
             return invalid_form(form)

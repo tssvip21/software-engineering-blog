@@ -9,6 +9,7 @@ from django.utils import timezone
 from care.forms import RecordForm
 from care.models import RecordPreset
 from care.services.automation import AUTOMATIC_FIELDS
+from care.services.presets import visible_presets
 
 
 class AutomationRuleForm(forms.Form):
@@ -22,7 +23,7 @@ class AutomationRuleForm(forms.Form):
         initial.update(enabled=bool(rule and rule.enabled), version=rule.version if rule else 0,
                        preset=latest.snapshot.get("preset", {}).get("id") if latest else item.preset_id)
         super().__init__(*args, **kwargs)
-        self.fields["preset"].queryset = RecordPreset.objects.filter(room=member.room, module=item.module, active=True)
+        self.fields["preset"].queryset = visible_presets(member).filter(module=item.module, active=True)
         self.fields["preset"].help_text = "저장한 양과 종류를 반복해요. 실제 섭취나 수행을 확인한 기록과 구분돼요."
 
     def clean(self):
@@ -53,7 +54,7 @@ class AutomaticBulkCorrectionForm(forms.Form):
         selected_field = selected_field if selected_field in allowed else ("quantity" if "quantity" in allowed else allowed[0])
         initial["field"] = selected_field
         super().__init__(*args, **kwargs)
-        record = RecordForm(room=member.room, module=module, member=member, simple=True)
+        record = RecordForm(room=member.room, module=module, member=member, simple=True, catalogue_picker=False)
         self.field_choices = [(name, record.fields[name].label) for name in allowed]
         self.fields["field"].choices = self.field_choices
         self.fields["new_value"] = deepcopy(record.fields[selected_field])

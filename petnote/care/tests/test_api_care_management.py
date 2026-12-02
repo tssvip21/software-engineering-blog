@@ -116,9 +116,11 @@ class CareManagementApiTests(CareCase):
         self.post("cadence-snooze", snooze, result["id"])
         self.assertTrue(self.post("cadence-snooze", snooze, result["id"])["replayed"])
         self.assertTrue(self.get("cadences")["items"][0]["snoozed"])
-        water.payload["_provenance"]["source"] = "confirmed"
+        water.payload["_provenance"] = {"source":"confirmed", "confirmed_at":timezone.now().isoformat()}
         water.save(update_fields=["payload"])
-        self.assertEqual(self.get("cadences")["items"][0]["last_record_id"], str(water.pk))
+        row = self.get("cadences")["items"][0]
+        self.assertEqual(row["last_record_id"], str(water.pk))
+        self.assertFalse(row["snoozed"])
 
     def test_supplies_stock_and_presets_round_trip(self):
         data = {**self.defaults(self.get("supply-form")), "category":"hygiene", "name":"칫솔",
@@ -129,6 +131,8 @@ class CareManagementApiTests(CareCase):
         edit = self.defaults(self.get("supply-detail", result["id"]))
         self.post("supply-detail", {**edit,"name":"새 칫솔"}, result["id"])
         self.make("inventory", item="칫솔", movement="in", quantity="4", unit="piece", minimum="1")
+        self.assertEqual(self.get("stock-names", params={"q":"칫"})["items"], ["칫솔"])
+        self.get("stock-names", member=self.guest, status=403)
         stock = self.get("stock")["items"][0]
         self.assertEqual(float(stock["balance"]), 4)
         self.assertEqual(len(stock["recent_events"]), 1)
@@ -173,8 +177,14 @@ class CareManagementApiTests(CareCase):
         apply = {"signed_preview":result["signed_preview"]}
         self.assertEqual(self.post("automatic-apply", apply), self.post("automatic-apply", apply))
         self.assertEqual(Activity.objects.get(pk=occurrence.activity_id).payload["quantity"], "25")
-        confirm = {**self.defaults(self.get("automatic-confirm", occurrence.pk)), "actual_at":now.replace(hour=9).isoformat()}
+        self.room.timezone = "America/Los_Angeles"
+        self.room.save(update_fields=["timezone"])
+        details = self.get("automatic-confirm", occurrence.pk)
+        self.assertEqual(details["timezone"], "Asia/Seoul")
+        actual = now.replace(hour=9, microsecond=0)
+        confirm = {**self.defaults(details), "actual_at":actual.replace(tzinfo=None).isoformat()}
         self.post("automatic-confirm", confirm, occurrence.pk)
+        self.assertEqual(Activity.objects.get(pk=occurrence.activity_id).occurred_at, actual)
         self.post("automatic-confirm", confirm, occurrence.pk)
         self.post("automatic-confirm", {**confirm,"actual_at":now.replace(hour=10).isoformat()}, occurrence.pk, status=409)
         self.get("automatic-rules", member=self.guest, status=403)
@@ -266,3 +276,20 @@ class CareManagementApiTests(CareCase):
         data = self.get("stock")
         self.assertEqual([i["id"] for i in data["issues"]], [str(bad.pk)])
         self.assertEqual(float(data["items"][0]["balance"]), 100)
+
+
+    def test_stale_removed_or_foreign_preset_is_absent_from_edit_and_schedule(self):
+        routine = self.routine(("water", "meal"))
+        previous = RecordPreset.objects.create(room=self.room, module="water", title="옛 설정")
+        routine.items.filter(module="water").update(active=False, preset=previous)
+        foreign = RecordPreset.objects.create(room=self.other_room, module="meal", title="다른 공간 정보")
+        routine.items.filter(module="meal").update(preset=foreign)
+        version = routine.versions.first()
+        version.snapshot = services.routine_snapshot(routine)
+        version.save(update_fields=["snapshot"])
+        initial = self.defaults(self.get("routine-detail", routine.pk))
+        self.assertNotIn(initial.get("preset"), (str(previous.pk), str(foreign.pk)))
+        day = services.local_date(self.room)
+        entries = schedule.opportunities(self.owner, day, day)
+        self.assertEqual(len(entries), 1)
+        self.assertIsNone(entries[0]["preset_id"])

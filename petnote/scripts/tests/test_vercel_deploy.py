@@ -64,7 +64,10 @@ def response(path):
     headers = {"content-type": "application/json", "cache-control": "no-store, private"}
     if path == "/api/v1/":
         names = ("session", "today", "records", "routine-schedule", "stock", "statistics-module")
-        return 200, headers, json.dumps({"api_version": 1, "data": {"routes": [{"name": name} for name in names]}}).encode()
+        routes = [{"name": name, "methods": ["GET", "POST"], "parameters": [{"name": "room_id", "type": "uuid"}],
+                   "template": "rooms/{room_id}/" + name + "/"} for name in names]
+        return 200, headers, json.dumps({"api_version": 1, "data": {
+            "routes": routes, "base": "/api/v1/", "session": "/api/v1/session/"}}).encode()
     if path == "/api/v1/session/":
         return 200, headers, b'{"api_version":1,"data":{"identity":"anonymous","csrf_token":"synthetic"}}'
     if path == "/api/v1/rooms/00000000-0000-0000-0000-000000000000/state/":

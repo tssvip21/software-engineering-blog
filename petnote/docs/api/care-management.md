@@ -18,6 +18,8 @@
 
 정의 생성·수정은 관리자만 할 수 있다. `modules`는 수행 순서대로 나열한 모듈 키 배열이다. `weekdays`는 월요일 0부터 일요일 6까지다. 다른 순서를 명시하고 싶으면 같은 모듈을 한 번씩 담은 `module_order` 배열을 보낸다. 등록·수정 폼은 전체 입력을 저장한다. 편집 시 폼의 초기값에 바뀐 값을 반영하고 `version`과 `request_token`을 함께 보낸다. 한 일을 다시 전송할 때는 원래 본문과 요청키를 유지한다. 서로 다른 항목이나 바뀐 본문에 같은 키를 쓰면 409가 돌아온다.
 
+한 번에 완료하는 화면은 `POST actions/`의 `routine_done`을 사용한다. 응답 코드가 `input_required`이면 같은 날짜·활동의 완료 폼에 기존 요청키를 `client_key` 쿼리로 전달해 필요한 항목을 채운다.
+
 일정의 `item_id`는 개별 활동, `routine_id`는 루틴 정의, `activity_id`는 실제 기록을 가리킨다. `done`, `automatic`, `skipped`, `active`, `paused`로 수행 상태를 표현한다. 자동 기록을 직접 확인할 권한이 있으면 `confirm_occurrence_id`가 채워진다. 새 완료 폼의 숨은 `client_key`, `routine_item`, `routine_date`, `routine_version`, `preset_version`, `completion_preset`을 보존한다. 물품·돌본 사람은 해당 필드의 `options_url`을 이용해 찾는다. 기록 취소와 수정에는 기록 API의 `records/{id}/cancel/`과 `records/{id}/`를 이용한다. 취소된 완료는 통계와 재고에서 빠지고, 재입력은 새 요청키로 저장한다.
 
 ## 자동 기록과 기간 일괄 변경
@@ -54,6 +56,7 @@
 | `supplies/` | POST | 관리자 물품 등록 |
 | `supplies/form/?category=meal` | GET | 종류별 등록 폼의 초기값 |
 | `supplies/{product_id}/` | GET, POST | 열람 가능한 물품 정보, 관리자용 편집 폼과 수정 |
+| `supplies/stock-names/?q=&page=1&limit=50` | GET | 관리자 폼에서 기존 재고 이름을 검색. 폼의 `stock_names_url` 사용 |
 | `supplies/stock/` | GET | 재고별 잔량·최소량·추정 여부·최근 입출고와 확인 필요한 기록 |
 | `presets/` | GET | 현재 권한에서 저장 설정을 쓸 수 있는 모듈 |
 | `presets/{module}/` | GET, POST | 모듈별 설정 목록, 관리자 등록 |

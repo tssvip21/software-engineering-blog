@@ -8,13 +8,14 @@ from urllib.parse import urlencode
 
 from django import forms
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db.models import BooleanField, Func, Q
+from django.db.models import Q
 from django.urls import reverse
 
 from care import services
 from care.forms import ProductForm
 from care.inventory import ledger as inventory_ledger
 from care.models import Activity, Product, RecordPreset
+from care.record_fields import JSONTextValue
 from care.services.profiles import apply_once
 
 FOOD=('meal','treat','both')
@@ -36,17 +37,6 @@ def visible_products(member):
     if not member.active:
         return q.none()
     return q if can_see_private(member) else q.exclude(category__in=PRIVATE)
-
-
-class _StockHasTextName(Func):
-    """Both supported databases can check the JSON type before returning an inventory row."""
-    output_field = BooleanField()
-
-    def as_sqlite(self, compiler, connection, **extra):
-        return self.as_sql(compiler, connection, template="(JSON_TYPE(%(expressions)s, '$.item') = 'text')")
-
-    def as_postgresql(self, compiler, connection, **extra):
-        return self.as_sql(compiler, connection, template="(jsonb_typeof(%(expressions)s -> 'item') = 'string')")
 
 
 def _stock_name(payload):
@@ -109,13 +99,18 @@ def visible_records(member, query, *, hidden_names=None):
     if can_see_private(member):
         return query
     # An unclassifiable historic stock name must not be treated as public.
-    query = query.filter(~Q(module='inventory') | (Q(_StockHasTextName('payload')) & Q(payload__item__regex=r'\S')))
+    label = JSONTextValue('payload', 'item')
+    query = query.alias(_stock_label=label).filter(~Q(module='inventory') | Q(_stock_label__regex=r'\S'))
     names = hidden_stock_names(member) if hidden_names is None else hidden_names
     if not names:
         return query
-    hidden=[row['pk'] for row in query.filter(module='inventory').values('pk','payload')
-            if _stock_name(row['payload']) in names]
-    return query.exclude(pk__in=hidden)
+    # Classify distinct stored spellings once, without loading one payload or
+    # building one exclusion parameter per activity. Python's Unicode casefold
+    # and whitespace rules match ledger identity on both supported databases.
+    spellings = (query.filter(module='inventory').order_by().annotate(stock_label=label)
+                 .values_list('stock_label', flat=True).distinct())
+    private = [value for value in spellings if inventory_ledger.normalized_item(value) in names]
+    return query.exclude(module='inventory', _stock_label__in=private) if private else query
 
 
 def filter_rows(member, rows, *, hidden_names=None):
@@ -123,6 +118,7 @@ def filter_rows(member, rows, *, hidden_names=None):
     hidden = hidden_names
     restricted = not can_see_private(member)
     visible = []
+    from care.services.record_visibility import prepare_routine_versions, shared_record
     for row in rows:
         if row.room_id != member.room_id or row.module not in allowed:
             continue
@@ -133,7 +129,9 @@ def filter_rows(member, rows, *, hidden_names=None):
             if not name or name in hidden:
                 continue
         visible.append(row)
-    return visible
+    versions = prepare_routine_versions(member, ((row.module, row.payload) for row in visible if isinstance(row, Activity)
+                                                 and row.module in ('sleep', 'medication')))
+    return [shared_record(member, row, versions=versions) for row in visible]
 
 
 def require_record_access(member, record, *, hidden_names=None):
@@ -164,7 +162,7 @@ def catalogue_errors(member, previous, data):
             name = inventory_ledger.normalized_item(previous.stock_item)
             payloads = Activity.objects.filter(room=member.room, module='inventory',
                                                status='done', voided=False).values_list('payload', flat=True)
-            if any(inventory_ledger.normalized_item(payload.get('item')) == name for payload in payloads):
+            if any(_stock_name(payload) == name for payload in payloads):
                 errors['stock_unit'] = '기존 재고 기록의 단위는 유지해요. 다른 기준은 새 물품과 재고로 등록해 주세요.'
     if data.get('stock_item'):
         name = inventory_ledger.normalized_item(data['stock_item'])
@@ -177,6 +175,16 @@ def catalogue_errors(member, previous, data):
                 errors['stock_item'] = '민감한 물품과 일반 물품의 재고는 별도 이름으로 관리해 주세요.'
                 break
     return errors
+
+
+def stock_names(member, search=""):
+    """Distinct inventory names for the picker, keeping digit-like text as entered."""
+    query = Activity.objects.filter(room=member.room, module="inventory", voided=False)
+    query = visible_records(member, query).annotate(inventory_name=JSONTextValue("payload", "item"))
+    query = query.filter(inventory_name__regex=r"\S")
+    if search:
+        query = query.filter(inventory_name__icontains=search)
+    return query.values_list("inventory_name", flat=True).order_by("inventory_name").distinct()
 
 
 class SupplyForm(ProductForm):
@@ -213,9 +221,7 @@ class SupplyForm(ProductForm):
 
     @cached_property
     def stock_names(self):
-        records = Activity.objects.filter(room=self.member.room, module="inventory", voided=False)
-        names = visible_records(self.member, records).order_by().values_list("payload__item", flat=True).distinct()
-        return sorted(name for name in names if isinstance(name, str) and name)
+        return list(stock_names(self.member))
 
     def clean(self):
         # Avoid demanding nutrition facts for non-food items, including forged hidden values.

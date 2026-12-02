@@ -74,7 +74,13 @@ def perform(member,request):
             if old.activity.voided and operation=='routine_done':
                 raise services.Conflict('앞서 저장한 완료 기록이 취소됐어요. 일정을 다시 확인해 주세요.')
         elif old.result.get('module'):services.require_module(member,old.result['module'])
-        return {**old.result,'replayed':True,'changed':False,'message':'이미 처리한 요청이에요. 중복으로 저장하지 않았어요.'}
+        result = {**old.result, 'replayed': True, 'changed': False, 'message': '이미 처리한 요청이에요. 중복으로 저장하지 않았어요.'}
+        if 'routine_title' in result:
+            from care.presentation.records import routine_reference
+            from care.services.record_visibility import SHARED_TITLE
+            link = routine_reference(old.activity, member) if old.activity_id else None
+            result['routine_title'] = link['name'] if link else SHARED_TITLE
+        return result
     module=request.get('module')
     record=None;created=False;preset=None;slot=None;item=None;snap=None;at=timezone.now()
     if operation=='finish':
