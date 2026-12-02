@@ -18,13 +18,13 @@ class DataApiProtectionTests(SimpleTestCase):
     roles = [(11, "anon", False, False), (12, "authenticated", False, False)]
 
     def inspect(self, *, roles=None, rls=True, owner=False, grants=None, policy=False,
-                vendor="postgresql", nested=False, rows=None):
+                management=False, vendor="postgresql", nested=False, rows=None):
         if roles is None:
             roles = self.roles
         if grants is None:
             grants = [True, True, True, True]
         if rows is None:
-            rows = [("care_room", role[1], "r", rls, owner, *grants, policy) for role in roles]
+            rows = [("care_room", role[1], "r", rls, owner, *grants, policy, management) for role in roles]
         cursor = MagicMock()
         cursor.fetchall.side_effect = [roles, rows]
         database = SimpleNamespace(vendor=vendor, alias="default", in_atomic_block=nested,
@@ -93,6 +93,12 @@ class DataApiProtectionTests(SimpleTestCase):
         result, _, _ = self.inspect(rls=True, owner=True, grants=[False] * 4)
         self.assertEqual(result.status, "unsafe_owner")
 
+    def test_table_management_is_rejected_regardless_of_row_security(self):
+        for rls in (True, False):
+            with self.subTest(rls=rls):
+                result, _, _ = self.inspect(rls=rls, grants=[False] * 4, management=True)
+                self.assertEqual(result.status, "unsafe_table_management")
+
     def test_missing_or_wrong_kind_of_application_table_fails_closed(self):
         for rows in ([], [("care_room", "anon", "v", True, False, True, True, True, True, False)],
                      [("care_unrelated", "anon", "r", True, False, False, False, False, False, False)]):
@@ -137,7 +143,7 @@ class DataApiProtectionTests(SimpleTestCase):
         self.assertNotIn(private, str(caught.exception))
 
     def test_each_unsafe_result_stops_the_management_command(self):
-        for status in ("unsafe_role", "unsafe_owner", "exposed_tables", "unverified_tables"):
+        for status in ("unsafe_role", "unsafe_owner", "unsafe_table_management", "exposed_tables", "unverified_tables"):
             with self.subTest(status=status), patch.object(
                     guard, "inspect_protection", return_value=guard.ProtectionResult(status, 1, 1)):
                 with self.assertRaises(CommandError):
@@ -218,6 +224,16 @@ class DataApiProtectionPostgreSQLTests(TestCase):
         self.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON public.{} TO {}", self.table, self.api_roles[0])
         self.execute("ALTER TABLE public.{} ENABLE ROW LEVEL SECURITY", self.table)
         self.check()
+
+    def test_management_grants_fail_even_with_default_deny_rls(self):
+        self.execute("ALTER TABLE public.{} ENABLE ROW LEVEL SECURITY", self.table)
+        self.execute("GRANT {} TO {}", self.group_role, self.api_roles[0])
+        for privilege in ("TRUNCATE", "TRIGGER", "REFERENCES", "REFERENCES (note)"):
+            with self.subTest(privilege=privilege):
+                self.execute(f"GRANT {privilege} ON public.{{}} TO {{}}", self.table, self.group_role)
+                self.check(fail=True)
+                self.execute(f"REVOKE {privilege} ON public.{{}} FROM {{}}", self.table, self.group_role)
+                self.check()
 
     def test_public_and_inherited_privileges_are_detected(self):
         self.execute("GRANT SELECT ON public.{} TO PUBLIC", self.table)

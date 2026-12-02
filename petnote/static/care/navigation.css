@@ -1,6 +1,6 @@
 /* Mobile-only navigation styles; the original desktop sidebar is unchanged. */
 :root {
-  --nav-muted: #6b7684;
+  --nav-muted: var(--ink-3);
   --nav-shadow: 0 8px 32px rgba(25, 31, 40, .10), 0 2px 6px rgba(25, 31, 40, .04);
 }
 

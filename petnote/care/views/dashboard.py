@@ -175,12 +175,14 @@ def overview(request,room_id):
                 raise ValueError()
         except (ValueError, TypeError):
             return render(request,'care/error.html',{'title':'기간을 확인해 주세요','detail':'1970년 이후부터 오늘까지의 종료일을 연-월-일 형식으로 입력해 주세요.'},status=400)
-    report=module_reports.build_report(member,request.GET.get('days',7),end=end)
+    json_output = request.GET.get('format') == 'json'
+    report=module_reports.build_report(member,request.GET.get('days',7),end=end,integrated_only=json_output)
+    if json_output:
+        return JsonResponse({'integrated':report['integrated'],'period':{'start':report['start'],'end':report['end']},
+                             'revision':report['integrated']['coverage']['room_revision']})
     report['periods'] = [{'days': n, 'label': f'{n}일', 'selected': n == report['days'],
                           'url': '?' + urlencode({'days': n, 'end': report['end'].isoformat()})}
                          for n in (7, 30, 90)]
-    if request.GET.get('format')=='json':
-        return JsonResponse({'integrated':report.get('integrated',{}),'period':{'start':report['start'],'end':report['end']},'revision':room.revision})
     return render(request,'care/statistics/overview.html',{'title':'최근 통계','active_tab':'overview','report':report,
         'integrated':report.get('integrated',{}),'live_page':True})
 

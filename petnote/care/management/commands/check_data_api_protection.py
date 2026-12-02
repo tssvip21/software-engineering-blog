@@ -32,7 +32,9 @@ ACCESS_SQL = """
                    WHERE CASE WHEN granted.role_oid = 0 THEN true
                          ELSE pg_catalog.pg_has_role(r.oid, granted.role_oid, 'USAGE') END
                )
-           ) AS applicable_policy
+           ) AS applicable_policy,
+           pg_catalog.has_table_privilege(r.oid, c.oid, 'TRUNCATE,TRIGGER') OR
+           pg_catalog.has_any_column_privilege(r.oid, c.oid, 'REFERENCES') AS can_manage_table
     FROM pg_catalog.pg_class c
     JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
     CROSS JOIN pg_catalog.pg_roles r
@@ -87,11 +89,13 @@ def inspect_protection(database):
             if actual != expected or len(access) != len(expected) or any(row[2] not in {"r", "p"} for row in access):
                 return ProtectionResult("unverified_tables", len(names), len(roles))
 
-            for _, _, _, rls, owner, select, insert, update, delete, policy in access:
+            for _, _, _, rls, owner, select, insert, update, delete, policy, management in access:
                 # API roles must not own these tables, even with FORCE RLS:
                 # owners can change their policies or disable row security.
                 if owner:
                     return ProtectionResult("unsafe_owner", len(names), len(roles))
+                if management:
+                    return ProtectionResult("unsafe_table_management", len(names), len(roles))
                 # Default-deny RLS is safe without an applicable policy. Policy
                 # presence is deliberately conservative: do not try to prove an
                 # arbitrary policy expression (including restrictive policies)
@@ -118,6 +122,7 @@ class Command(BaseCommand):
         errors = {
             "unsafe_role": "Data API protection failed: an API role can bypass row security.",
             "unsafe_owner": "Data API protection failed: an API role owns Django application tables.",
+            "unsafe_table_management": "Data API protection failed: an API role has table-management privileges.",
             "exposed_tables": "Data API protection failed: API privileges can expose Django application tables.",
             "unverified_tables": "Data API protection could not verify all Django application tables.",
         }
