@@ -40,3 +40,11 @@ def json_safe(value):
 def datetime_for_day(room, day, at):
     from datetime import datetime
     return datetime.combine(day, at, ZoneInfo(room.timezone))
+
+
+def scheduled_instant(day, at, zone):
+    """Use the first occurrence at fall-back and omit a skipped spring-forward wall time."""
+    from datetime import datetime, timezone as dt_timezone
+    wall = datetime.combine(day, at)
+    instant = wall.replace(tzinfo=zone)
+    return instant if instant.astimezone(dt_timezone.utc).astimezone(zone).replace(tzinfo=None) == wall else None

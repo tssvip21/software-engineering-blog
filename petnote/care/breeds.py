@@ -64,9 +64,17 @@ def choices():
     return list(SPECIAL) + [(b["key"], b["ko"] + " · " + b["en"]) for b in sorted(catalogue().values(), key=lambda b: (b["species"], b["ko"]))]
 
 
+@lru_cache(maxsize=1)
+def _picker_rows():
+    # Catalogue data ships with the process. Compute weight-based classifications once per release.
+    return tuple((b["key"], b["species"], b["ko"], b["en"], tuple(b.get("aliases", ())),
+                  tuple((sex, suggest_size(b, sex)) for sex in ("", "male", "female")))
+                 for b in catalogue().values())
+
+
 def picker_data():
-    return [{"key": b["key"], "species": b["species"], "ko": b["ko"], "en": b["en"], "aliases": b.get("aliases", []),
-             "sizes": {s: suggest_size(b,s) for s in ("", "male", "female")}} for b in catalogue().values()]
+    return [{"key": key, "species": species, "ko": ko, "en": en, "aliases": list(aliases), "sizes": dict(sizes)}
+            for key, species, ko, en, aliases, sizes in _picker_rows()]
 
 
 def _cat_frame_guide(size):

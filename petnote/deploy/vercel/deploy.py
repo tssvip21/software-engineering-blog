@@ -36,8 +36,8 @@ LOCAL_ONLY_FILES = (
     "care/management/commands/seed_references.py",
     "care/management/commands/tick_autorecords.py",
 )
-OVERVIEW_ASSETS = ("/static/care/overview-board.css", "/static/care/overview-a-source.js",
-                   "/static/care/integrated.js")
+RELEASE_ASSETS = ("/static/care/overview-board.css", "/static/care/overview-a-source.js",
+                   "/static/care/integrated.js", "/static/care/api-client.mjs")
 
 
 class DeploymentError(RuntimeError):
@@ -279,6 +279,38 @@ class HomepageAssets(HTMLParser):
         self.paths.append(parsed._replace(fragment="").geturl())
 
 
+def api_smoke(fetch):
+    """Prove the release can serve the UI contract without using an account or a real room."""
+    def read(path, status):
+        actual, headers, body = fetch(path)
+        if (actual != status or "application/json" not in headers.get("content-type", "")
+                or "no-store" not in headers.get("cache-control", "")):
+            raise DeploymentError(f"Data API check failed (HTTP {actual}).")
+        try:
+            value = json.loads(body)
+        except (UnicodeError, ValueError):
+            raise DeploymentError("Data API returned unreadable JSON.") from None
+        if not isinstance(value, dict) or value.get("api_version") != 1:
+            raise DeploymentError("Data API version is missing.")
+        return value
+
+    root, bootstrap = "/api/v1/", "/api/v1/session/"
+    restricted = root + "rooms/00000000-0000-0000-0000-000000000000/state/"
+    index = read(root, 200).get("data")
+    if not isinstance(index, dict) or not isinstance(index.get("routes"), list):
+        raise DeploymentError("Data API route discovery is incomplete.")
+    available = {r.get("name") for r in index["routes"] if isinstance(r, dict) and isinstance(r.get("name"), str)}
+    if not {"session", "today", "records", "routine-schedule", "stock", "statistics-module"} <= available:
+        raise DeploymentError("Data API routes are missing.")
+    session = read(bootstrap, 200).get("data")
+    if not isinstance(session, dict) or session.get("identity") != "anonymous" or not session.get("csrf_token"):
+        raise DeploymentError("Anonymous API bootstrap failed.")
+    denied = read(restricted, 401).get("error")
+    if not isinstance(denied, dict) or denied.get("code") != "authentication_required":
+        raise DeploymentError("Private data API did not require a session.")
+    return [{"path": root, "status": 200}, {"path": bootstrap, "status": 200}, {"path": restricted, "status": 401}]
+
+
 def smoke(fetch, source):
     checks = []
     health = fetch("/health/")
@@ -291,6 +323,7 @@ def smoke(fetch, source):
     if not healthy or "no-store" not in health[1].get("cache-control", ""):
         raise DeploymentError("Health check did not confirm database readiness and private caching.")
     checks.append({"path": "/health/", "status": 200})
+    checks.extend(api_smoke(fetch))
     status, headers, body = fetch("/")
     if status != 200 or "text/html" not in headers.get("content-type", "") or "펫노트".encode() not in body:
         raise DeploymentError(f"Homepage validation failed (HTTP {status}).")
@@ -307,12 +340,12 @@ def smoke(fetch, source):
     parser.feed(body.decode("utf-8"))
     if not parser.has_stylesheet:
         raise DeploymentError("Homepage has no bundled stylesheet.")
-    for path in dict.fromkeys((*parser.paths, *OVERVIEW_ASSETS)):
+    for path in dict.fromkeys((*parser.paths, *RELEASE_ASSETS)):
         relative = Path(urlsplit(path).path.lstrip("/"))
         local = safe_source_file(source, relative)
         status, headers, body = fetch(path)
         expected_types = {".css": ("text/css",), ".js": ("text/javascript", "application/javascript"),
-                          ".svg": ("image/svg+xml",)}[relative.suffix]
+                          ".mjs": ("text/javascript", "application/javascript"), ".svg": ("image/svg+xml",)}[relative.suffix]
         if status != 200 or not any(value in headers.get("content-type", "") for value in expected_types):
             raise DeploymentError(f"Static asset validation failed (HTTP {status}).")
         digest = hashlib.sha256(body).hexdigest()

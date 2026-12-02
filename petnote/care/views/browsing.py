@@ -17,10 +17,11 @@ from django.views.decorators.http import require_GET, require_http_methods
 
 from care import services
 from care.json_inputs import load_json
-from care.models import Activity, Room
+from care.models import Activity
 from care.modules import MODULES
 from care.presentation.overview import GROUPS
 from care.reporting.stats import bounds
+from care.services.configuration import apply_category, category_state
 from care.services.organization import CATEGORIES, CATEGORY_OF
 
 
@@ -95,42 +96,6 @@ def category_previews(query, categories):
     for activity in rows:
         previews.setdefault(activity.browse_category, []).append(activity)
     return previews
-
-
-def category_state(room, category):
-    title, keys = CATEGORIES[category]
-    from care.modules import SELECTABLE_MODULES
-    keys = tuple(k for k in keys if k in SELECTABLE_MODULES)
-    settings = {row.key: row for row in room.module_settings.all()}
-    room.refresh_from_db(fields=["settings_version"])
-    return {"ok": True, "category": category, "title": title, "version": room.settings_version,
-            "items": [{"key": k, "name": MODULES[k].name, "description": MODULES[k].description,
-                       "selected": settings[k].enabled} for k in keys]}
-
-
-@transaction.atomic
-def apply_category(member, category, values):
-    member = services.fresh_member(member)
-    services.require_manager(member)
-    room = Room.objects.select_for_update().get(pk=member.room_id)
-    if category not in CATEGORIES:
-        raise Http404()
-    if not isinstance(values, dict) or type(values.get("version")) is not int or values["version"] < 1:
-        raise ValidationError("선택 내용을 확인해 주세요.")
-    selected = values.get("selected")
-    from care.modules import SELECTABLE_MODULES
-    keys = set(CATEGORIES[category][1]) & set(SELECTABLE_MODULES)
-    if not isinstance(selected, list) or any(not isinstance(k, str) or k not in keys for k in selected) or len(set(selected)) != len(selected):
-        raise ValidationError("이 분류에 있는 기능만 선택할 수 있어요.")
-    if room.settings_version != values["version"]:
-        raise services.Conflict("다른 사람이 기능 설정을 바꿨어요. 내 선택은 그대로 두었으니 최신 설정을 확인해 주세요.")
-    rows = list(room.module_settings.all())
-    before = {row.key for row in rows if row.enabled and row.key in keys}
-    if before != set(selected):
-        enabled = [row.key for row in rows if (row.key in selected if row.key in keys else row.enabled)]
-        # Only activation changes. Order and every existing pin remain untouched.
-        services.update_modules(member, enabled, [row.key for row in rows], room.settings_version, pinned=None)
-    return category_state(room, category)
 
 
 @transaction.atomic

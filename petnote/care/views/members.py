@@ -11,7 +11,7 @@ from django.views.decorators.http import require_GET, require_POST
 from care import services
 from care.forms import InvitationForm, JoinForm
 from care.models import Membership
-from care.views.common import add_form_error, error
+from care.views.common import error
 
 
 def members_context(room, member, form=None, invite_url=None):
@@ -76,17 +76,17 @@ def join_confirm(request):
     if not services.rate_limit(request, "invite-join", 12, 60):
         return error(request, "잠시 후 다시 시도해 주세요", "참여 요청이 여러 번 이어졌어요. 잠시 후 다시 시도해 주세요.", 429)
     form = JoinForm(request.POST)
+    if form.is_valid():
+        try:
+            member = services.join_room(request, form.cleaned_data["token"], form.cleaned_data["display_name"])
+        except ValidationError as exc:
+            return error(request, "초대를 확인하지 못했어요", " ".join(exc.messages), 410)
+        messages.success(request, "함께 돌보는 공간에 참여했어요. 맡은 돌봄을 기록해 주세요.")
+        return redirect("today", room_id=member.room_id)
     try:
         invite = services.get_invitation(request.POST.get("token", ""))
     except ValidationError as exc:
         return error(request, "초대를 확인하지 못했어요", " ".join(exc.messages), 410)
-    if form.is_valid():
-        try:
-            member = services.join_room(request, form.cleaned_data["token"], form.cleaned_data["display_name"])
-            messages.success(request, "함께 돌보는 공간에 참여했어요. 맡은 돌봄을 기록해 주세요.")
-            return redirect("today", room_id=member.room_id)
-        except ValidationError as exc:
-            add_form_error(form, exc)
     return render(request, "care/join.html", {"title": "돌봄 공간에 참여", "invited_room": invite.room, "form": form, "expires_at": invite.expires_at}, status=400)
 
 

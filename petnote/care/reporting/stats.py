@@ -9,6 +9,7 @@ from dateutil.relativedelta import relativedelta
 from django.db.models import Q, Subquery
 from django.utils import timezone
 
+from .observations import completed_interval, measured_water_ml, offered_quantities, walk_distance_km
 from ..models import Activity, Reference, RoutineRun
 from ..modules import MODULES, UNIT_LABELS, compact, decimal
 from ..services import local_date, visible_modules
@@ -40,7 +41,8 @@ def metric(label, value, unit="", note=""):
         shown = compact(value)
     else:
         shown = value if value is not None else "미기록"
-    return {"label": label, "value": shown, "unit": unit if value is not None else "", "note": note, "_raw_value": value}
+    return {"label": label, "value": shown, "unit": unit if value is not None else "", "note": note,
+            "_raw_value": value, "_source_unit": unit}
 
 
 def chart(title, unit, mapping, start, end, kind="bar"):
@@ -88,7 +90,7 @@ def union_seconds(intervals):
     return sum((Decimal(str(end - start)) for start, end in merged), ZERO)
 
 
-def get_statistics(room, module, start, end, all_records=None, *, member=None):
+def get_statistics(room, module, start, end, all_records=None, *, member=None, include_evidence=False):
     now = timezone.now()
     tz = ZoneInfo(room.timezone)
     lower, upper = bounds(room, start, end)
@@ -137,6 +139,9 @@ def get_statistics(room, module, start, end, all_records=None, *, member=None):
              "notes": [], "primary": "미기록", "primary_unit": "", "primary_label": "기간 내 완료 기록", "reference": None,
              "reference_note": "기록한 내용과 완료 이력을 보여드려요. 외부 평균과 비교하는 항목은 아니에요.",
              "automatic_count": len(automatic), "automatic_summary": []}
+    if include_evidence:
+        stats["evidence"] = [{"id": str(a.pk), "date": day_of(a).isoformat(), "module": a.module,
+                              "source": "automatic" if is_automatic(a) else "observed"} for a in rows + automatic]
     add = lambda label, value, unit="", note="": stats["metrics"].append(metric(label, value, unit, note))
     def primary(value, unit=""):
         stats["_primary_value"] = value
@@ -159,18 +164,7 @@ def get_statistics(room, module, start, end, all_records=None, *, member=None):
     if automatic:
         add("자동 생성 · 수행 미확인", len(automatic), "건", "설정으로 생성한 기록이며 실제 수행·측정에 합산하지 않아요.")
         if module in ("meal", "treat"):
-            settings = defaultdict(lambda: ZERO)
-            for a in automatic:
-                n, unit = decimal(a.payload.get("quantity")), a.payload.get("unit")
-                if n is None or unit not in ("g", "kg", "oz", "ml", "piece"):
-                    continue
-                if unit in ("g", "kg", "oz"):
-                    n *= {"g": Decimal(1), "kg": Decimal(1000), "oz": Decimal("28.349523125")}[unit]
-                    unit = "g"
-                # Piece counts for unlike products have no common quantity.
-                name = str(a.payload.get("food_name") or "제품 미상") if unit == "piece" else ""
-                settings[(unit, name)] += n
-            for (unit, name), n in sorted(settings.items()):
+            for unit, name, n in offered_quantities(automatic):
                 label = "자동 설정 제공량" + (" · " + name if name else "")
                 add(label, n, UNIT_LABELS.get(unit, unit), "실제 제공·섭취량이 아닌 루틴 설정값")
                 stats["automatic_summary"].append({"label": label, "value": compact(n), "unit": UNIT_LABELS.get(unit, unit)})
@@ -198,19 +192,8 @@ def get_statistics(room, module, start, end, all_records=None, *, member=None):
             add(label, sum((decimal(a.nutrition["kcal"]) for a in selected), ZERO) if selected else None, "kcal", "확인된 해당 기준의 기록만 합산")
         add("실제 섭취량을 확인한 기록", provided["consumed"] if rows else None, "건")
         add("제공량 기준 기록", provided["provided"] if rows else None, "건")
-        amounts = defaultdict(lambda: ZERO)
-        for a in rows:
-            p = a.payload
-            unit = p["unit"]
-            quantity = decimal(p.get("quantity"))
-            if quantity is None:
-                continue
-            if unit in ("g", "kg", "oz"):
-                quantity *= {"g": Decimal(1), "kg": Decimal(1000), "oz": Decimal("28.349523125")}[unit]
-                unit = "g"
-            amounts[unit] += quantity
-        for unit, amount in amounts.items():
-            add("제공량 합계", amount, UNIT_LABELS.get(unit, unit))
+        for unit, name, amount in offered_quantities(rows):
+            add("제공량 합계" + (" · " + name if name else ""), amount, UNIT_LABELS.get(unit, unit))
         if rows:
             add("양 미입력", sum(a.payload.get("quantity") is None for a in rows), "건", "급여 완료는 남기고 양·열량 계산에서는 제외해요.")
         for nutrient, label in (("protein", "단백질"), ("fat", "지방")):
@@ -238,18 +221,19 @@ def get_statistics(room, module, start, end, all_records=None, *, member=None):
         if provided["consumed"] and provided["provided"]:
             stats["notes"].append("섭취량 확인분과 제공량 예상분은 의미가 달라 합치지 않고 각각 표시해요.")
     elif module == "water":
-        measured = [a for a in rows if a.payload["kind"] == "measured"]
-        value = sum((decimal(a.payload["amount"]) * (1000 if a.payload["unit"] == "l" else 1) for a in measured), ZERO)
-        add("마신 물의 양", value if measured else None, "ml")
-        if measured:
-            primary(value, "ml")
+        daily = defaultdict(lambda: ZERO)
+        for row in rows:
+            ml = measured_water_ml(row)
+            if ml is not None:
+                daily[day_of(row)] += ml
+        total = sum(daily.values(), ZERO) if daily else None
+        add("마신 물의 양", total, "ml")
+        if daily:
+            primary(total, "ml")
             stats["primary_label"] = "실제로 측정한 음수량"
-        kinds = Counter(a.payload["kind"] for a in rows)
+        kinds = Counter(a.payload.get("kind") for a in rows)
         add("물 교체", kinds["replace"] if rows else None, "회")
         add("물 보충", kinds["refill"] if rows else None, "회")
-        daily = defaultdict(lambda: ZERO)
-        for a in measured:
-            daily[day_of(a)] += decimal(a.payload["amount"]) * (1000 if a.payload["unit"] == "l" else 1)
         stats["charts"].append(chart("마신 물의 양", "ml", daily, start, end))
         stats["notes"].append("갈아주거나 보충한 물을 마신 양으로 계산하지 않아요.")
         groups("kind")
@@ -272,10 +256,17 @@ def get_statistics(room, module, start, end, all_records=None, *, member=None):
             add("시간 미입력", len(rows) - len(timed), "건")
         series_from_payload("minutes", "분", "날짜별 활동 시간")
         if module == "walk":
-            known = [a for a in rows if a.payload.get("distance") is not None]
-            distance = sum((decimal(a.payload["distance"]) / (1000 if a.payload["distance_unit"] == "m" else 1) for a in known), ZERO)
-            add("확인된 이동 거리", distance if known else None, "km", f"거리 미기록 {len(rows) - len(known)}건")
-            series_from_payload("distance", "km", "날짜별 확인된 거리", lambda a: Decimal("0.001") if a.payload["distance_unit"] == "m" else Decimal(1))
+            distances = defaultdict(lambda: ZERO)
+            missing = 0
+            for row in rows:
+                km = walk_distance_km(row)
+                if km is None:
+                    missing += 1
+                else:
+                    distances[day_of(row)] += km
+            add("확인된 이동 거리", sum(distances.values(), ZERO) if distances else None,
+                "km", f"거리 미입력·단위 미확인·GPS 중단 {missing}건")
+            stats["charts"].append(chart("날짜별 확인된 거리", "km", distances, start, end))
         elif module == "play":
             groups("kind")
             stats["notes"].append("놀이 반응은 보호자가 보고 남긴 내용이에요. 시간 기록과 함께 봐 주세요.")
@@ -356,11 +347,11 @@ def get_statistics(room, module, start, end, all_records=None, *, member=None):
     elif module == "sleep":
         intervals = defaultdict(list)
         for a in completed:
-            if a.payload.get("_entry_kind") == "schedule" or a.payload.get("minutes") is None:
+            interval = completed_interval(a, now)
+            if interval is None:
                 continue
-            begin = a.occurred_at.timestamp()
-            finish = begin + float(decimal(a.payload["minutes"]) * 60)
-            clipped = (max(begin, lower.timestamp()), min(finish, upper.timestamp(), now.timestamp()))
+            begin, finish = interval
+            clipped = max(begin, lower.timestamp()), min(finish, upper.timestamp())
             if clipped[1] > clipped[0]:
                 intervals[a.payload["kind"]].append(clipped)
         observed = union_seconds([i for values in intervals.values() for i in values]) / 60

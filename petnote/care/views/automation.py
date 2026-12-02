@@ -1,16 +1,18 @@
 """Room-scoped automation settings, correction preview and explicit confirmation."""
 from django.contrib import messages
 from django.core.exceptions import ValidationError
-from django.db.models import OuterRef, Subquery
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
-from django.utils import timezone
 from django.views.decorators.http import require_http_methods, require_POST
 
 from care import services
-from care.automation_forms import AutomationRuleForm, AutomaticBulkCorrectionForm, ConfirmAutomaticForm
-from care.models import AutomaticOccurrence, AutomaticRecordRule, AutomaticRuleVersion, RoutineItem
-from care.modules import MODULES, record_summary
+from care.automation_forms import (
+    AutomaticBulkCorrectionForm,
+    AutomationRuleForm,
+    ConfirmAutomaticForm,
+)
+from care.models import AutomaticOccurrence, AutomaticRecordRule, RoutineItem
+from care.modules import MODULES
 from care.services import automation
 from care.views.common import add_form_error, error
 
@@ -20,16 +22,7 @@ def automation_settings(request, room_id, item_id=None):
     room, member = services.get_room(request, room_id)
     services.require_manager(member)
     if item_id is None:
-        items = RoutineItem.objects.filter(routine__room=room, active=True,
-            module__in=automation.AUTOMATIC_FIELDS).select_related("routine", "preset", "automatic_rule").annotate(
-                automatic_snapshot=Subquery(AutomaticRuleVersion.objects.filter(rule_id=OuterRef("automatic_rule__pk"))
-                    .order_by("-effective_at", "-number").values("snapshot")[:1]))
-        rows = []
-        for item in items:
-            rule = getattr(item, "automatic_rule", None)
-            snapshot = item.automatic_snapshot
-            rows.append({"item": item, "module_name": MODULES[item.module].name, "rule": rule,
-                         "summary": record_summary(item.module, snapshot.get("payload", {})) if snapshot else "저장 설정을 선택해 주세요."})
+        rows = automation.settings_rows(member)
         return render(request, "care/automation/index.html", {"rows": rows, "active_tab": "routines", "title": "반복 자동 기록"})
     item = get_object_or_404(RoutineItem.objects.select_related("routine", "preset"), pk=item_id, routine__room=room)
     if item.module not in automation.AUTOMATIC_FIELDS:
@@ -95,16 +88,13 @@ def automation_apply(request, room_id):
 @require_http_methods(["GET", "POST"])
 def automation_confirm(request, room_id, occurrence_id):
     room, member = services.get_room(request, room_id)
-    occurrence = get_object_or_404(AutomaticOccurrence.objects.select_related("activity", "rule__item__routine"),
+    occurrence = get_object_or_404(AutomaticOccurrence.objects.select_related("activity", "rule__room", "rule_version"),
                                   pk=occurrence_id, rule__room=room)
     activity = occurrence.activity
     if not activity or not services.can_edit_record(member, activity):
         from django.core.exceptions import PermissionDenied
         raise PermissionDenied("이 기록을 확인할 권한이 없어요.")
-    initial = {"version": activity.version}
-    if occurrence.day == timezone.localdate():
-        initial["actual_at"] = timezone.localtime().strftime("%Y-%m-%dT%H:%M")
-    form = ConfirmAutomaticForm(request.POST if request.method == "POST" else None, initial=initial)
+    form = ConfirmAutomaticForm.for_occurrence(occurrence, request.POST if request.method == "POST" else None)
     status = 200
     if request.method == "POST" and form.is_valid():
         try:

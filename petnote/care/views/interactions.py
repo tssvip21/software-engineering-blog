@@ -15,10 +15,11 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods, require_POST
 
+from care.services.configuration import config_state, save_module_config
 from care import services
 from care.forms import LocalDateTimeInput, RecordForm
 from care.json_inputs import load_json
-from care.models import Activity, CareCadence, Room
+from care.models import Activity, CareCadence
 from care.modules import MODULES, record_summary
 from care.services import cadences
 
@@ -224,14 +225,6 @@ def quick_undo(request, room_id, activity_id):
     return JsonResponse({"ok": True, "message": "기록을 취소했어요. 통계와 반복 알림에도 반영했어요."})
 
 
-def config_state(room):
-    from care.modules import SELECTABLE_MODULES
-    rows = [row for row in room.module_settings.all() if row.key in SELECTABLE_MODULES]
-    latest_room = Room.objects.only("settings_version", "revision").get(pk=room.pk)
-    return {"version": latest_room.settings_version, "revision": latest_room.revision, "order": [s.key for s in rows if s.enabled],
-            "enabled": [s.key for s in rows if s.enabled], "pinned": [s.key for s in rows if s.enabled and s.pinned]}
-
-
 @require_http_methods(["GET", "POST"])
 def module_config(request, room_id):
     room, member = services.get_room(request, room_id)
@@ -240,18 +233,7 @@ def module_config(request, room_id):
         return JsonResponse({"ok": True, **config_state(room)})
     try:
         data = load_json(request.body)
-        if not isinstance(data, dict):
-            raise ValueError()
-        enabled, pinned, order, version = (data.get(k) for k in ("enabled", "pinned", "order", "version"))
-        if type(version) is not int or version < 1:
-            raise ValueError()
-        for values in (enabled, pinned, order):
-            if not isinstance(values, list) or len(values) > len(MODULES) or any(not isinstance(k, str) or k not in MODULES for k in values) or len(values) != len(set(values)):
-                raise ValueError()
-        if set(order) != set(enabled) or not set(pinned) <= set(enabled):
-            raise ValueError()
-        full_order = order + [key for key in MODULES if key not in enabled]
-        services.update_modules(member, enabled, full_order, version, pinned)
+        save_module_config(member, data)
         return JsonResponse({"ok": True, **config_state(room)})
     except services.Conflict as exc:
         return fail_json(exc, 409)

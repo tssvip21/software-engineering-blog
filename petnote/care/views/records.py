@@ -13,10 +13,10 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from care import services
 from care.forms import CancelForm, RecordForm
-from care.models import Activity, RoutineRun
-from care.modules import MODULES, payload_display
+from care.models import Activity
+from care.modules import MODULES, payload_display, record_input_payload
 from care.presentation import forms as ui_forms
-from care.presentation.records import record_card
+from care.presentation.records import record_card, routine_reference
 from care.services.common import datetime_for_day
 from care.views.browsing import record_return, with_return
 from care.views.common import add_form_error, error
@@ -86,12 +86,15 @@ def record_detail(request, room_id, activity_id):
     services.require_module(member, activity.module)
     record_card(activity, member)
     from care.reporting.display_values import rounded_originals
-    activity.exact_numeric_values = rounded_originals(activity.module,activity.payload)
-    revisions = list(activity.revisions.select_related("actor").all())
+    activity.exact_numeric_values = rounded_originals(activity.module,record_input_payload(activity.module, activity.payload))
+    from care.inventory.supplies import hidden_stock_names, revision_visible
+    hidden = hidden_stock_names(member) if activity.module == 'inventory' else set()
+    revisions = [row for row in activity.revisions.select_related("actor")
+                 if revision_visible(member, activity, row, hidden_names=hidden)]
     for revision in revisions:
         revision.after_values = payload_display(activity.module, revision.after.get("payload", {}))
         revision.before_values = payload_display(activity.module, revision.before.get("payload", {})) if revision.before else []
-    run = RoutineRun.objects.filter(activity=activity).select_related("item__routine").first()
+    run = routine_reference(activity, member)
     automatic = getattr(activity, 'automatic_occurrence', None) if activity.origin_label else None
     return render(request, "care/record_detail.html", {"title": activity.spec.name + " 기록", "activity": activity, "details": payload_display(activity.module, activity.payload, status=activity.status),
                   "automatic": automatic, "revisions": revisions, "run": run, "return_to": record_return(request, room), "edit_url": with_return(reverse("record_edit", args=[room.pk, activity.pk]) + ("?finish=1" if activity.status == "active" else ""), record_return(request, room)), "cancel_form": CancelForm(initial={"version": activity.version}), "active_tab": "records"})

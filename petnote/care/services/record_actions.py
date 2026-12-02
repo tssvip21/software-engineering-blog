@@ -1,6 +1,5 @@
 """Atomic, permission-scoped one-tap actions with retry receipts and honest data meanings."""
 import hashlib
-import hmac
 import json
 import uuid
 from datetime import date
@@ -12,6 +11,7 @@ from django.utils import timezone
 
 from care import services
 from care.forms import RecordForm
+from care.inventory.supplies import require_record_access
 from care.models import ActionReceipt, Activity, RecordPreset, RoutineRun
 from care.modules import MODULES, SELECTABLE_MODULES
 from care.services.presets import input_for, snapshot
@@ -25,6 +25,7 @@ def hash_request(request):
 
 
 def response_for(member,record,*,created,changed=True,message=None):
+    require_record_access(member, record)
     automatic = record.payload.get('_provenance', {}).get('source') == 'automatic'
     occurrence = getattr(record, 'automatic_occurrence', None) if automatic else None
     url = reverse('automation_confirm',args=[member.room_id,occurrence.pk]) if occurrence else reverse('record_detail',args=[member.room_id,record.pk])
@@ -65,10 +66,11 @@ def perform(member,request):
     fingerprint=hash_request(request)
     old=ActionReceipt.objects.filter(room=member.room,token=token).select_related('activity').first()
     if old:
-        if old.actor_id!=member.pk or not hmac.compare_digest(old.request_hash,fingerprint):
+        if not old.matches(member, operation, fingerprint):
             raise services.Conflict('같은 요청 번호로 다른 내용이 전달됐어요. 현재 기록을 확인한 뒤 새로 기록해 주세요.')
         if old.activity_id:
             services.require_module(member,old.activity.module)
+            require_record_access(member, old.activity)
             if old.activity.voided and operation=='routine_done':
                 raise services.Conflict('앞서 저장한 완료 기록이 취소됐어요. 일정을 다시 확인해 주세요.')
         elif old.result.get('module'):services.require_module(member,old.result['module'])
@@ -138,11 +140,12 @@ def perform(member,request):
     data.update(fields)
     data['client_key']=str(token)
     if item:
+        from care.services.completion import shared_routine_labels
+        routine_name, routine_note = shared_routine_labels(member, snap)
         data.update(routine_item=str(item.pk),routine_date=day.isoformat())
         if module in ('medication','sleep'):
-            data.setdefault('routine_title',snap['name'])
-            if not data['routine_title']:data['routine_title']=snap['name']
-            data['note']=data.get('note') or snap.get('note','')
+            data['routine_title']=data.get('routine_title') or routine_name
+            data['note']=data.get('note') or routine_note
     if operation=='start':data['status']='active'
     elif operation=='finish':
         original=record.payload
@@ -160,7 +163,7 @@ def perform(member,request):
         messages=[f"{row['label']}: {' '.join(row['messages'])}" for row in errors_with_labels(form)]
         raise ValidationError(messages)
     if preset:form.server_metadata['_preset']=snapshot(preset)
-    if item:form.server_metadata['_schedule']={'item_id':str(item.pk),'date':day.isoformat(),'name':snap['name']}
+    if item:form.server_metadata['_schedule']={'item_id':str(item.pk),'date':day.isoformat(),'name':routine_name}
     if item and day != services.local_date(member.room) and not fields.get('occurred_at'):
         form.server_metadata['_provenance']={'source':'manual','time_basis':'scheduled'}
     if request.get('gps') is not None:

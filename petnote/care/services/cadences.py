@@ -2,6 +2,7 @@
 
 Display rules never grant permissions and never imply an unrecorded activity was missed.
 """
+from collections import defaultdict
 from datetime import timedelta
 from zoneinfo import ZoneInfo
 
@@ -11,6 +12,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 
 from care import services
 from care.forms import DateInput
@@ -88,9 +90,32 @@ class CadenceForm(forms.Form):
 def matches(cadence, activity):
     if activity.module != cadence.module or activity.voided or activity.status != "done":
         return False
+    provenance = activity.payload.get("_provenance") if isinstance(activity.payload, dict) else None
+    if not isinstance(activity.payload, dict) or isinstance(provenance, dict) and provenance.get("source") == "automatic":
+        return False
     if cadence.module == "medication" and activity.payload.get("result") != "given":
         return False
     return not cadence.variant_field or str(activity.payload.get(cadence.variant_field, "")) == cadence.variant_value
+
+
+def completion_evidence_time(activity):
+    """When a caregiver actually recorded or confirmed a completed activity."""
+    times = [activity.created_at, activity.ended_at or activity.occurred_at]
+    provenance = activity.payload.get("_provenance")
+    if isinstance(provenance, dict) and provenance.get("source") == "confirmed":
+        raw = provenance.get("confirmed_at")
+        try:
+            at = parse_datetime(raw) if isinstance(raw, str) else None
+        except ValueError:
+            at = None
+        if at is not None and timezone.is_aware(at):
+            times.append(at)
+    return max(times)
+
+
+def possible_completions(since):
+    return Q(created_at__gte=since) | Q(occurred_at__gte=since) | Q(ended_at__gte=since) | Q(
+        updated_at__gte=since, payload___provenance__source="confirmed")
 
 
 def state(cadence, room, *, today=None, records=None, enabled=None):
@@ -98,7 +123,7 @@ def state(cadence, room, *, today=None, records=None, enabled=None):
     tz = ZoneInfo(room.timezone)
     if records is None:
         records = Activity.objects.filter(room=room, module=cadence.module, voided=False, status="done").filter(
-            Q(created_at__gte=cadence.configured_at) | Q(ended_at__gte=cadence.configured_at)
+            possible_completions(cadence.configured_at)
         ).select_related("author")
     candidates = []
     for activity in records:
@@ -106,7 +131,7 @@ def state(cadence, room, *, today=None, records=None, enabled=None):
         completed_at = activity.ended_at or activity.occurred_at
         if not matches(cadence, activity):
             continue
-        if activity.created_at < cadence.configured_at and completed_at < cadence.configured_at:
+        if completion_evidence_time(activity) < cadence.configured_at:
             continue
         day = completed_at.astimezone(tz).date()
         if cadence.configured_at.astimezone(tz).date() <= day <= today:
@@ -117,7 +142,7 @@ def state(cadence, room, *, today=None, records=None, enabled=None):
         day = (latest.ended_at or latest.occurred_at).astimezone(tz).date()
         due = day + relativedelta(**{cadence.unit: cadence.interval})
     snoozed = bool(cadence.snoozed_until and cadence.snoozed_at and (
-        not latest or max(latest.created_at, latest.ended_at or latest.occurred_at) <= cadence.snoozed_at
+        not latest or completion_evidence_time(latest) <= cadence.snoozed_at
     ))
     if snoozed:
         due = max(due, cadence.snoozed_until)
@@ -136,8 +161,19 @@ def schedule(member, *, include_paused=False):
     enabled = {setting.key for setting in services.read_module_settings(room) if setting.enabled}
     visible = set(services.visible_modules(member))
     cadences = list(room.cadences.filter(module__in=visible))
-    records = list(Activity.objects.filter(room=room, module__in={c.module for c in cadences}, voided=False, status="done").select_related("author")) if cadences else []
-    result = [state(c, room, records=records, enabled=c.module in enabled) for c in cadences]
+    if not cadences:
+        return []
+    first_configured = min(c.configured_at for c in cadences)
+    records = Activity.objects.filter(
+        room=room, module__in={c.module for c in cadences}, voided=False, status="done",
+    ).filter(possible_completions(first_configured))
+    if any(c.module == "inventory" for c in cadences):
+        from care.inventory.supplies import visible_records
+        records = visible_records(member, records)
+    by_module = defaultdict(list)
+    for activity in records:
+        by_module[activity.module].append(activity)
+    result = [state(c, room, records=by_module[c.module], enabled=c.module in enabled) for c in cadences]
     if not include_paused:
         result = [row for row in result if not row["paused"]]
     return sorted(result, key=lambda row: (row["paused"], row["next_due"], row["cadence"].title))

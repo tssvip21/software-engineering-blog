@@ -20,7 +20,7 @@ from care.json_inputs import load_json
 from care.modules import MODULES
 from care.services.organization import browse_context
 from care.views.common import add_form_error, error
-from care.views.interactions import config_state
+from care.services.configuration import config_state
 
 
 @require_safe

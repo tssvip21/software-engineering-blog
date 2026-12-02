@@ -12,10 +12,10 @@ from django.views.decorators.http import require_http_methods
 
 from care import services
 from care.forms import RoutineForm
-from care.models import Activity, Routine, RoutineItem
+from care.models import Routine, RoutineItem
 from care.presentation import forms as ui_forms
 from care.presentation.records import record_cards
-from care.reporting.stats import bounds
+from care.services.routines import link_candidates
 from care.views.common import add_form_error, error
 
 
@@ -53,13 +53,10 @@ def routine_link(request, room_id, item_id):
     services.require_module(member, item.module)
     try:
         day = date.fromisoformat(request.POST.get("date", "") if request.method == "POST" else request.GET.get("date", ""))
-        services.require_routine_slot(member, item.pk, day, item.module)
+        if request.method == "GET":
+            services.require_routine_slot(member, item.pk, day, item.module)
     except (ValueError, ValidationError) as exc:
         return error(request, "루틴 날짜를 확인해 주세요", " ".join(exc.messages) if isinstance(exc, ValidationError) else "올바른 날짜를 선택해 주세요.")
-    lower, upper = bounds(room, day, day)
-    candidates = Activity.objects.filter(room=room, module=item.module, voided=False, status__in=("active", "done"), occurred_at__gte=lower, occurred_at__lt=upper, routine_run__isnull=True).select_related("author")
-    if not member.can_manage:
-        candidates = candidates.filter(author=member)
     problem = ""
     if request.method == "POST":
         try:
@@ -69,4 +66,5 @@ def routine_link(request, room_id, item_id):
             return redirect(reverse("routines", args=[room.pk]) + "?" + urlencode({"date": day.isoformat()}))
         except (ValueError, ValidationError) as exc:
             problem = " ".join(exc.messages) if isinstance(exc, ValidationError) else "연결할 기록을 선택해 주세요."
+    candidates = link_candidates(member, item, day)
     return render(request, "care/routine_link.html", {"title": "기존 기록 연결", "item": item, "day": day, "candidates": record_cards(candidates, member), "problem": problem, "active_tab": "routines"})

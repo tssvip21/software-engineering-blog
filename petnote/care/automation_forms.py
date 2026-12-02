@@ -67,3 +67,23 @@ class AutomaticBulkCorrectionForm(forms.Form):
 class ConfirmAutomaticForm(forms.Form):
     actual_at = forms.DateTimeField(label="직접 수행한 실제 시각", widget=forms.DateTimeInput(attrs={"type": "datetime-local"}))
     version = forms.IntegerField(widget=forms.HiddenInput)
+
+    @classmethod
+    def for_occurrence(cls, occurrence, data=None):
+        from care.services.automation import occurrence_timezone
+        zone = occurrence_timezone(occurrence)
+        now = timezone.now().astimezone(zone)
+        at = occurrence.activity.occurred_at.astimezone(zone) if occurrence.state == "confirmed" else (
+            now if occurrence.day == now.date() else None)
+        initial = {"version": occurrence.activity.version}
+        if at:
+            initial["actual_at"] = at.strftime("%Y-%m-%dT%H:%M:%S")
+        form = cls(data, initial=initial)
+        form.zone, form.initial_instant = zone, at
+        form.fields["actual_at"].help_text = f"이 회차의 시간대는 {zone}예요."
+        return form
+
+    def full_clean(self):
+        # datetime-local and offset-free JSON use the zone that generated this occurrence.
+        with timezone.override(getattr(self, "zone", timezone.get_current_timezone())):
+            super().full_clean()

@@ -13,25 +13,13 @@ from care.inventory import supplies
 from care.json_inputs import load_json
 from care.modules import MODULES
 from care.presentation import forms as ui_forms
-from care.services import organization, schedule
+from care.services import organization
 from care.services.profiles import (
     PetProfileForm,
     SpacePreferencesForm,
     save_pet,
     save_preferences,
 )
-
-
-def schedule_context(member, *, day=None):
-    day = day or services.local_date(member.room)
-    entries = schedule.opportunities(member, day, day)
-    rows=sorted(entries,key=lambda x:(x['done'] or x['skipped'],x['at'],x['name']))
-    active=[x for x in rows if not x['paused']]
-    return {'schedule_entries':rows,'schedule_pending':[x for x in rows if not x['done']],
-            'schedule_completed':[x for x in rows if x['done']],
-            'notices':schedule.notices(member),'schedule_day':day,
-            'schedule_done':sum(x['done'] for x in active),'schedule_total':len(active),
-            'schedule_remaining':sum(not x['done'] and not x['skipped'] for x in active)}
 
 
 def settings_response(request,form,context,status=200):
@@ -97,8 +85,7 @@ def supply_list(request,room_id):
                       for module in enabled & {'meal','treat','medication','hygiene','cleaning','inventory'}}
         rows = []
         for item in items:
-            module = {'meal':'meal','treat':'treat','both':'meal','supp':'medication',
-                      'medicine':'medication','hygiene':'hygiene','supply':'cleaning'}[item.category]
+            module = supplies.RECORD_MODULE[item.category]
             stock = balances.get((supplies.inventory_ledger.normalized_item(item.stock_item), item.stock_unit))
             rows.append({'item': item, 'stock': stock, 'stock_context': stock_context(item, stock),
                          'record_module': module,
