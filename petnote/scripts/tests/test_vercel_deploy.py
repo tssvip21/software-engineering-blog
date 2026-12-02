@@ -335,6 +335,29 @@ class ProbeTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(deploy_vercel.DeploymentError):
                 deploy_vercel.deployment_url(value)
 
+    def test_homepage_secondary_assets_and_svg_fragments_are_verified(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            sources(root)
+            (root / "static/care/figure.svg").write_bytes(b"<svg/>")
+            home = HOME + (b'<script src="/static/care/integrated.js"></script>'
+                b'<svg><use href="/static/care/figure.svg?v=2#chart1"></use>'
+                b'</svg><img src="/static/care/figure.svg?v=2#chart2">')
+
+            def fetch(path):
+                if path == "/":
+                    return 200, HEADERS, home
+                if path == "/static/care/figure.svg?v=2":
+                    return 200, {"content-type": "image/svg+xml"}, b"<svg/>"
+                return response(path)
+
+            checked = [row["path"] for row in deploy_vercel.smoke(fetch, root)]
+            self.assertEqual(checked.count("/static/care/figure.svg?v=2"), 1)
+            self.assertEqual(checked.count("/static/care/integrated.js"), 1)
+            (root / "static/care/figure.svg").write_bytes(b"stale")
+            with self.assertRaises(deploy_vercel.DeploymentError):
+                deploy_vercel.smoke(fetch, root)
+
     def test_health_security_and_packaged_css_are_required(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
@@ -536,12 +559,14 @@ class ReleaseTests(unittest.TestCase):
 
     def test_preview_never_uses_production_target_or_promotion(self):
         self.target = None
-        result, manifest = self.release("--target", "preview", "--production-project", "prj_production")
+        result, manifest = self.release("--target", "preview", "--preview-region", "icn1", "--production-project", "prj_production")
         self.assertEqual(result, 0)
         self.assertEqual(manifest["status"], "verified_preview")
         self.assertNotIn("rollback_command", manifest)
         command = next(call for call in self.calls if call[0] == "deploy")
         self.assertIn("--environment=preview", command)
+        self.assertEqual(command[command.index("--regions") + 1], "icn1")
+        self.assertEqual(manifest["preview_region"], "icn1")
         self.assertNotIn("--prod", command)
         self.assertFalse(any(call[0] in {"promote", "rollback"} for call in self.calls))
 
@@ -563,7 +588,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertFalse(any(call[0] in {"link", "deploy", "promote"} for call in self.calls))
 
     def test_preview_promote_option_and_missing_ci_configuration_fail_before_cloud_calls(self):
-        for arguments in (("--target", "preview", "--promote"), ("--ci",)):
+        for arguments in (("--target", "preview", "--promote"), ("--preview-region", "icn1"), ("--ci",)):
             with self.subTest(arguments=arguments), mock.patch("sys.stderr", new=io.StringIO()):
                 with self.assertRaises(SystemExit):
                     deploy_vercel.main(list(arguments))

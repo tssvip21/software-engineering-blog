@@ -216,8 +216,8 @@ class SignedIdentityContracts(TestCase):
             return SimpleNamespace(status=200, data=self.certificates)
 
         provider = SimpleNamespace(raise_for_status=lambda: None, json=lambda: {"id_token": encoded})
-        with patch("care.views.auth.requests.post", return_value=provider), \
-                patch("care.views.auth.BoundedGoogleRequest", return_value=certificates), \
+        with patch("care.services.google_identity.requests.post", return_value=provider), \
+                patch("care.services.google_identity.BoundedGoogleRequest", return_value=certificates), \
                 override_settings(GOOGLE_CLIENT_SECRET=secrets.token_urlsafe(32)):
             response = self.client.get(reverse("google_callback"), {
                 "state": state, "code": secrets.token_urlsafe(32),

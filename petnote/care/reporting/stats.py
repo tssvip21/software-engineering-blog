@@ -101,8 +101,9 @@ def get_statistics(room, module, start, end, all_records=None, *, member=None):
                       "medication", "observation", "environment", "reproduction", "expense"):
             query = query.filter(occurred_at__gte=lower)
         elif module == "weight":
-            from .history import latest_weight_rows
-            latest, scored = latest_weight_rows(query, now)
+            from .history import latest_weight_rows, recover_legacy_measurements
+            weight_query = query
+            latest, scored = latest_weight_rows(weight_query, now)
             query = query.filter(Q(occurred_at__gte=lower) | Q(pk=Subquery(latest)) | Q(pk=Subquery(scored)))
         elif module == "sleep":
             from .history import possible_older_interval
@@ -111,6 +112,11 @@ def get_statistics(room, module, start, end, all_records=None, *, member=None):
             # Historical balances are calculated below from the stock ledger.
             query = query.filter(occurred_at__gte=lower)
         all_records = list(query.order_by("occurred_at", "created_at", "id"))
+        if module == "weight":
+            recovered = recover_legacy_measurements(all_records, weight_query, now, upper)
+            if recovered:
+                from .module_reports import chronology
+                all_records = sorted(all_records + recovered, key=chronology)
     else:
         all_records = [a for a in all_records if a.module == module and not a.voided and a.occurred_at < upper]
         all_records.sort(key=lambda a: (a.occurred_at, a.created_at, str(a.pk)))
@@ -289,9 +295,11 @@ def get_statistics(room, module, start, end, all_records=None, *, member=None):
                 stats["breakdown"].append({"label":skill + " · 시도 대비 성공", "value":compact(succeeded) + " / " + compact(tried), "unit":"회", "_ratio": succeeded / tried * 100 if tried else None, "note":compact(succeeded / tried * 100) + "%" if tried else "시도 미기록"})
             stats["notes"].append("훈련 항목이 다르면 난이도도 달라요. 전체 성공률을 능력 점수로 해석하지 않고 항목별 시도와 함께 봐요.")
     elif module == "weight":
-        if completed:
-            latest = completed[-1]
-            kg = decimal(latest.payload["weight"]) * {"kg": Decimal(1), "g": Decimal("0.001"), "lb": Decimal("0.45359237")}[latest.payload["unit"]]
+        from .module_reports import body_condition_score, weight_kg
+        measured = [(row, kg) for row in completed if (kg := weight_kg(row)) is not None]
+        period_weights = [(row, kg) for row, kg in measured if lower <= row.occurred_at < upper]
+        if measured:
+            latest, kg = measured[-1]
             stats["has_data"] = True
             primary(kg, "kg")
             stats["primary_label"] = "마지막 실제 측정"
@@ -299,18 +307,14 @@ def get_statistics(room, module, start, end, all_records=None, *, member=None):
             stats["measurement_date"] = day_of(latest)
             if day_of(latest) < start:
                 stats["notes"].append("선택 기간에 새 측정이 없어 이전의 마지막 측정값을 표시해요.")
-        daily = {}
-        for a in rows:
-            daily[day_of(a)] = decimal(a.payload["weight"]) * {"kg": Decimal(1), "g": Decimal("0.001"), "lb": Decimal("0.45359237")}[a.payload["unit"]]
+        daily = {day_of(row): kg for row, kg in period_weights}
         stats["charts"].append(chart("체중 추이 (같은 날 마지막 측정)", "kg", daily, start, end, "line"))
-        if len(rows) >= 2:
-            convert = lambda a: decimal(a.payload["weight"]) * {"kg": Decimal(1), "g": Decimal("0.001"), "lb": Decimal("0.45359237")}[a.payload["unit"]]
-            add("기간 내 첫·마지막 측정 차이", convert(rows[-1]) - convert(rows[0]), "kg")
-        bcs_rows = [a for a in completed if a.payload.get("bcs")]
-        ref = Reference.objects.filter(species=room.species, module="weight", metric="bcs", size__in=("", room.size)).order_by("-size").first() if bcs_rows else None
-        if bcs_rows and ref:
-            latest_bcs = bcs_rows[-1]
-            value = Decimal(latest_bcs.payload["bcs"])
+        if len(period_weights) >= 2:
+            add("기간 내 첫·마지막 측정 차이", period_weights[-1][1] - period_weights[0][1], "kg")
+        scored = [(row, score) for row in completed if (score := body_condition_score(row)) is not None]
+        ref = Reference.objects.filter(species=room.species, module="weight", metric="bcs", size__in=("", room.size)).order_by("-size").first() if scored else None
+        if scored and ref:
+            latest_bcs, value = scored[-1]
             position = "참고 범위 안" if ref.low <= value <= ref.high else "참고 범위보다 낮음" if value < ref.low else "참고 범위보다 높음"
             stats["reference"] = {"title": ref.label, "value": compact(value), "unit": ref.unit,
                                   "range": compact(ref.low) if ref.low == ref.high else compact(ref.low) + "–" + compact(ref.high),

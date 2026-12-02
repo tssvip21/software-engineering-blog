@@ -154,10 +154,23 @@ def desktop_groups(page, root, flows, passed):
     expect(page.locator('link[href*="/care/navigation.css"]')).to_have_count(0)
     expect(page.locator('script[src*="mobile-menu.js"]')).to_have_count(0)
     passed("PC 기존 사이드바 순서와 구성원·설정 영역 보존")
-    for suffix, current in (("modules/", "돌봄 기능"), ("overview/", "최근 통계")):
-        primary.locator(f'a[href="{root + suffix}"]').click()
-        expect(page).to_have_url(flows.BASE + root + suffix)
-        expect(primary.locator('a[aria-current="page"]')).to_have_text(current)
+    for suffix, current in (("modules/", "돌봄 기능"), ("overview/", "최근 통계"), ("records/", "전체 기록")):
+        destination = flows.BASE + root + suffix
+        requests = []
+
+        def capture(request):
+            if request.url == destination and request.resource_type in ("fetch", "document"):
+                requests.append(request.resource_type)
+
+        page.on("request", capture)
+        try:
+            primary.locator(f'a[href="{root + suffix}"]').click()
+            expect(page).to_have_url(destination)
+            expect(primary.locator('a[aria-current="page"]')).to_have_text(current)
+        finally:
+            page.remove_listener("request", capture)
+        if suffix in ("overview/", "records/"):
+            assert requests == ["document"], (suffix, requests)
     for suffix in ("settings/", "preferences/"):
         current_url = page.url
         page.locator(f'#sidebar a[href="{root + suffix}"]').click()

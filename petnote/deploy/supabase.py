@@ -249,6 +249,30 @@ def inspect_database(parameters):
         return result
 
 
+def plan_data_api_grants(parameters, output, operator=None):
+    from deploy.data_api_acl import inventory_sql, plan_sql
+    configure_django(parameters)
+    from care.management.commands.check_data_api_protection import application_tables
+    tables = application_tables()
+    with connect(parameters) as connection:
+        start_readonly(connection)
+        operator = operator or connection.execute("SELECT current_user").fetchone()[0]
+        state = connection.execute(inventory_sql(tables)).fetchone()[0]
+    try:
+        forward, rollback = plan_sql(tables, state, operator)
+    except ValueError as error:
+        raise MaintenanceError(str(error)) from None
+    directory = Path(output)
+    directory.mkdir(mode=0o700, exist_ok=False)
+    protected(directory)
+    for name, content in (("reduce.sql", forward), ("restore-grants.sql", rollback)):
+        with (directory / name).open("x", encoding="utf-8") as stream:
+            stream.write(content)
+        protected(directory / name)
+    return {"status": "planned", "tables": len(tables), "direct_grants": len(state["grants"]),
+            "schema_default_privileges_changed": False}
+
+
 def local_postgres_image(major):
     from scripts.local_compose import LocalComposeError, local_docker_environment
     docker = shutil.which("docker")
@@ -739,6 +763,9 @@ def main(argv=None):
     parser.add_argument("--connection-env", default=MAINTENANCE_ENV)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("inspect")
+    command = commands.add_parser("plan-data-api-grants")
+    command.add_argument("--output", required=True)
+    command.add_argument("--executor-role", help="Expected table owner when applying or undoing the plan.")
     command = commands.add_parser("backup")
     command.add_argument("--output", required=True)
     command = commands.add_parser("verify-backup")
@@ -759,6 +786,8 @@ def main(argv=None):
             parameters = connection_parameters(args.connection_env)
             if args.command == "inspect":
                 result = inspect_database(parameters)
+            elif args.command == "plan-data-api-grants":
+                result = plan_data_api_grants(parameters, args.output, args.executor_role)
             elif args.command == "backup":
                 result = backup_database(parameters, args.output)
             elif args.command == "migrate":

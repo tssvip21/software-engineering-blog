@@ -10,7 +10,7 @@ from django.utils import timezone
 
 from care.models import Activity, ModuleSetting, Room
 from care.modules import compact, decimal, record_summary
-from care.reporting.history import latest_weight_rows, possible_older_interval
+from care.reporting.history import latest_weight_rows, possible_older_interval, recover_legacy_measurements
 from care.reporting.stats import bounds, get_statistics, is_automatic, label_choice
 from care.services import local_date, visible_modules
 
@@ -91,10 +91,14 @@ def board_records(member, day=None, *, module=None, configured=None):
         for selected in latest_weight_rows(weights, now):
             candidates.append(anchor.annotate(board_id=Subquery(selected)).values("board_id"))
     board_ids = candidates[0].union(*candidates[1:], all=True)
-    return filter_rows(
-        member,
-        Activity.objects.filter(pk__in=Subquery(board_ids)).select_related("author", "performer").order_by(*newest),
-    )
+    rows = filter_rows(member, Activity.objects.filter(pk__in=Subquery(board_ids))
+                       .select_related("author", "performer").order_by(*newest))
+    if "weight" in allowed:
+        recovered = recover_legacy_measurements(rows, weights.select_related("author", "performer"), now, upper)
+        if recovered:
+            from care.reporting.module_reports import chronology
+            rows = sorted(rows + recovered, key=chronology, reverse=True)
+    return rows
 
 
 def today_tiles(member, cards, records, day=None):

@@ -257,18 +257,26 @@ def fetch_public(origin, path):
         raise DeploymentError("Could not reach the public HTTPS origin.") from None
 
 
-class Stylesheets(HTMLParser):
+class HomepageAssets(HTMLParser):
     def __init__(self):
         super().__init__()
         self.paths = []
+        self.has_stylesheet = False
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
-        if tag == "link" and "stylesheet" in attrs.get("rel", "").split():
-            href = attrs.get("href", "")
-            parsed = urlsplit(href)
-            if not parsed.scheme and not parsed.netloc and parsed.path.startswith("/static/"):
-                self.paths.append(href)
+        stylesheet = tag == "link" and "stylesheet" in (attrs.get("rel") or "").split()
+        if not (stylesheet or tag in {"script", "use", "img"}):
+            return
+        url = attrs.get("src" if tag in {"img", "script"} else "href") or ""
+        parsed = urlsplit(url)
+        if parsed.netloc or parsed.scheme or not parsed.path.startswith("/static/"):
+            return
+        suffix = ".css" if stylesheet else ".js" if tag == "script" else ".svg"
+        if not parsed.path.endswith(suffix):
+            return
+        self.has_stylesheet |= stylesheet
+        self.paths.append(parsed._replace(fragment="").geturl())
 
 
 def smoke(fetch, source):
@@ -295,15 +303,16 @@ def smoke(fetch, source):
             or "frame-ancestors 'none'" not in headers.get("content-security-policy", "")):
         raise DeploymentError("Homepage caching, HTTPS or content-security policy is incomplete.")
     checks.append({"path": "/", "status": status, "security_headers": True})
-    parser = Stylesheets()
+    parser = HomepageAssets()
     parser.feed(body.decode("utf-8"))
-    if not parser.paths:
+    if not parser.has_stylesheet:
         raise DeploymentError("Homepage has no bundled stylesheet.")
-    for path in dict.fromkeys((parser.paths[0], *OVERVIEW_ASSETS)):
+    for path in dict.fromkeys((*parser.paths, *OVERVIEW_ASSETS)):
         relative = Path(urlsplit(path).path.lstrip("/"))
         local = safe_source_file(source, relative)
         status, headers, body = fetch(path)
-        expected_types = ("text/css",) if relative.suffix == ".css" else ("text/javascript", "application/javascript")
+        expected_types = {".css": ("text/css",), ".js": ("text/javascript", "application/javascript"),
+                          ".svg": ("image/svg+xml",)}[relative.suffix]
         if status != 200 or not any(value in headers.get("content-type", "") for value in expected_types):
             raise DeploymentError(f"Static asset validation failed (HTTP {status}).")
         digest = hashlib.sha256(body).hexdigest()
@@ -346,6 +355,7 @@ def main(argv=None):
     parser.add_argument("--scope", default="petnote")
     parser.add_argument("--origin", default="https://petnote.duckdns.org")
     parser.add_argument("--target", choices=("production", "preview"), default="production")
+    parser.add_argument("--preview-region", help="Vercel execution region of the isolated preview database.")
     parser.add_argument("--production-project", help="Existing production project ID; required for preview and CI.")
     parser.add_argument("--expected-commit", help="Exact tested commit; requires a clean tracked checkout.")
     parser.add_argument("--ci", action="store_true", help="Require current successful GitHub checks before a release.")
@@ -353,6 +363,8 @@ def main(argv=None):
     parser.add_argument("--package-only", action="store_true", help="Create the local source package without contacting Vercel.")
     parser.add_argument("--output", type=Path, help="New result directory below this application's tmp directory.")
     args = parser.parse_args(argv)
+    if args.preview_region and (args.target != "preview" or not re.fullmatch(r"[a-z]{3}[0-9]", args.preview_region)):
+        parser.error("--preview-region requires a preview target and a Vercel region code")
     if args.package_only and args.promote:
         parser.error("--package-only cannot be combined with --promote")
     if args.target == "preview" and args.promote:
@@ -422,6 +434,9 @@ def main(argv=None):
                         cwd=source, timeout=60, environment=environment)
             verify_release()
             target = ["--prod", "--skip-domain"] if args.target == "production" else ["--environment=preview"]
+            if args.preview_region:
+                target += ["--regions", args.preview_region]
+                manifest["preview_region"] = args.preview_region
             arguments = ["deploy", *target, "--yes", "--project", project_id, *scope_flags]
             if args.expected_commit:
                 arguments += ["--meta", f"petnoteCommit={args.expected_commit}"]

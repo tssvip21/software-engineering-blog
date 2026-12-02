@@ -48,6 +48,17 @@ def value(raw,*,negative=False):
     return d if d.is_finite() and (negative or d>=0) else None
 
 
+def weight_kg(row):
+    amount = value(row.payload.get('weight'))
+    unit = row.payload.get('unit')
+    return amount * WEIGHT[unit] / 1000 if amount and isinstance(unit, str) and unit in WEIGHT else None
+
+
+def body_condition_score(row):
+    score = value(row.payload.get('bcs'))
+    return score if score is not None and 1 <= score <= 9 and score == score.to_integral_value() else None
+
+
 def text(number):
     return compact(number) if number is not None else '—'
 
@@ -184,10 +195,7 @@ def build_measurements(room,rows,enabled,start,end,days,now):
     def add(defn,data):
         if defn.module in enabled:result.append(metric(defn,data,start,end,days,root))
     if 'weight' in enabled:
-        def weight(a):
-            n=value(a.payload.get('weight'));factor=WEIGHT.get(a.payload.get('unit'))
-            return n*factor/1000 if n and factor else None
-        add(Definition('weight','weight','측정일 평균 체중','kg',description='하루 여러 번 측정한 경우 그날 마지막 유효 측정만 사용해요.'),daily_numeric(by_module['weight'],weight,tz,reducer='last'))
+        add(Definition('weight','weight','측정일 평균 체중','kg',description='하루 여러 번 측정한 경우 그날 마지막 유효 측정만 사용해요.'),daily_numeric(by_module['weight'],weight_kg,tz,reducer='last'))
     if 'walk' in enabled:
         walk=by_module['walk']
         add(Definition('walk_minutes','walk','산책 시간','분',description='시간을 모두 적은 날의 산책 기록 합계예요. 하루 전체 활동량은 아니에요.'),daily_numeric(walk,lambda a:value(a.payload.get('minutes')),tz))
@@ -333,8 +341,8 @@ def latest_weight_context(room,rows,enabled,start,end):
     weights=[]
     for a in rows:
         if a.module!='weight':continue
-        n=value(a.payload.get('weight'));factor=WEIGHT.get(a.payload.get('unit'))
-        if n and factor:weights.append((a,n*factor/1000))
+        kg = weight_kg(a)
+        if kg is not None:weights.append((a,kg))
     if not weights:
         ref=reference_for(room,None)
         if room.species not in ('dog','cat'):ref['message']='이 동물종에 개·고양이의 체중 기준을 적용하지 않아요. 개인 측정 기록을 비교해요.'
@@ -418,7 +426,7 @@ def relationships(metrics,enabled,notes,inventory,weight):
     return result
 
 
-def build_report(member,days=7,*,end=None,records=None,module=None,card_only=False):
+def build_report(member,days=7,*,end=None,records=None,module=None,card_only=False,integrated_only=False):
     # A detail page renders one comparison card. Weight keeps the full context
     # because its card includes previous measurements and intervening activity.
     weight_detail = module == 'weight' and card_only
@@ -436,7 +444,8 @@ def build_report(member,days=7,*,end=None,records=None,module=None,card_only=Fal
         enabled &= {selected}
         allowed = {key for key in allowed if logical_module(key) == selected}
     if records is None:
-        query = Activity.objects.filter(room=room,module__in=allowed,voided=False,status='done',occurred_at__lte=now).only(
+        modules = {key for key in allowed if logical_module(key) in enabled} if integrated_only else allowed
+        query = Activity.objects.filter(room=room,module__in=modules,voided=False,status='done',occurred_at__lte=now).only(
             'id', 'room_id', 'module', 'payload', 'nutrition', 'note', 'status', 'voided',
             'occurred_at', 'created_at', 'ended_at',
         )
@@ -452,9 +461,14 @@ def build_report(member,days=7,*,end=None,records=None,module=None,card_only=Fal
         else:
             from .history import report_records
             records=report_records(query, room=room, enabled=enabled, start=start,
-                                   end=end, days=days, now=now, today=today, weight_detail=weight_detail)
+                                   end=end, days=days, now=now, today=today, weight_detail=weight_detail,
+                                   integrated_only=integrated_only)
     from care.inventory.supplies import filter_rows
     rows=filter_rows(member,eligible(records,room.pk,allowed,now))
+    from .integrated import _integrate_visible_rows
+    if integrated_only:
+        period = {'start': start, 'end': end, 'days': days, 'enabled': enabled}
+        return {**period, 'integrated': _integrate_visible_rows(member, period, rows, now)}
     # Scheduled automatic entries are not observations or completed care.
     # The integrated report presents their provision settings separately.
     observed_rows=[a for a in rows if (a.payload.get('_provenance') or {}).get('source')!='automatic']
@@ -496,7 +510,6 @@ def build_report(member,days=7,*,end=None,records=None,module=None,card_only=Fal
             'record_count':sum(start<=row_date(a,ZoneInfo(room.timezone))<=end for a in rows),
             'today_observations':[{'date':a.occurred_at,'text':str(a.payload.get('detail') or a.note or '직접 남긴 변화 관찰'),'url':reverse('record_detail',args=[room.pk,a.pk])} for a in reversed(observed_rows) if a.module in ('observation','toilet') and a.payload.get('condition')=='different' and row_date(a,ZoneInfo(room.timezone))==today][:5],
             'profile_url':reverse('room_settings',args=[room.pk]),'can_edit_profile':member.can_manage,**weight}
-    from .integrated import build_integrated
-    result['integrated']=build_integrated(member,result,records=rows,now=now,_authorized=True)
+    result['integrated']=_integrate_visible_rows(member,result,rows,now)
     from .display_values import decorate_report
     return decorate_report(result)

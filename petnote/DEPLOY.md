@@ -16,7 +16,7 @@ flowchart TD
 
 현재 함수 실행 지역은 Vercel `bom1`, DB는 Supabase `ap-south-1`이다. 두 지역을 맞춰 사용하며 예시 지역을 따르기 위해 운영 DB를 이전하지 않는다. 예약 실행은 Supabase의 `pg_cron`이 분 단위로 확인하고, 활성 자동 기록 규칙이 있을 때 `pg_net`이 Vault에 보관한 전용 비밀값으로 앱에 요청하는 구조다.
 
-2026년 12월 1일 기준 운영 커밋, 실서버 응답, 예약 실행, 백업·권한 점검 결과는 [A안 운영 점검 기록](docs/deployment-review.md)에 있다.
+이전 배포의 기준 상태는 [12월 1일 점검](docs/deployment-review.md), 실제 백업 복원과 권한 정비 결과는 [12월 2일 운영 검수](docs/operations-review.md)에 있다.
 
 ## 실행 전 준비
 
@@ -115,6 +115,10 @@ npx.cmd --yes vercel@67.0.0 login
 백업에는 DB 스키마와 기록이 포함되어야 한다. 환경 변수·OAuth 설정은 DB 덤프에 포함되지 않으므로 별도의 접근 제한된 위치에 보관한다. Supabase 요금제의 백업 제공 여부와 보존 기간을 실제 대시보드에서 확인하며 무료 DB에 자동 백업이 있다고 가정하지 않는다.
 
 관리용 `inspect`의 `data_api_public_table_grants`는 두 기본 API 역할이 `public` 테이블에 가진 TRUNCATE·REFERENCES·TRIGGER 권한의 수를 보여 준다. 행 수준 보안 검사와 함께 읽는다. 권한을 변경할 때에는 대상 테이블, 권한을 부여한 역할, 기본 권한, 백업과 복구 경로를 먼저 확인한다.
+
+빌드의 `check_data_api_protection`은 Django 관리 테이블에 두 API 역할의 유효 관리 권한이 있는지도 확인한다. 역할 상속, PUBLIC 권한, 열에 부여된 REFERENCES도 검사한다. 검출되면 먼저 권한의 출처를 확인한다.
+
+테이블 소유자가 직접 부여한 관리 권한은 `python deploy/supabase.py plan-data-api-grants --output backups/acl-review`로 검토할 수 있다. 새 비공개 디렉터리에 회수용 `reduce.sql`과 원복용 `restore-grants.sql`을 생성한다. 읽기 전용 연결을 사용했다면 `--executor-role`로 실제 적용할 소유자를 지정한다. 두 SQL을 격리 복원본에서 순서대로 검증하고, 권한 원본과 운영 접근 점검 결과를 함께 보관한다.
 
 복원 검사는 운영 DB에 덮어쓰지 않고 별도 PostgreSQL에서 수행한다. 테이블 행 수·관계·로그인·기록 저장과 조회·다섯 통계·자동 회차를 확인한다. 실패한 마이그레이션이나 배포를 다시 실행하기 전에 DB와 앱의 현재 상태를 확인한다. 앱 롤백으로 DB 스키마가 되돌아간다고 가정하지 않는다.
 
