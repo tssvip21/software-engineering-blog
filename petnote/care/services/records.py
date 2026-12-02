@@ -11,11 +11,12 @@ from django.db import transaction
 from django.http import Http404
 from django.utils import timezone
 
+from care.inventory.ledger import movement
 from care.models import Activity, ActivityRevision, Membership, Product, RoutineRun
+from care.modules import record_input_payload
 from care.services.access import (
     _lock_member,
     can_edit_record,
-    fresh_member,
     require_module,
 )
 from care.services.common import Conflict, bump, json_safe
@@ -45,8 +46,7 @@ def save_activity(member, module, form, activity_id=None):
 def _save_activity_locked(member, module, form, activity_id=None):
     """Save under the caller's room lock and atomic error boundary.
 
-    Only save_activity and record_actions.perform call this core. Both acquire
-    _lock_member in their own atomic block and let all save errors escape that
+    Callers acquire _lock_member in their own atomic block and let save errors escape that
     block; a receipt failure must roll back the activity and its audit together.
     Module, performer, product, record-version and stock checks remain live.
     """
@@ -62,6 +62,8 @@ def _save_activity_locked(member, module, form, activity_id=None):
         # Recheck its target while holding the same room lock as that change.
         require_record_access(member, Activity(room=member.room, module=module, payload=payload))
     activity = None
+    before = {}
+    repairing_id = None
     if activity_id:
         activity = Activity.objects.select_for_update().filter(pk=activity_id, room=member.room, module=module).first()
         if activity is None:
@@ -72,6 +74,18 @@ def _save_activity_locked(member, module, form, activity_id=None):
             raise Conflict("취소한 기록은 수정할 수 없어요. 필요한 내용은 새 기록으로 남겨 주세요.")
         if activity.version != data.get("version"):
             raise Conflict("다른 사람이 기록을 수정했어요. 새로고침해서 최신 내용을 먼저 확인해 주세요.")
+        before = activity_snapshot(activity)
+        if member.can_manage and movement(activity)[1]:
+            repairing_id = activity.pk
+        from care.services.record_visibility import shared_record_text
+        stored = record_input_payload(module, activity.payload)
+        shown, shown_note = shared_record_text(member, module, stored, activity.note, recorded_at=activity.created_at)
+        # A guest editing an unrelated field keeps the hidden routine defaults intact.
+        if shown_note != activity.note and data.get("note", "") == shown_note:
+            data = {**data, "note": activity.note}
+        if stored.get("routine_title") != shown.get("routine_title") and payload.get("routine_title") == shown.get("routine_title"):
+            payload["routine_title"] = stored["routine_title"]
+        activity.payload = stored
         if data.get('confirm_performed') and activity.payload.get('_provenance', {}).get('source') == 'automatic':
             provenance = deepcopy(activity.payload['_provenance'])
             provenance.update(source='confirmed', time_basis='actual', confirmed_at=timezone.now().isoformat(), confirmed_by=str(member.pk))
@@ -89,11 +103,15 @@ def _save_activity_locked(member, module, form, activity_id=None):
         duplicate = Activity.objects.filter(room=member.room, client_key=data["client_key"]).first()
         if duplicate:
             if duplicate.author_id == member.pk and duplicate.module == module and hmac.compare_digest(duplicate.fingerprint, fingerprint):
+                from care.inventory.supplies import require_record_access
+                require_record_access(member, duplicate)
                 return duplicate, False
             raise Conflict("앞서 저장한 요청과 내용이 달라요. 새 입력창을 열어 기록해 주세요.")
     if module=='inventory' and payload.get('_package'):
         pack=payload['_package']
-        historical=activity and activity.payload.get('_package') and activity.payload['_package']['product_id']==pack['product_id']
+        from care.inventory.supplies import historical_package
+        previous_pack = historical_package(activity.payload) if activity else None
+        historical = previous_pack and previous_pack['product_id'] == pack['product_id']
         if not historical:
             product=Product.objects.select_for_update().get(pk=pack['product_id'],room=member.room)
             if product.version!=pack['version']:
@@ -146,22 +164,22 @@ def _save_activity_locked(member, module, form, activity_id=None):
             payload["_stock"] = effect
     from care.inventory.supplies import apply_usage
     payload = apply_usage(member, module, data, payload, activity)
-    before = activity_snapshot(activity) if activity else {}
     creating = activity is None
     if creating:
-        activity = Activity(room=member.room, module=module, author=member, client_key=data["client_key"])
+        # The client key identifies the creation request throughout its life.
+        activity = Activity(room=member.room, module=module, author=member, client_key=data["client_key"], fingerprint=fingerprint)
     else:
         activity.version += 1
     activity.payload, activity.nutrition = payload, nutrition
     activity.occurred_at, activity.ended_at = data["occurred_at"], data.get("ended_at")
     activity.status, activity.performer = data["status"], performer
-    activity.note, activity.fingerprint = data.get("note", ""), fingerprint
+    activity.note = data.get("note", "")
     activity.save()
     if not creating and payload.get('_provenance', {}).get('source') in ('automatic', 'confirmed'):
         from care.services.automation import mark_individual_edit
         mark_individual_edit(activity, confirmed=payload['_provenance']['source']=='confirmed')
-    if module == "inventory" or payload.get("_stock") or (before.get("payload") or {}).get("_stock"):
-        validate_inventory(member.room)
+    if module == "inventory" or payload.get("_stock") or record_input_payload(module, before.get("payload")).get("_stock"):
+        validate_inventory(member.room, viewer=member, repairing_id=repairing_id)
     if slot:
         slot.activity = activity
         slot.skipped_at, slot.skip_note = None, ""
@@ -174,8 +192,13 @@ def _save_activity_locked(member, module, form, activity_id=None):
 
 @transaction.atomic
 def cancel_activity(member, activity_id, version, reason):
-    member = fresh_member(member)
-    activity = Activity.objects.select_for_update().get(pk=activity_id, room=member.room)
+    return _cancel_activity_locked(_lock_member(member), activity_id, version, reason)
+
+
+def _cancel_activity_locked(member, activity_id, version, reason):
+    activity = Activity.objects.select_for_update().filter(pk=activity_id, room=member.room).first()
+    if activity is None:
+        raise Http404()
     require_module(member, activity.module)
     if not can_edit_record(member, activity):
         raise PermissionDenied("직접 작성한 기록만 취소할 수 있어요.")
@@ -184,16 +207,18 @@ def cancel_activity(member, activity_id, version, reason):
     if activity.version != version:
         raise Conflict("기록 내용이 바뀌었어요. 최신 내용을 확인한 뒤 취소해 주세요.")
     before = activity_snapshot(activity)
+    repairing_id = activity.pk if member.can_manage and movement(activity)[1] else None
     activity.voided, activity.void_reason = True, reason.strip()
     if not activity.void_reason:
         raise ValidationError("취소 이유를 입력해 주세요.")
     activity.version += 1
     activity.save(update_fields=["voided", "void_reason", "version", "updated_at"])
-    if activity.payload.get('_provenance', {}).get('source') in ('automatic', 'confirmed'):
+    payload = record_input_payload(activity.module, activity.payload)
+    if payload.get('_provenance', {}).get('source') in ('automatic', 'confirmed'):
         from care.services.automation import mark_suppressed
         mark_suppressed(activity)
-    if activity.module == "inventory" or activity.payload.get("_stock"):
-        validate_inventory(member.room)
+    if activity.module == "inventory" or payload.get("_stock"):
+        validate_inventory(member.room, viewer=member, repairing_id=repairing_id)
     RoutineRun.objects.filter(activity=activity).update(activity=None, skipped_at=None, skip_note="")
     ActivityRevision.objects.create(activity=activity, actor=member, before=before, after=activity_snapshot(activity), reason=activity.void_reason)
     bump(member.room, member, "activity.cancelled", {"activity_id": str(activity.pk)})

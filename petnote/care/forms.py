@@ -9,6 +9,8 @@ from django.core.exceptions import ValidationError
 from django.db.models import Q
 from django.utils import timezone
 
+from django.utils.functional import cached_property
+
 from .breeds import catalogue, choices, picker_data, suggest_size
 from .json_inputs import load_json
 from .models import Membership, Product, Room
@@ -56,11 +58,14 @@ class PetClassificationForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["breed_key"].choices = choices()
-        self.breed_catalog = picker_data()
         self.fields["maturity"].label = "성장 상태"
         self.fields["maturity"].help_text = "성장 완료를 선택하면 성견·성묘 자료를 참고할 수 있어요."
         self.fields["size"].help_text = "골격과 몸집을 보고 선택해 주세요. 체격만으로 알맞은 체중을 정할 수 없어요."
         self.initial["size_origin"] = self.instance.size_origin if self.instance.created_at else "auto"
+
+    @cached_property
+    def breed_catalog(self):
+        return picker_data()
 
     def clean(self):
         data = super().clean()
@@ -74,7 +79,8 @@ class PetClassificationForm(forms.ModelForm):
             data["subspecies"] = breed["ko"]
         elif previous.created_at and data.get("subspecies") == previous.subspecies:
             previous_breed = catalogue().get(previous.breed_key)
-            if changed_species or (previous_breed and previous.subspecies == previous_breed["ko"]):
+            previous_labels = (previous_breed["ko"], *previous_breed.get("former_ko", ())) if previous_breed else ()
+            if changed_species or previous.subspecies in previous_labels:
                 data["subspecies"] = ""
 
         if species not in ("dog", "cat"):
@@ -197,8 +203,12 @@ class RecordForm(forms.Form):
     routine_date = forms.DateField(widget=forms.HiddenInput, required=False)
     occurred_at = RecordDateTimeField(label="돌봄하거나 측정한 시각", widget=LocalDateTimeInput(), input_formats=["%Y-%m-%dT%H:%M", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S"])
     status = forms.ChoiceField(label="상태")
-    def __init__(self, *args, room, module, member, instance=None, quick=False, simple=False, **kwargs):
+    def __init__(self, *args, room, module, member, instance=None, quick=False, simple=False, catalogue_picker=True, **kwargs):
+        if instance:
+            from care.services.record_visibility import shared_record
+            instance = shared_record(member, instance)
         self.simple = simple or bool(instance and instance.payload.get("_schema") == 7)
+        self.catalogue_picker = catalogue_picker
         self.server_metadata = {}
         self.quick = quick or self.simple or bool(instance and instance.payload.get("_entry_mode") == "quick")
         self.room, self.spec, self.member, self.instance = room, MODULES[module], member, instance
@@ -541,8 +551,13 @@ class RoutineForm(forms.Form):
         self.fields["assignee"].queryset = room.members.filter(active=True).order_by("display_name")
         from .models import RecordPreset
         from .services import local_date
-        current_preset = instance.items.exclude(preset=None).values_list("preset_id", flat=True).first() if instance else None
-        presets = RecordPreset.objects.filter(room=room, module__in=allowed).filter(Q(active=True) | Q(pk=current_preset))
+        current_preset = None
+        if instance:
+            current_preset = instance.items.filter(active=True, preset__room=room).filter(
+                Q(preset__product__isnull=True) | Q(preset__product__room=room)
+            ).values_list("preset_id", flat=True).first()
+        presets = RecordPreset.objects.filter(room=room, module__in=allowed).filter(
+            Q(product__isnull=True) | Q(product__room=room)).filter(Q(active=True) | Q(pk=current_preset))
         self.fields["preset"] = forms.ModelChoiceField(label="함께 쓸 저장 설정 (선택)", queryset=presets, required=False, empty_label="완료할 때 선택", initial=current_preset, help_text="여러 활동을 묶으면 선택한 설정과 같은 활동에만 적용해요.")
         self.initial.setdefault("start_date", instance.start_date if instance else local_date(room))
         self.initial.setdefault("end_date", instance.end_date if instance else None)
@@ -553,6 +568,8 @@ class RoutineForm(forms.Form):
     def clean(self):
         data = super().clean()
         values = data.get("modules", [])
+        if len(values) != len(set(values)):
+            self.add_error("modules", "같은 활동은 한 번만 선택해 주세요.")
         raw = data.get("module_order")
         if raw:
             try:

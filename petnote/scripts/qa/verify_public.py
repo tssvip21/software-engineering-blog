@@ -199,6 +199,41 @@ def check_oauth(results, args, session, form):
     results["notes"].append("One login attempt was started and cancelled. Google was not visited; no auth code or user was created.")
 
 
+def capture_navigation_timings(page):
+    # Only durations leave the browser. No URLs, DOM text, cookies or user identifiers.
+    page.add_init_script("""
+        (() => {
+          let lcp = null, cls = null, firstShift = 0, lastShift = 0, windowScore = 0;
+          const observe = (type, handler) => {
+            if (globalThis.PerformanceObserver?.supportedEntryTypes.includes(type)) {
+              new PerformanceObserver(list => handler(list.getEntries())).observe({type, buffered: true});
+              return true;
+            }
+            return false;
+          };
+          observe('largest-contentful-paint', entries => { lcp = entries.at(-1).startTime; });
+          if (observe('layout-shift', entries => {
+            for (const entry of entries) {
+              if (entry.hadRecentInput) continue;
+              if (!windowScore || entry.startTime - lastShift > 1000 || entry.startTime - firstShift > 5000) {
+                firstShift = entry.startTime;
+                windowScore = 0;
+              }
+              lastShift = entry.startTime;
+              windowScore += entry.value;
+              cls = Math.max(cls || 0, windowScore);
+            }
+          })) cls = 0;
+          globalThis.petnoteReadOnlyTimings = () => {
+            const nav = performance.getEntriesByType('navigation')[0];
+            const ms = x => Number.isFinite(x) ? Math.round(x) : null;
+            return {ttfb_ms: ms(nav?.responseStart), fcp_ms: ms(performance.getEntriesByName('first-contentful-paint')[0]?.startTime),
+                    lcp_ms: ms(lcp), load_ms: ms(nav?.loadEventEnd), cls: cls == null ? null : Number(cls.toFixed(4))};
+          };
+        })();
+    """)
+
+
 def check_browser_context(results, args, browser, name, mode):
     mobile = mode == "mobile"
     context = browser.new_context(
@@ -217,6 +252,15 @@ def check_browser_context(results, args, browser, name, mode):
             route.continue_()
     context.route("**/*", guard)
     page = context.new_page()
+    profile = "default"
+    if mobile and name == "chromium" and args.mobile_4g:
+        cdp = context.new_cdp_session(page)
+        cdp.send("Network.enable")
+        cdp.send("Network.emulateNetworkConditions", {"offline": False, "latency": 150,
+                 "downloadThroughput": 1_600_000 / 8, "uploadThroughput": 750_000 / 8})
+        cdp.send("Emulation.setCPUThrottlingRate", {"rate": 4})
+        profile = "simulated_150ms_1.6Mbps_cpu4x"
+    capture_navigation_timings(page)
     console_errors, page_errors = [], []
     page.on("console", lambda message: console_errors.append(True) if message.type == "error" else None)
     page.on("pageerror", lambda error: page_errors.append(True))
@@ -226,6 +270,9 @@ def check_browser_context(results, args, browser, name, mode):
         response = page.goto(args.origin + "/", wait_until="networkidle")
         add(results, "browser_home_get", response is not None and response.status == 200, browser=name, mode=mode)
         page.evaluate("document.fonts.ready.then(() => true)")
+        timing = page.evaluate("() => petnoteReadOnlyTimings()")
+        results["observations"].setdefault("anonymous_first_navigation", []).append({
+            "browser": name, "mode": mode, "profile": profile, **timing})
         observed_mode = page.locator("body").get_attribute("data-layout") or "desktop"
         add(results, "browser_layout_selection", observed_mode == mode or args.baseline,
             browser=name, mode=mode, observed=observed_mode)
@@ -284,6 +331,8 @@ def main(argv=None):
     parser.add_argument("--origin", type=valid_origin, default="https://petnote.duckdns.org")
     parser.add_argument("--output", type=Path, default=ROOT / "tmp" / "qa" / "public-results.json")
     parser.add_argument("--browsers", nargs="+", choices=("chromium", "firefox", "webkit"), default=["chromium", "firefox"])
+    parser.add_argument("--mobile-4g", action="store_true",
+                        help="In Chromium mobile only: simulate 150 ms latency, 1.6 Mbps down, 0.75 Mbps up and 4x CPU slowdown.")
     parser.add_argument("--http-only", action="store_true")
     parser.add_argument("--oauth-flow", action="store_true", help="Start/cancel one OAuth attempt; creates session/rate-limit metadata only.")
     parser.add_argument("--baseline", "--allow-legacy-health-head", dest="baseline", action="store_true",

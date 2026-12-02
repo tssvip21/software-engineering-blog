@@ -20,7 +20,7 @@ from care.services.access import (
     require_manager,
     require_module,
 )
-from care.services.common import Conflict, bump, local_date
+from care.services.common import Conflict, bump, local_date, scheduled_instant
 
 
 def routine_snapshot(routine):
@@ -57,6 +57,8 @@ def require_routine_slot(member, item_id, day, module):
             (snap.get("end_date") and day.isoformat() > snap["end_date"]) or
             day.weekday() not in snap["weekdays"] or not any(i["id"] == str(item.pk) for i in snap["items"])):
         raise ValidationError("선택한 날짜에는 이 루틴이 없어요. 날짜를 다시 골라 주세요.")
+    if scheduled_instant(day, time.fromisoformat(snap["at"]), ZoneInfo(member.room.timezone)) is None:
+        raise ValidationError("방 시간대가 바뀌는 날이라 이 시각에는 일정이 없어요.")
     if not module_enabled_on(member.room, module, day):
         raise ValidationError("이 활동의 기능을 사용하지 않아 루틴도 잠시 멈췄어요.")
     return item
@@ -105,21 +107,59 @@ def save_routine(member, form, routine_id=None, *, _receipt=False):
     return routine
 
 
+def definitions(member, *, routine_id=None):
+    from care.modules import MODULES
+    from care.services import visible_modules
+
+    allowed = set(visible_modules(member))
+    routines = member.room.routines.prefetch_related("items").order_by("at", "name", "id")
+    if routine_id is not None:
+        routines = routines.filter(pk=routine_id)
+    rows = []
+    for routine in routines:
+        active = [item for item in routine.items.all() if item.active]
+        visible = [item for item in active if item.module in allowed]
+        if not visible:
+            continue
+        shared = len(active) == len(visible)
+        rows.append({"routine": routine, "name": routine.name if shared else "공유된 루틴 활동",
+                     "note": routine.note if shared else "", "modules": [MODULES[i.module].name for i in visible],
+                     "items": visible, "editable": member.can_manage})
+    return rows
+
+
+def link_candidates(member, item, day):
+    from care.inventory.supplies import visible_records
+    from care.reporting.stats import bounds
+
+    lower, upper = bounds(member.room, day, day)
+    candidates = Activity.objects.filter(
+        room=member.room, module=item.module, voided=False, status__in=("done", "active"),
+        occurred_at__gte=lower, occurred_at__lt=upper, routine_run__isnull=True,
+    ).select_related("author").order_by("-occurred_at", "-id")
+    if not member.can_manage:
+        candidates = candidates.filter(author=member)
+    return visible_records(member, candidates) if item.module == "inventory" else candidates
+
+
 @transaction.atomic
 def link_activity(member, item_id, day, activity_id):
     member = fresh_member(member)
     activity = Activity.objects.filter(pk=activity_id, room=member.room, voided=False, status__in=("done", "active")).first()
     if not activity:
         raise ValidationError("이 루틴에 연결할 기록이 없어요. 날짜와 활동을 확인해 주세요.")
-    require_module(member, activity.module)
+    from care.inventory.supplies import require_record_access
+    require_record_access(member, activity)
     if not can_edit_record(member, activity):
         raise PermissionDenied("직접 작성한 기록만 루틴에 연결할 수 있어요.")
     if activity.occurred_at.astimezone(ZoneInfo(member.room.timezone)).date() != day:
         raise ValidationError("루틴과 같은 날짜에 남긴 기록을 선택해 주세요.")
+    existing = RoutineRun.objects.filter(item_id=item_id, item__routine__room=member.room,
+                                         item__module=activity.module, date=day, activity=activity).first()
+    if existing:
+        return existing
     item = require_routine_slot(member, item_id, day, activity.module)
     slot, _ = RoutineRun.objects.get_or_create(item=item, date=day)
-    if slot.activity_id == activity.pk:
-        return slot
     if slot.activity_id or RoutineRun.objects.filter(activity=activity).exists():
         raise Conflict("이미 다른 기록이나 루틴과 연결돼 있어요. 기존 연결을 먼저 확인해 주세요.")
     slot.activity = activity

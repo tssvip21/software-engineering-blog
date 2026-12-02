@@ -1,7 +1,10 @@
+from uuid import uuid4
+
+from django.urls import reverse
 from django.core.exceptions import PermissionDenied, ValidationError
 
 from care import services
-from care.breeds import catalogue, reference_for, suggest_size
+from care.breeds import catalogue, picker_data, reference_for, suggest_size
 from care.forms import RoomForm
 from care.models import ModuleGroup
 from care.reporting.insights import context_for
@@ -57,6 +60,42 @@ class BreedTests(CareCase):
         form=self.room_form(breed_key="custom",subspecies="우리 동네 믹스")
         self.assertTrue(form.is_valid(),form.errors)
         self.assertEqual(form.cleaned_data["subspecies"],"우리 동네 믹스")
+
+    def test_changed_catalogue_names_and_free_text_on_a_profile_update(self):
+        known = (("dog-dachshund", "닥스훈트"), ("dog-akita", "아키타"), ("dog-cocker-spaniel", "코커 스패니얼"))
+        picker = {row["key"]: row for row in picker_data()}
+        for key, old_label in known:
+            self.assertIn(old_label, picker[key]["former_ko"])
+        cases = [(key, label, label, "") for key, label in known]
+        cases.extend([
+            ("dog-akita", "닥스훈트", "닥스훈트", "닥스훈트"),
+            ("dog-akita", "아키타", "입양 당시 품종 미상", "입양 당시 품종 미상"),
+            ("custom", "아키타", "아키타", "아키타"),
+        ])
+        url = reverse("api_v1:profile", args=[self.room.pk])
+        for old_key, stored, submitted, expected in cases:
+            with self.subTest(old_key=old_key, stored=stored, submitted=submitted):
+                type(self.room).objects.filter(pk=self.room.pk).update(breed_key=old_key, subspecies=stored)
+                before = self.client.get(url).json()["data"]
+                body = {**before["values"], "version": before["version"], "request_token": str(uuid4()),
+                        "breed_key": "mixed", "subspecies": submitted}
+                saved = self.client.post(url, body, content_type="application/json")
+                self.assertEqual(saved.status_code, 200, saved.content[:300])
+                after = self.client.get(url).json()["data"]["values"]
+                self.assertEqual((after["breed_key"], after["subspecies"]), ("mixed", expected))
+
+    def test_unavailable_weight_range_identifies_the_only_sex_in_the_source(self):
+        self.room.species, self.room.maturity = "cat", "adult"
+        for breed, missing, available, label in (("cat-russian-blue", "male", "female", "암컷"),
+                                                ("cat-norwegian-forest-cat", "female", "male", "수컷")):
+            self.room.breed_key = breed
+            for sex in (missing, ""):
+                self.room.sex = sex
+                result = reference_for(self.room)
+                self.assertFalse(result["available"])
+                self.assertIn(label + "의 성체 체중 범위만", result["message"])
+            self.room.sex = available
+            self.assertTrue(reference_for(self.room)["available"])
 
     def test_suggestions_use_species_specific_sources(self):
         self.assertEqual(suggest_size(catalogue()["dog-maltese"]), "small")

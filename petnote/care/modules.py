@@ -242,11 +242,33 @@ def _legacy_record_summary(module, payload):
 
 
 
+_PUBLIC_INPUT_KEYS = {key: frozenset(field.key for field in spec.fields) |
+                      {'routine_title', 'product_id', 'used_quantity', 'used_unit'} for key, spec in MODULES.items()}
+
+
+def record_input_payload(module, stored):
+    """Expose strictly scalar form inputs and safely read malformed historical metadata."""
+    if not isinstance(stored, dict):
+        return {}
+    result = stored
+    for key, value in stored.items():
+        if (key in _PUBLIC_INPUT_KEYS.get(module, ()) and isinstance(value, (list, dict))
+                or module == 'inventory' and key == 'item' and not isinstance(value, str)):
+            if result is stored:
+                result = stored.copy()
+            result.pop(key)
+        elif key in ('_provenance', '_schedule') and not isinstance(value, dict):
+            if result is stored:
+                result = stored.copy()
+            result[key] = {}
+    return result
+
+
 def payload_display(module,payload,*,status=None):
     from .reporting.display_values import display_payload
-    return display_payload(module,payload,status=status)
+    return display_payload(module,record_input_payload(module, payload),status=status)
 
 
 def record_summary(module,payload):
     from .reporting.display_values import summary
-    return summary(module,payload)
+    return summary(module,record_input_payload(module, payload))

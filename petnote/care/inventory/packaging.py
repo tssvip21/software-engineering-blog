@@ -30,7 +30,7 @@ def base_amount(pack):
 
 
 def receipt_text(pack):
-    if not pack or 'count' not in pack:return ''
+    if not isinstance(pack,dict) or 'count' not in pack or not isinstance(pack.get('label'),str):return ''
     return number(pack['count'],0)+' '+pack['label']
 
 

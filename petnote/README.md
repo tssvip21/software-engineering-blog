@@ -36,6 +36,7 @@ Python 3.13 개발 환경과 브라우저 설치 방법은 [개발·실행·백�
 
 | 위치 | 내용 |
 |---|---|
+| `care/api/`, `static/care/api-client.mjs` | 등록·기록·루틴·재고·통계의 v1 데이터 인터페이스와 브라우저 연결 모듈. [화면 연결 예제](docs/api/README.md) |
 | `care/views/`, `care/services/` | HTTP 요청 처리와 권한·기록·공간·루틴 업무 |
 | `care/inventory/`, `care/reporting/`, `care/presentation/` | 물품·재고, 통계, 화면에 전달할 데이터 |
 | `care/models.py`, `care/migrations/`, `care/tests/`, `config/` | DB 구조·서버 테스트·Django 설정 |

@@ -5,7 +5,9 @@ health score, or converts temporal proximity into a cause. Every plotted point
 and every suggested action retains the records that support it. Automatic routine
 entries are a separate source of provision settings, not actual observations.
 """
-from collections import Counter, defaultdict
+from bisect import bisect_right
+from collections import defaultdict
+from itertools import accumulate
 from datetime import datetime, time, timedelta
 from decimal import Decimal
 from statistics import median
@@ -21,6 +23,7 @@ from care.models import Activity
 from care.modules import MODULES, SELECTABLE_MODULES, compact
 from care.services.schedule import logical_module
 
+from .observations import completed_interval, food_group, measured_water_ml
 from .module_reports import MASS, chronology, eligible, mass_amount, value, weight_benchmarks, weight_observations
 from .stats import bounds, union_seconds
 
@@ -81,7 +84,24 @@ def clock_distance(a, b):
 def clock_center(values):
     # A circular medoid cannot turn 23:50 and 00:10 into noon.
     # Identical candidate times have identical costs. Keep first-occurrence order for ties.
-    pivot = min(dict.fromkeys(values), key=lambda x: sum(abs(clock_distance(y, x)) for y in values))
+    # Daily first-record times are observed to the second. On a doubled, sorted
+    # clock, a prefix sum gives the circular distance cost for each candidate.
+    if len(set(values)) <= 2:
+        pivot = min(dict.fromkeys(values), key=lambda x: sum(abs(clock_distance(y, x)) for y in values))
+    else:
+        seconds = {minute: int(round(minute * 60)) for minute in values}
+        ordered = sorted(seconds[minute] for minute in values)
+        count, full_day = len(ordered), 86400
+        doubled = ordered + [second + full_day for second in ordered]
+        totals = list(accumulate(doubled, initial=0))
+        def cost(minute):
+            second = seconds[minute]
+            start = bisect_right(ordered, second) - 1
+            end = start + count
+            split = bisect_right(doubled, second + full_day // 2, start, end)
+            return ((totals[split] - totals[start]) - second * (split - start)
+                    + (second + full_day) * (end - split) - (totals[end] - totals[split]))
+        pivot = min(seconds, key=cost)
     center = pivot + Decimal(str(median([clock_distance(x, pivot) for x in values])))
     return (center % 1440 + 1440) % 1440
 
@@ -109,6 +129,7 @@ class Context:
         self.by_id = {str(a.pk): a for a in rows}
         self.root = reverse("records", args=[self.room.pk])
         self.evidence_rows = {}
+        self.record_url_parts = None
         self.facts = []
         self.advice = []
 
@@ -122,6 +143,16 @@ class Context:
             query["modules"] = ",".join(sorted(modules))
         return self.root + "?" + urlencode(query)
 
+    def record_url(self, ident):
+        # Every evidence link uses the same room and UUID route. Resolve the
+        # active script/language prefix once, preserving any route suffix.
+        if self.record_url_parts is None:
+            url = reverse("record_detail", args=[self.room.pk, ident])
+            prefix, _, suffix = url.rpartition(ident)
+            self.record_url_parts = (prefix, suffix)
+        prefix, suffix = self.record_url_parts
+        return prefix + ident + suffix
+
     def evidence(self, ids):
         result = []
         for ident in unique(ids):
@@ -129,14 +160,15 @@ class Context:
             if a is None:
                 continue
             if ident not in self.evidence_rows:
-                self.evidence_rows[ident] = {"id": ident, "url": reverse("record_detail", args=[self.room.pk, a.pk]),
-                           "date": self.day(a).isoformat(), "module": logical_module(a.module),
+                self.evidence_rows[ident] = {"id": ident, "url": self.record_url(ident),
+                           "date": self.day(a).isoformat(), "occurred_at": a.occurred_at.astimezone(self.tz).isoformat(),
+                           "module": logical_module(a.module),
                            "label": MODULES[a.module].name, "source": source(a)}
             result.append(self.evidence_rows[ident])
         return result
 
     def card(self, key, title, *, ids=(), series=None, breakdown=None, state="insufficient",
-             value_text="—", unit="", change="비교할 기록이 더 필요해요", summary="", kind="line",
+             value_text="—", raw_value=None, unit="", change="비교할 기록이 더 필요해요", summary="", kind="line",
              facts=(), events=None, modules=()):
         ids = unique(ids)
         recent_days = {self.day(self.by_id[i]) for i in ids if i in self.by_id and self.start <= self.day(self.by_id[i]) <= self.end}
@@ -153,7 +185,7 @@ class Context:
                 if n is not None:
                     bars.append({"label": fact["label"], "value": float(n), "unit": fact["unit"],
                                  "group": fact["key"], "period": period})
-        return {"key": key, "title": title, "label": title, "value": value_text, "unit": unit,
+        return {"key": key, "title": title, "label": title, "value": value_text, "raw_value": float(raw_value) if raw_value is not None else None, "unit": unit,
                 "change": change, "comparison": change, "summary": summary, "state": state, "status": state,
                 "has_data": bool(ids), "chart_kind": kind, "series": series, "breakdown": breakdown or [],
                 "chart": {"kind": kind, "points": series, "series": series, "bars": bars,
@@ -237,18 +269,14 @@ def interval_fact(ctx, rows, key, label, *, family="activity"):
     partial_days = set()
     missing = 0
     for a in rows:
-        minutes = value(a.payload.get("minutes"))
-        if not actual_time(a, ctx.tz) or minutes is None or a.payload.get("_entry_kind") == "schedule":
-            if a.payload.get("_entry_kind") != "schedule":
-                missing += 1
-                partial_days.add(ctx.day(a))
+        if a.payload.get("_entry_kind") == "schedule":
             continue
-        begin = a.occurred_at.timestamp()
-        finish = a.ended_at.timestamp() if a.ended_at else begin + float(minutes) * 60
-        if finish > ctx.now.timestamp() or finish <= begin:
+        interval = completed_interval(a, ctx.now)
+        if not actual_time(a, ctx.tz) or interval is None:
             missing += 1
             partial_days.add(ctx.day(a))
             continue
+        begin, finish = interval
         begin, finish = max(begin, ctx.lower.timestamp()), min(finish, ctx.upper.timestamp())
         if finish <= begin:
             continue
@@ -295,7 +323,7 @@ def quantitative_facts(ctx):
                         continue
                     products = defaultdict(list)
                     for a in subset:
-                        identity = str(a.payload.get("product_id") or a.payload.get("food_name") or "제품 미상") if unit == "piece" else ""
+                        identity = food_group(a) if unit == "piece" else ""
                         products[identity].append(a)
                     for identity, product_rows in sorted(products.items()):
                         product_label = str(product_rows[-1].payload.get("food_name") or "제품 미상")
@@ -348,10 +376,7 @@ def quantitative_facts(ctx):
         interval_fact(ctx, rest, "rest_time", "직접 관찰한 수면·휴식", family="rest")
     measured = [a for a in ctx.actual_window if a.module == "water" and a.payload.get("kind") == "measured"]
     if measured:
-        def water(a):
-            n, u = value(a.payload.get("amount")), a.payload.get("unit")
-            return n * (1000 if u == "l" else 1) if n is not None and u in ("ml", "l") else None
-        rows_fact(ctx, "water_measured", "직접 측정한 음수", "ml", measured, water,
+        rows_fact(ctx, "water_measured", "직접 측정한 음수", "ml", measured, measured_water_ml,
                   family="water", modules={"water"})
     responses = defaultdict(list)
     environments = defaultdict(list)
@@ -456,7 +481,7 @@ def balance_card(ctx):
     shown = compact(primary["recent"]["value"]) if primary else "—"
     ids = unique(i for f in facts for i in f["ids"])
     out = ctx.card("balance", "생활 균형", ids=ids, series=fact_series(primary) if primary else [],
-                   breakdown=[fact_breakdown(f) for f in facts], state=state, value_text=shown,
+                   breakdown=[fact_breakdown(f) for f in facts], state=state, value_text=shown, raw_value=primary["recent"]["value"] if primary else None,
                    unit=primary["unit"] if primary else "", change=change, summary=summary, kind="bars",
                    facts=facts, modules=set().union(*(f["modules"] for f in facts)) if facts else set())
     out["chart"]["label"] = primary["label"] if primary else "기록된 생활량"
@@ -517,8 +542,7 @@ def weight_card(ctx, benchmarks=None):
     if not chart_values:
         chart_values = values[-2:]
     ids = [str(a.pk) for a, _ in chart_values] + score_ids
-    if previous:
-        ids += [str(previous.pk), str(latest.pk)]
+    ids += [entry["id"] for entry in benchmarks["recent_measurements"]]
     change = (signed(delta) + " kg") if delta is not None else "측정 1회"
     summary = f"{ctx.day(latest).strftime('%m.%d')} 측정값이에요."
     if previous:
@@ -539,13 +563,10 @@ def weight_card(ctx, benchmarks=None):
         for a in ctx.actual:
             if a.module not in ACTIVITY or not actual_time(a, ctx.tz):
                 continue
-            minutes = value(a.payload.get("minutes"))
-            if minutes is None:
+            interval = completed_interval(a, ctx.now)
+            if interval is None:
                 continue
-            begin = a.occurred_at.timestamp()
-            finish = a.ended_at.timestamp() if a.ended_at else begin + float(minutes) * 60
-            if finish > ctx.now.timestamp():
-                continue
+            begin, finish = interval
             clipped = max(begin, previous.occurred_at.timestamp()), min(finish, latest.occurred_at.timestamp())
             if clipped[1] > clipped[0]:
                 activity_intervals.append(clipped)
@@ -559,7 +580,7 @@ def weight_card(ctx, benchmarks=None):
     state = "unchanged" if trend == "unchanged" else "ready" if len(values) >= 3 else "partial"
     out = ctx.card("weight", "체중 변화", ids=ids,
                    series=[point(ctx.day(a), v, [str(a.pk)], group="weight", unit="kg") for a, v in chart_values],
-                   breakdown=breakdown, state=state, value_text=compact(n), unit="kg", change=change, summary=summary,
+                   breakdown=breakdown, state=state, value_text=compact(n), raw_value=n, unit="kg", change=change, summary=summary,
                    modules={"weight"} | {a.module for a in ctx.actual_window if a.module in FOOD + ACTIVITY})
     out["weight_benchmarks"] = benchmarks
     out["changes"] = [trend]
@@ -568,13 +589,11 @@ def weight_card(ctx, benchmarks=None):
     out["chart"]["comparisons"] = [{"key": "weight", "label": "실측 체중",
                                     "before": float(old) if old is not None else None, "recent": float(n),
                                     "unit": "kg", "basis": "직전·최근 실제 측정", "comparable": previous is not None}]
-    if len(values) >= 3:
-        last = values[-3:]
-        directions = [direction(a[1], b[1]) for a, b in zip(last, last[1:])]
-        if len({ctx.day(a) for a, _ in last}) == 3 and len(set(directions)) == 1 and directions[0] in ("increase", "decrease") and ctx.day(latest) >= ctx.start:
-            ctx.suggest("review_weight_measurements",
-                        "체중이 여러 측정에서 " + ("늘었어요." if directions[0] == "increase" else "줄었어요.") + " 측정 조건이 같았는지 확인하고, 그 사이 급여·활동 기록을 함께 살펴봐 주세요.",
-                        [str(a.pk) for a, _ in last], ("weight", "balance"), priority=4)
+    three_day_direction = benchmarks["recent_change"]["three_day_direction"]
+    if three_day_direction in ("increase", "decrease") and ctx.day(latest) >= ctx.start:
+        ctx.suggest("review_weight_measurements",
+                    "체중이 여러 측정에서 " + ("늘었어요." if three_day_direction == "increase" else "줄었어요.") + " 측정 조건이 같았는지 확인하고, 그 사이 급여·활동 기록을 함께 살펴봐 주세요.",
+                    [entry["id"] for entry in benchmarks["recent_measurements"]], ("weight", "balance"), priority=4)
     return out
 
 
@@ -651,6 +670,7 @@ def timing_card(ctx):
                    value_text=clock_text(lead["recent"]["value"]) if lead and lead["recent"]["value"] is not None else "—",
                    unit="시각", change=change, summary=summary, kind="line", facts=facts + ([gap_fact] if gap_fact else []),
                    modules=set(groups))
+    out["time_minutes"] = float(lead["recent"]["value"]) if lead and lead["recent"]["value"] is not None else None
     out["chart"]["label"] = lead["label"] if lead else "첫 실제 기록 시각"
     out["coverage"].update(excluded_scheduled_times=excluded, meal_interval_days=len(gaps))
     out["changes"] = ["time"] if changed or spread_changed or (gap_fact and gap_fact["comparable"] and gap_fact["direction"] != "unchanged") else ["unchanged"] if state == "unchanged" else ["insufficient"]
@@ -758,7 +778,7 @@ def condition_card(ctx):
         change = "관찰 비율 변화"
         summary += " " + " · ".join(f["label"] + (" 증가" if f["direction"] == "increase" else " 감소") for f in shifts[:2]) + "."
     out = ctx.card("condition", "몸 상태", ids=ids, series=series, breakdown=[fact_breakdown(f) for f in facts + supplemental],
-                   state=state, value_text=value_text, unit=unit, change=change, summary=summary, kind="timeline",
+                   state=state, value_text=value_text, raw_value=int(value_text) if unit in ("건", "일") else None, unit=unit, change=change, summary=summary, kind="timeline",
                    facts=facts + supplemental, events=events, modules={a.module for a in ctx.actual_window if a.module in ("toilet", "observation", "shedding", "play", "training", "environment")})
     out["observation_grid"] = observation_grid
     out["chart"]["unit"] = "종류"
@@ -792,7 +812,9 @@ def event_kind(a):
 def care_card(ctx):
     events = [(a, event_kind(a)) for a in ctx.actual_window if ctx.start <= ctx.day(a) <= ctx.end]
     events = [(a, k) for a, k in events if k]
-    counts = Counter(ctx.day(a) for a, _ in events)
+    event_ids_by_day = defaultdict(list)
+    for activity, _ in events:
+        event_ids_by_day[ctx.day(activity)].append(str(activity.pk))
     ids = [str(a.pk) for a, _ in events]
     timeline = [{"date": ctx.day(a).isoformat(), "label": str(a.payload.get("routine_title") or a.payload.get("detail") or a.note or MODULES[a.module].name)[:150],
                  "kind": k, "ids": [str(a.pk)], "module": a.module} for a, k in events]
@@ -844,8 +866,9 @@ def care_card(ctx):
     for f in paired:
         ids += f["ids"]
     out = ctx.card("care", "돌봄 변화", ids=ids,
-                   series=[point(day, n, [str(a.pk) for a, _ in events if ctx.day(a) == day], group="care", unit="건") for day, n in sorted(counts.items())],
-                   breakdown=[fact_breakdown(f) for f in paired[:4]], state=state, value_text=str(len(events)), unit="건",
+                   series=[point(day, len(day_ids), day_ids, group="care", unit="건")
+                           for day, day_ids in sorted(event_ids_by_day.items())],
+                   breakdown=[fact_breakdown(f) for f in paired[:4]], state=state, value_text=str(len(events)), raw_value=len(events), unit="건",
                    change=change, summary=summary, kind="timeline", facts=paired, events=timeline,
                    modules={a.module for a, _ in events})
     out["event"] = {"id": str(selected.pk), "kind": kind, "date": event_day.isoformat(), "window_days": span}
