@@ -29,7 +29,27 @@ class ReportHistoryTests(CareCase):
         with patch.object(Activity, "from_db", wraps=Activity.from_db) as loaded:
             actual = build_report(member, days, end=end)
         self.assertEqual(actual, expected)
+        self.assertEqual(build_report(member, days, end=end, integrated_only=True)["integrated"],
+                         expected["integrated"])
         return actual, loaded.call_count
+
+    def test_integrated_only_omits_distant_stock_but_keeps_visible_window_coverage(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        for offset in range(100, 125):
+            self.record("inventory", offset, movement="in", item="historical", quantity="1", unit="piece")
+        self.record("inventory", 1, movement="in", item="visible", quantity="2", unit="piece")
+        self.record("medication", 1, result="given")
+        self.record("walk", 1, minutes="20")
+        for member in (self.owner, self.guest):
+            with self.subTest(role=member.role):
+                full = build_report(member, end=self.end)
+                with CaptureQueriesContext(connection) as sql, patch.object(Activity, "from_db", wraps=Activity.from_db) as loaded:
+                    compact = build_report(member, end=self.end, integrated_only=True)
+                self.assertEqual(compact["integrated"], full["integrated"])
+                self.assertLessEqual(loaded.call_count, 3)
+                self.assertFalse(any('"care_routine"' in item["sql"] for item in sql.captured_queries))
 
     def test_old_unlinked_daily_records_do_not_grow_materialization(self):
         at = datetime.combine(self.end-timedelta(days=200), time(12), ZoneInfo(self.room.timezone))
@@ -85,6 +105,48 @@ class ReportHistoryTests(CareCase):
         self.assertEqual(len(result["weight_interval"]["notes"]), 2)
         card = result["integrated"]["cards"][0]
         self.assertTrue(any(part["label"] == "두 측정 사이 겹침을 뺀 활동" for part in card["breakdown"]))
+
+    def test_recent_measurements_with_no_scores_skip_older_unscored_weights(self):
+        for offset in range(40, 80):
+            self.record("weight", offset, weight="8", unit="kg")
+        for offset in (2, 4, 6):
+            self.record("weight", offset, weight="8.1", unit="kg")
+        self.record("weight", 150, weight="8", unit="kg", bcs=5, bcs_by="guardian")
+        self.record("weight", 100, weight="invalid", unit="kg", bcs="4")
+        for score in (None, False, "", 0):
+            self.record("weight", 90, weight="8", unit="kg", bcs=score)
+        report, loaded = self.assert_matches_history()
+        self.assertLessEqual(loaded, 5)
+        self.assertEqual(report["bcs_card"]["score"], 4)
+        integrated_weight = report["integrated"]["cards"][0]
+        score = next(row for row in integrated_weight["breakdown"] if row["label"] == "직접 평가한 체형")
+        self.assertEqual(score["value"], "5")
+
+    def test_legacy_incomplete_weight_keeps_real_measurement_and_separate_bcs(self):
+        from django.core.management import call_command
+        from care.reporting.stats import get_statistics
+        from care.presentation.dashboard import board_records
+
+        call_command("seed_references", verbosity=0)
+        real = self.record("weight", 150, weight="8000", unit="g", bcs="5")
+        for offset in range(10, 20):
+            self.record("weight", offset, weight="unmeasured", unit="kg", bcs="unknown")
+        self.record("weight", 0, unit="kg")
+        self.record("weight", 1, weight="500", unit="unknown")
+        self.record("weight", 2, weight="0", unit="kg")
+        self.record("weight", -1, weight="99", unit="kg")
+        start, end = self.end-timedelta(days=6), self.end
+        for member in (self.owner, self.guest):
+            with self.subTest(role=member.role):
+                full = list(Activity.objects.filter(room=self.room))
+                bounded = board_records(member, end, module="weight")
+                expected = get_statistics(self.room, "weight", start, end, all_records=full, member=member)
+                self.assertEqual(expected["primary"], "8")
+                self.assertEqual(expected["measurement_date"], real.occurred_at.date())
+                self.assertEqual(expected["reference"]["value"], "5")
+                self.assertEqual(get_statistics(self.room, "weight", start, end, member=member), expected)
+                self.assertEqual(get_statistics(self.room, "weight", start, end, all_records=bounded, member=member), expected)
+                self.assertIsNone(get_statistics(self.room, "weight", start, end, all_records=[], member=member).get("measurement_date"))
 
     def test_opening_stocktakes_unknown_links_and_unlinked_food_keep_the_same_ledger(self):
         self.record("inventory", 300, item="사료", movement="in", quantity="1000", unit="g")

@@ -9,8 +9,8 @@
 :root{
   --page:#FFFFFF; --side:#F9FAFB; --surface:#FFFFFF; --fill:#F2F4F6; --fill-2:#F9FAFB;
   --line:#E5E8EB; --line-soft:#EEF0F2; --line-strong:#D1D6DB;
-  --ink:#191F28; --ink-2:#4E5968; --ink-3:#8B95A1; --ink-4:#B0B8C1;
-  --primary:#2EAA68; --primary-hover:#25935A; --on-primary:#FFFFFF;
+  --ink:#191F28; --ink-2:#4E5968; --ink-3:#606B78; --ink-4:#65707D;
+  --primary:#1C7E4D; --primary-hover:#176D42; --on-primary:#FFFFFF;
   --select:#E4F6EB; --select-ink:#1D7A49; --select-icon:#2EAA68;
   --quick-bg:#E4F6EB; --quick-fg:#1D7A49; --quick-hover:#D3EFDE;
   --highlight:#E4F6EB;
@@ -19,7 +19,7 @@
   --activity:#6B7684; --activity-soft:#F2F4F6;
   --wellbeing:#6B7684; --wellbeing-soft:#F2F4F6;
   --living:#6B7684; --living-soft:#F2F4F6;
-  --danger:#E0384B; --danger-soft:#FDECEE; --warn:#9A5B00; --warn-soft:#FFF3DA;
+  --danger:#C83143; --danger-soft:#FDECEE; --warn:#9A5B00; --warn-soft:#FFF3DA;
   --toast:#191F28; --toast-link:#8EE0B4; --toast-muted:#B0B8C1;
   --scrim:rgba(25,31,40,.42); --ring:rgba(46,170,104,.24);
   --page-glass:rgba(255,255,255,.88);

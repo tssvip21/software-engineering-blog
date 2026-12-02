@@ -8,6 +8,7 @@
 | [개발·실행·백업](development.md) | Docker·Python 실행, 시연 데이터 분리, 설치, 백업과 복원 |
 | [자동 검사와 CI](testing.md) | 서버·브라우저·도구 검사, Docker 통합 검증, 결과 확인 |
 | [성능 비교](performance-review.md) | 로그인 화면 8개·12개의 변경 전후 응답시간과 공개 첫 화면의 레이아웃 측정 |
+| [12월 2일 운영·성능 검수](operations-review.md) | 백업 복원, 최소 권한 정비, 동시 접속·첫 진입·통계 검증 |
 | [운영 점검 기록](deployment-review.md) | 운영 도메인·CI·예약 실행·접근 권한·복원 검증 범위 |
 | [모바일 탐색](navigation.md) | 메뉴 구분, 플로팅 하단바, 전체 메뉴와 접근성 |
 | [데이터 관계와 통계](data-and-statistics.md) | 실제 외래 키, 모듈 18개의 저장 경로와 다섯 통계 카드의 계산 기준 |

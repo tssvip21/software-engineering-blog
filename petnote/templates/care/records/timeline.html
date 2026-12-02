@@ -3,7 +3,7 @@
 <nav class="pn-seg" aria-label="기록 보기 방식"><a href="{{ back_to_today }}" aria-current="page">하루별</a><a href="{{ list_url }}?view=list">전체 목록</a></nav>
 <nav class="pn-week" aria-label="날짜 고르기">
   <a class="pn-week-step" href="{{ prev_week }}" aria-label="지난주">{% icon 'back' %}</a>
-  {% for d in week %}<a href="{{ d.url }}" class="{% if d.selected %}is-selected{% endif %}{% if d.future %} is-future{% endif %}{% if d.today %} is-today{% endif %}" {% if d.selected %}aria-current="date"{% endif %} aria-label="{{ d.date|date:'n월 j일' }} {{ d.weekday }}요일"><span>{{ d.weekday }}</span><b>{{ d.date|date:'j' }}</b></a>{% endfor %}
+  {% for d in week %}<a href="{{ d.url }}" class="{% if d.selected %}is-selected{% endif %}{% if d.future %} is-future{% endif %}{% if d.today %} is-today{% endif %}" {% if d.selected %}aria-current="date"{% endif %} title="{{ d.date|date:'n월 j일' }} {{ d.weekday }}요일"><span>{{ d.weekday }}</span><b>{{ d.date|date:'j' }}</b></a>{% endfor %}
   {% if next_week %}<a class="pn-week-step" href="{{ next_week }}" aria-label="다음 주">{% icon 'arrow' %}</a>{% else %}<span class="pn-week-step" aria-hidden="true"></span>{% endif %}
 </nav>
 {% if people|length > 1 %}<nav class="pn-chips" aria-label="기록한 사람">
