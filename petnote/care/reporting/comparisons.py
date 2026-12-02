@@ -17,6 +17,7 @@ from ..models import Activity
 from ..modules import MODULES, SELECTABLE_MODULES, compact
 from ..services import local_date, visible_modules
 from .stats import get_statistics
+from .observations import walk_distance_km
 
 METRICS = {
     "weight": ("weight", "체중", "kg", "scale"),
@@ -41,8 +42,7 @@ def measurement(activity, key):
         value = valid_number(payload.get("weight"), positive=True)
         factor = {"kg": Decimal(1), "g": Decimal(".001"), "lb": Decimal(".45359237")}.get(payload.get("unit"))
     elif key == "walk_distance":
-        value = valid_number(payload.get("distance"))
-        factor = {"km": Decimal(1), "m": Decimal(".001")}.get(payload.get("distance_unit"))
+        return walk_distance_km(activity)
     else:
         value, factor = valid_number(payload.get("minutes")), Decimal(1)
     return value * factor if value is not None and factor is not None else None

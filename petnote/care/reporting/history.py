@@ -14,7 +14,7 @@ def possible_older_interval(cutoff):
     The UTC subtraction is independent of local daylight-saving transitions.
     """
     one_day_before = cutoff.astimezone(timezone.utc) - timedelta(days=1)
-    return (Q(occurred_at__gte=one_day_before) | Q(payload__minutes__isnull=True) | Q(payload__minutes=None)
+    return (Q(occurred_at__gte=one_day_before) | Q(ended_at__gt=cutoff) | Q(payload__minutes__isnull=True) | Q(payload__minutes=None)
             | ~Q(payload__minutes__regex=r"^[0-9]{1,3}([.][0-9]+)?$"))
 
 
@@ -146,7 +146,7 @@ def report_records(query, *, room, enabled, start, end, days, now, today, weight
         if integrated_only:
             needed |= Q(module="sleep", occurred_at__gte=rest_lower, occurred_at__lt=upper)
         else:
-            needed |= Q(module="sleep") & possible_older_interval(rest_lower)
+            needed |= Q(module="sleep", occurred_at__lt=upper) & possible_older_interval(rest_lower)
     if "inventory" in enabled and not integrated_only:
         # The ledger needs opening balances, earlier stocktakes and unknown use.
         # An unlinked meal never becomes stock usage retroactively. Keep malformed

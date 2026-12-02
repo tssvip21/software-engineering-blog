@@ -3,11 +3,12 @@ import json
 from collections import defaultdict
 from decimal import Decimal
 from itertools import islice
+from functools import cached_property
 from urllib.parse import urlencode
 
 from django import forms
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db.models import Q
+from django.db.models import BooleanField, Func, Q
 from django.urls import reverse
 
 from care import services
@@ -20,6 +21,8 @@ FOOD=('meal','treat','both')
 PRIVATE=('supp','medicine')
 CATEGORIES=(('meal','사료'),('treat','간식'),('both','사료·간식 공용'),('supp','영양제'),('medicine','약·구충제'),('hygiene','위생용품'),('supply','생활 소모품'))
 USES={'medication':('supp','medicine'),'hygiene':('hygiene',),'cleaning':('hygiene','supply')}
+RECORD_MODULE = {'meal':'meal', 'treat':'treat', 'both':'meal', 'supp':'medication', 'medicine':'medication',
+                 'hygiene':'hygiene', 'supply':'cleaning'}
 USE_MODULES=tuple(USES)
 STOCK_MODULES=('inventory','meal','treat',*USE_MODULES)
 USE_UNITS=(('g','g'),('mg','mg'),('kg','kg'),('ml','ml'),('l','L'),('piece','개'))
@@ -35,6 +38,22 @@ def visible_products(member):
     return q if can_see_private(member) else q.exclude(category__in=PRIVATE)
 
 
+class _StockHasTextName(Func):
+    """Both supported databases can check the JSON type before returning an inventory row."""
+    output_field = BooleanField()
+
+    def as_sqlite(self, compiler, connection, **extra):
+        return self.as_sql(compiler, connection, template="(JSON_TYPE(%(expressions)s, '$.item') = 'text')")
+
+    def as_postgresql(self, compiler, connection, **extra):
+        return self.as_sql(compiler, connection, template="(jsonb_typeof(%(expressions)s -> 'item') = 'string')")
+
+
+def _stock_name(payload):
+    item = payload.get('item') if isinstance(payload, dict) else None
+    return inventory_ledger.normalized_item(item) if isinstance(item, str) else ''
+
+
 def hidden_stock_names(member):
     if can_see_private(member):return set()
     names=set(Product.objects.filter(room=member.room,category__in=PRIVATE).exclude(stock_item='').values_list('stock_item',flat=True))
@@ -43,10 +62,12 @@ def hidden_stock_names(member):
                   | (Q(module='inventory') & (Q(payload__has_key='_supply_private') | Q(payload__has_key='_supply'))))
     for row in Activity.objects.filter(candidates, room=member.room).values('module', 'payload'):
         p=row['payload']
+        if not isinstance(p, dict):
+            continue
         stock, supply = p.get('_stock'), p.get('_supply')
-        if row['module']=='medication' and isinstance(stock,dict) and stock.get('item'):names.add(stock['item'])
+        if row['module']=='medication' and isinstance(stock,dict) and _stock_name(stock):names.add(_stock_name(stock))
         if row['module']=='inventory' and (p.get('_supply_private') or isinstance(supply,dict) and supply.get('category') in PRIVATE):
-            if p.get('item'):names.add(p['item'])
+            if _stock_name(p):names.add(_stock_name(p))
     return {inventory_ledger.normalized_item(name) for name in names}
 
 
@@ -55,36 +76,61 @@ def record_visible(member, record, *, hidden_names=None):
         return False
     if record.module not in services.visible_modules(member):
         return False
-    if record.module != "inventory":
+    if record.module != "inventory" or can_see_private(member):
         return True
     if hidden_names is None:
         hidden_names = hidden_stock_names(member)
-    return inventory_ledger.normalized_item(record.payload.get("item")) not in hidden_names
+    name = _stock_name(record.payload)
+    return bool(name) and name not in hidden_names
+
+
+def revision_visible(member, activity, revision, *, hidden_names):
+    """A public current record can contain formerly private inventory snapshots."""
+    if activity.module != 'inventory' or can_see_private(member):
+        return True
+    for snapshot in (revision.before, revision.after):
+        if not snapshot:
+            continue
+        payload = snapshot.get('payload') if isinstance(snapshot, dict) else None
+        name = _stock_name(payload)
+        if not name:
+            return False
+        supply = payload.get('_supply')
+        if (payload.get('_supply_private') or isinstance(supply, dict) and supply.get('category') in PRIVATE
+                or name in hidden_names):
+            return False
+    return True
 
 
 def visible_records(member, query, *, hidden_names=None):
     if not member.active:
         return query.none()
     query = query.filter(room_id=member.room_id, module__in=services.visible_modules(member))
+    if can_see_private(member):
+        return query
+    # An unclassifiable historic stock name must not be treated as public.
+    query = query.filter(~Q(module='inventory') | (Q(_StockHasTextName('payload')) & Q(payload__item__regex=r'\S')))
     names = hidden_stock_names(member) if hidden_names is None else hidden_names
     if not names:
         return query
     hidden=[row['pk'] for row in query.filter(module='inventory').values('pk','payload')
-            if inventory_ledger.normalized_item(row['payload'].get('item')) in names]
+            if _stock_name(row['payload']) in names]
     return query.exclude(pk__in=hidden)
 
 
 def filter_rows(member, rows, *, hidden_names=None):
     allowed = set(services.visible_modules(member))
     hidden = hidden_names
+    restricted = not can_see_private(member)
     visible = []
     for row in rows:
         if row.room_id != member.room_id or row.module not in allowed:
             continue
-        if row.module == "inventory":
+        if restricted and row.module == "inventory":
             if hidden is None:
                 hidden = hidden_stock_names(member)
-            if inventory_ledger.normalized_item(row.payload.get("item")) in hidden:
+            name = _stock_name(row.payload)
+            if not name or name in hidden:
                 continue
         visible.append(row)
     return visible
@@ -163,8 +209,13 @@ class SupplyForm(ProductForm):
         self.fields['stock_unit'].choices=[('','선택'),('g','내용물 무게 (g)'),('ml','내용물 부피 (ml)'),('piece','물품 개수')]
         self.fields['stock_unit'].help_text='조금씩 덜어 쓰면 무게·부피, 통째로 쓰면 개수로 관리해요. 입고할 때는 등록한 포장 개수로도 적을 수 있어요.'
         self.fields['source'].required=False
-        self.stock_names=sorted({a.payload.get('item','') for a in visible_records(member,Activity.objects.filter(room=member.room,module='inventory',voided=False)) if a.payload.get('item')})
         self.order_fields(['name','brand','category','notes','package_label','package_amount','package_unit','track_stock','stock_item','stock_unit','energy','energy_basis','grams_per_piece','protein','protein_kind','fat','fat_kind','source','active','version','request_token'])
+
+    @cached_property
+    def stock_names(self):
+        records = Activity.objects.filter(room=self.member.room, module="inventory", voided=False)
+        names = visible_records(self.member, records).order_by().values_list("payload__item", flat=True).distinct()
+        return sorted(name for name in names if isinstance(name, str) and name)
 
     def clean(self):
         # Avoid demanding nutrition facts for non-food items, including forged hidden values.
@@ -215,7 +266,7 @@ def save_supply(member,form,instance=None):
         services.require_manager(actor)
         item=services.save_product(actor,form,instance.pk if instance else None,_receipt=True)
         return {'id':str(item.pk),'version':item.version,'changed':True}
-    return apply_once(member,form,'supply.save',save)
+    return apply_once(member,form,'supply.save',save,resource=str(instance.pk) if instance else 'new',manager_only=True)
 
 
 def install_record_fields(form):
@@ -231,15 +282,20 @@ def install_record_fields(form):
     # The selector and its client metadata describe the same request-time list.
     # Keep the queryset for live field validation, but do not read it again just
     # to render choices or find the selected product.
-    catalogue = list(q.order_by('name'))
-    field = form.fields['product']
-    field.choices = [('', field.empty_label), *[(str(p.pk), field.label_from_instance(p)) for p in catalogue]]
-    form.fields['product'].widget.attrs['data-supply-module']=key
     from care.inventory import packaging
-    form.fields['product'].widget.attrs['data-supply-options']=json.dumps([{'id':str(p.pk),'name':p.name,'stock_item':p.stock_item,'stock_unit':p.stock_unit,'package':packaging.info(p)} for p in catalogue],ensure_ascii=False)
     if original and 'product' not in form.initial:form.initial['product']=original
     selected=form.data.get('product') if form.is_bound else form.initial.get('product')
-    product=next((p for p in catalogue if str(p.pk) == str(selected)), None)
+    if form.catalogue_picker:
+        catalogue = list(q.order_by('name', 'pk'))
+        field = form.fields['product']
+        field.choices = [('', field.empty_label), *[(str(p.pk), field.label_from_instance(p)) for p in catalogue]]
+        field.widget.attrs['data-supply-module']=key
+        field.widget.attrs['data-supply-options']=json.dumps([{'id':str(p.pk),'name':p.name,'stock_item':p.stock_item,'stock_unit':p.stock_unit,'package':packaging.info(p)} for p in catalogue],ensure_ascii=False)
+        product=next((p for p in catalogue if str(p.pk) == str(selected)), None)
+    else:
+        # JSON clients page choices separately. Only a selected item can supply
+        # form defaults or a package conversion for this request.
+        product=q.filter(pk=selected).first() if _uuid(selected) else None
     if product and form.is_bound:
         data=form.data.copy()
         if key=='inventory' and not data.get('item'):data['item']=product.stock_item
@@ -262,10 +318,11 @@ def install_record_fields(form):
                 form.initial.update(quantity=oldpack['count'],unit='package',minimum=oldpack.get('minimum_count'))
         if oldpack and pack is oldpack:
             form.package_previous_payload=previous.payload
-            choices=json.loads(form.fields['product'].widget.attrs['data-supply-options'])
-            for choice in choices:
-                if choice['id']==pack['product_id']:choice['package']=pack
-            form.fields['product'].widget.attrs['data-supply-options']=json.dumps(choices,ensure_ascii=False)
+            if form.catalogue_picker:
+                choices=json.loads(form.fields['product'].widget.attrs['data-supply-options'])
+                for choice in choices:
+                    if choice['id']==pack['product_id']:choice['package']=pack
+                form.fields['product'].widget.attrs['data-supply-options']=json.dumps(choices,ensure_ascii=False)
         form.initial['package_version']=pack['version'] if pack else None
         form.fields['quantity'].help_text='포장 개수를 선택하면 등록한 용량으로 환산해 한 번만 재고에 반영해요. 개봉한 잔량은 무게·부피로 직접 적어 주세요.'
         form.fields['minimum'].help_text='위에서 고른 단위 기준이에요. 포장 개수라면 포장 수 기준으로 환산해요.'

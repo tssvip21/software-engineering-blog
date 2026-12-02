@@ -70,6 +70,7 @@ def exercise(browser, passed, failed, flows):
     flows.check_history(page, root, saved, passed)
     flows.check_sharing(browser, page, root, saved, passed)
     for label, check in [
+        ("브라우저 데이터 API와 재시도", lambda: api_client_workflow(browser, cookie, flows, passed)),
         ("폼 저장 응답과 이동 횟수", lambda: dirty_form_redirects(browser, passed)),
         ("구성원 창 재열기에서 늦은 응답 무시", lambda: member_panel_race(page, root, flows)),
         ("화면 갱신 뒤 오늘 시간 막대 계속 진행", lambda: day_bar_refresh(browser, root, cookie, flows)),
@@ -90,6 +91,58 @@ def exercise(browser, passed, failed, flows):
     flows.check_summary(page, root, passed)
     assert not errors, errors
     page.close()
+
+
+def api_client_workflow(browser, cookie, flows, passed):
+    """Exercise the shipped client on a disposable pet, without consulting rendered forms."""
+    context = browser.new_context(locale="ko-KR", timezone_id="Asia/Seoul")
+    context.add_cookies([cookie])
+    page = context.new_page()
+    try:
+        page.goto(flows.BASE + "/")
+        assert page.evaluate("""async () => {
+            const {createPetnoteClient} = await import('/static/care/api-client.mjs');
+            window.careApi = createPetnoteClient();
+            return (await careApi.session()).identity === 'account';
+        }""")
+        # Model an open tab whose CSRF cookie has expired. The POST is retried only after csrf_failed.
+        import re
+        context.clear_cookies(name=re.compile("csrf"))
+        codes = []
+        page.on("response", lambda response: codes.append(response.status) if response.url.endswith("/api/v1/rooms/") else None)
+        result = page.evaluate("""async () => {
+            const api = window.careApi;
+            const form = await api.get(await api.href('room-create-schema'));
+            const values = Object.fromEntries(form.fields.filter(f => f.initial != null).map(f => [f.name, f.initial]));
+            const create = {...values, name: 'API 검사 고양이', species: 'cat', breed_key: 'cat-korean-shorthair',
+                            use_defaults: true, maturity: 'adult'};
+            const rooms = await api.href('rooms');
+            const room = await api.post(rooms, create);
+            const retry = await api.post(rooms, create);
+            const link = name => api.href(name, {room_id: room.id});
+            const profile = await api.get(await link('profile'));
+            const weight = await api.post(await link('records'), {
+                module:'weight', request_token:crypto.randomUUID(), fields:{
+                    occurred_at:new Date().toISOString(), status:'done', weight:'4.8', unit:'kg'}
+            });
+            const updated = await api.get(await api.href('record', {room_id:room.id, record_id:weight.record.id}));
+            const today = await api.get(await link('today'));
+            const daily = await api.get(await api.href('timeline', {room_id:room.id}, {date:today.date}));
+            const statistics = await api.get(await api.href('statistics-module',
+                {room_id:room.id, module:'weight'}, {days:7, end:today.date}));
+            let invalid;
+            try { await api.post(await link('records'), {module:'weight'}); }
+            catch (error) { invalid = error.code === 'validation_error' && error.status === 422; }
+            return {replay:room.id === retry.id, breed:profile.values.breed_key,
+                recorded:updated.record.id === today.latest_record.id, timeline:daily.record_count,
+                period:statistics.period.end === today.date, invalid};
+        }""")
+        assert codes == [403, 201, 201], codes
+        assert result == {"replay": True, "breed": "cat-korean-shorthair", "recorded": True,
+                          "timeline": 1, "period": True, "invalid": True}, result
+        passed("데이터 API만으로 국내 품종 등록·체중 기록·오늘·통계 조회 및 세션 재시도")
+    finally:
+        context.close()
 
 
 def input_dialog_recovery(page, root, flows, passed):

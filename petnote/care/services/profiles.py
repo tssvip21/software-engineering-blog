@@ -96,20 +96,31 @@ def register_pet(request, form):
 
 
 @transaction.atomic
-def apply_once(member,form,operation,handler):
+def apply_once(member,form,operation,handler,*,resource=None,manager_only=False):
     """New scoped form actions reuse the existing receipt table, including edit retries."""
     member=services.fresh_member(member)
-    if not form.is_valid():raise ValidationError('입력 내용을 확인해 주세요.')
-    token=form.cleaned_data.get('request_token')
+    if manager_only:
+        services.require_manager(member)
+    token = form.fields['request_token'].clean(form['request_token'].value())
     if not token:raise ValidationError('입력창을 다시 열어 주세요. 저장 요청 번호가 없어요.')
     digest = form_fingerprint(form, compact=False)
     old=ActionReceipt.objects.filter(room=member.room,token=token).first()
     if old:
         if not old.matches(member, operation, digest):
             raise services.Conflict('앞서 보낸 저장 요청과 내용이 달라요. 최신 화면에서 다시 확인해 주세요.')
-        return dict(old.result,replayed=True)
+        if resource is not None:
+            recorded = old.result.get("_resource")
+            if recorded is None and operation == "supply.save":
+                # Receipts from earlier releases contain only ID and resulting version.
+                recorded = "new" if old.result.get("version") == 1 else old.result.get("id")
+            if recorded != resource:
+                raise services.Conflict("이 요청 번호는 다른 항목에 사용됐어요.")
+        return {**{k:v for k,v in old.result.items() if k != "_resource"}, "replayed":True}
+    if not form.is_valid():
+        raise ValidationError(form.errors.as_data())
     result=handler(member)
-    ActionReceipt.objects.create(room=member.room,actor=member,token=token,operation=operation,request_hash=digest,result=result)
+    stored = {**result, "_resource": resource} if resource is not None else result
+    ActionReceipt.objects.create(room=member.room,actor=member,token=token,operation=operation,request_hash=digest,result=stored)
     return result
 
 
@@ -126,7 +137,7 @@ def save_pet(member,form):
             room.settings_version+=1;room.full_clean();room.save(update_fields=[*changed,'settings_version'])
             services.bump(room,actor,'pet.updated',{'fields':changed})
         return {'id':str(room.pk),'version':room.settings_version,'changed':bool(changed)}
-    return apply_once(member,form,'pet.update',change)
+    return apply_once(member,form,'pet.update',change,manager_only=True)
 
 
 def save_preferences(member,form):

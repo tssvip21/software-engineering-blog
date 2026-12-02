@@ -96,13 +96,19 @@ def events_from(records, *, until=None, strict=False):
         if row.voided or row.status != "done" or (until and row.occurred_at > until):
             continue
         p = row.payload
+        if not isinstance(p, dict):
+            if row.module == "inventory":
+                issues.append({"id": str(row.pk), "reason": "재고 기록의 내용을 확인해 주세요."})
+            continue
         event = None
         if row.module == "inventory":
             unit = p.get("unit")
             factors = {**MASS, **VOLUME, "piece": Decimal(1)}
             quantity = number(p.get("quantity"))
             minimum = number(p.get("minimum"))
-            if unit not in factors or quantity is None or not normalized_item(p.get("item")) or p.get("movement") not in ("in", "out", "set"):
+            if (not isinstance(unit, str) or unit not in factors or quantity is None
+                    or not isinstance(p.get("item"), str) or not normalized_item(p["item"])
+                    or p.get("movement") not in ("in", "out", "set")):
                 issues.append({"id": str(row.pk), "reason": "재고 기록의 품목·단위·수량 확인 필요"})
                 continue
             base = "g" if unit in MASS else "ml" if unit in VOLUME else "piece"
@@ -111,10 +117,14 @@ def events_from(records, *, until=None, strict=False):
                      "movement": p["movement"], "linked": False, "unknown": False}
         elif row.module in ("meal", "treat", "medication", "hygiene", "cleaning") and p.get("_stock"):
             stock = p["_stock"]
-            if not isinstance(stock, dict) or stock.get("unit") not in ("g", "ml", "piece") or not normalized_item(stock.get("item")):
+            if (not isinstance(stock, dict) or stock.get("unit") not in ("g", "ml", "piece")
+                    or not isinstance(stock.get("item"), str) or not normalized_item(stock["item"])):
                 issues.append({"id": str(row.pk), "reason": "급여 기록의 재고 연결 확인 필요"})
                 continue
             value = number(stock.get("quantity"))
+            if value is None and stock.get("quantity") not in (None, ""):
+                issues.append({"id": str(row.pk), "reason": "연결된 물품의 사용량을 확인해 주세요."})
+                continue
             event = {"name": str(stock["item"]), "unit": stock["unit"], "amount": value,
                      "minimum": None, "movement": "out", "linked": True, "unknown": value is None}
         if event is not None:
@@ -122,7 +132,7 @@ def events_from(records, *, until=None, strict=False):
             event['package_text']=receipt_text(p.get('_package'))
             event.update(id=str(row.pk), module=row.module, date=row.occurred_at,
                          key=(normalized_item(event["name"]), event["unit"]),
-                         automatic=p.get('_provenance', {}).get('source')=='automatic')
+                         automatic=isinstance(p.get('_provenance'), dict) and p['_provenance'].get('source')=='automatic')
             output.append(event)
     if strict and issues:
         raise ValidationError("기존 재고 연결 중 확인할 값이 있어요. 해당 기록을 수정한 뒤 다시 저장해 주세요.")

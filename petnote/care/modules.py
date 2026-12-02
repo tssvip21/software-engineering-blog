@@ -242,11 +242,20 @@ def _legacy_record_summary(module, payload):
 
 
 
+def record_input_payload(module, stored):
+    """Legacy non-object payloads and untyped stock names remain correctable."""
+    if not isinstance(stored, dict):
+        return {}
+    if module == 'inventory' and not isinstance(stored.get('item'), str):
+        return {key: value for key, value in stored.items() if key != 'item'}
+    return stored
+
+
 def payload_display(module,payload,*,status=None):
     from .reporting.display_values import display_payload
-    return display_payload(module,payload,status=status)
+    return display_payload(module,record_input_payload(module, payload),status=status)
 
 
 def record_summary(module,payload):
     from .reporting.display_values import summary
-    return summary(module,payload)
+    return summary(module,record_input_payload(module, payload))

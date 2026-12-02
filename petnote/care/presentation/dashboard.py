@@ -3,13 +3,17 @@ from collections import defaultdict
 from datetime import timedelta
 from urllib.parse import urlencode
 
-from django.db.models import Case, DateTimeField, Exists, F, OuterRef, Q, Subquery, Value, When, Window
+from django.db.models import Case, DateTimeField, Exists, F, OuterRef, Subquery, Value, When, Window
 from django.db.models.functions import RowNumber
 from django.urls import reverse
 from django.utils import timezone
 
+from care import services
 from care.models import Activity, ModuleSetting, Room
-from care.modules import compact, decimal, record_summary
+from care.modules import MODULES, SELECTABLE_MODULES, compact, decimal, record_summary
+from care.presentation.records import record_cards
+from care.services import organization, record_actions, schedule
+from care.services.presets import PRESET_MODULES, visible_presets
 from care.reporting.history import latest_weight_rows, possible_older_interval, recover_legacy_measurements
 from care.reporting.stats import bounds, get_statistics, is_automatic, label_choice
 from care.services import local_date, visible_modules
@@ -193,3 +197,108 @@ def module_board_tiles(member,rows):
     day=local_date(member.room)
     records=board_records(member,day)
     return {card['spec'].key:card['tile'] for card in today_tiles(member,rows,records,day)}
+
+
+def board_data(member, *, module=None, enabled_only=False, pinned_only=False):
+    from care.reporting.display_values import decorate_tile
+
+    room = member.room
+    allowed = set(services.visible_modules(member))
+    if module is not None:
+        allowed = {key for key in allowed if schedule.logical_module(key) == schedule.logical_module(module)}
+    day = services.local_date(room)
+    all_settings = services.read_module_settings(room)
+    settings_rows = [
+        {
+            'spec': MODULES[setting.key], 'enabled': setting.enabled, 'pinned': setting.pinned,
+            'category': organization.CATEGORY_OF[setting.key],
+        }
+        for setting in all_settings
+        if setting.key in allowed and setting.key in SELECTABLE_MODULES
+        and (not (enabled_only or pinned_only) or setting.enabled)
+        and (not pinned_only or setting.pinned)
+    ]
+    presets_by_module = defaultdict(list)
+    presets = visible_presets(member).filter(active=True, module__in=[row['spec'].key for row in settings_rows]).select_related('product')
+    for preset in presets:
+        presets_by_module[preset.module].append(preset)
+
+    records = board_records(member, day, module=module, configured=[setting.key for setting in all_settings])
+    completed = defaultdict(list)
+    for record in records:
+        if record.status == 'done':
+            completed[schedule.logical_module(record.module)].append(record)
+
+    cards = today_tiles(member, settings_rows, records, day)
+    for card in cards:
+        key = card['spec'].key
+        history = completed[key]
+        latest = history[0] if history else None
+        card['latest'] = {'text': record_summary(latest.module, latest.payload), 'at': latest.occurred_at} if latest else None
+        tile = card['tile']
+        if key in ('hygiene', 'observation'):
+            count = sum(timezone.localdate(record.occurred_at) == day for record in history)
+            if count:
+                tile.update(value=str(count), _raw_value=count, unit='건', caption='오늘 남긴 기록 · 이전 통합 유형 포함', empty=False)
+        if tile['empty'] and key in ('toilet', 'shedding', 'hygiene', 'cleaning'):
+            tile.update(value='0', _raw_value=0, unit='건', caption='오늘 남긴 관찰·완료 기록 · 실제 발생 여부와 구분', empty=False)
+        decorate_tile(tile, key)
+
+        presets = presets_by_module[key]
+        default = next((preset for preset in presets if preset.is_default), None)
+        timer = key in record_actions.TIMERS
+        has_presets = key in PRESET_MODULES
+        label = '기록'
+        if timer:
+            label = '시작'
+        elif key == 'water' and default is None:
+            label = '물 교체'
+        elif key in ('toilet', 'shedding'):
+            label = '관찰 +1'
+        card.update(
+            presets=presets, default_preset=default, is_timer=timer, has_presets=has_presets,
+            instant=bool(default) or key in record_actions.QUICK_WITHOUT_PRESET or timer,
+            action_label=label, quick_url=reverse('record_entry', args=[room.pk, key]),
+            preset_url=reverse('record_presets', args=[room.pk, key]) if has_presets else None,
+        )
+    return cards, records
+
+
+def schedule_context(member, *, day=None):
+    day = day or services.local_date(member.room)
+    entries = schedule.opportunities(member, day, day)
+    rows=sorted(entries,key=lambda x:(x['done'] or x['skipped'],x['at'],x['name']))
+    active=[x for x in rows if not x['paused']]
+    return {'schedule_entries':rows,'schedule_pending':[x for x in rows if not x['done']],
+            'schedule_completed':[x for x in rows if x['done']],
+            'notices':schedule.notices(member),'schedule_day':day,
+            'schedule_done':sum(x['done'] for x in active),'schedule_total':len(active),
+            'schedule_remaining':sum(not x['done'] and not x['skipped'] for x in active)}
+
+
+def today_context(member):
+    room = member.room
+    day = services.local_date(room)
+    cards, records = board_data(member, pinned_only=True)
+    chosen=[c for c in cards if c['enabled'] and c['pinned']]
+    ongoing=record_cards((a for a in records if a.status=='active'), member)
+    agenda = schedule_context(member, day=day)
+    total = agenda['schedule_total']
+    done = len(agenda['schedule_completed'])
+    for row in agenda['schedule_pending']:
+        row['late'] = row['due'] and not row['skipped'] and not row['active']
+    overdue = [notice for notice in agenda['notices'] if notice['stage'] == 'overdue']
+    upcoming = [notice for notice in agenda['notices'] if notice['stage'] != 'overdue']
+    latest = next((record for record in records if record.status == 'done'), None)
+    return {
+        **agenda,
+        'overdue_notices': overdue, 'upcoming_notices': upcoming,
+        'latest_record': record_cards([latest], member)[0] if latest else None,
+        'open_routines': agenda['schedule_remaining'],
+        'title': room.name + '의 오늘', 'active_tab': 'today', 'day': day,
+        'cards': chosen, 'ongoing': ongoing, 'live_page': True,
+        'recent': record_cards(records[:6], member),
+        'today_count': sum(record.status == 'done' and timezone.localdate(record.occurred_at) == day for record in records),
+        'routine_total': total, 'routine_done': done,
+        'routine_progress': round(done / total * 100, 2) if total else 0,
+    }

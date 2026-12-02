@@ -58,15 +58,15 @@ def read_module_settings(room):
     return cache[key]
 
 
-def get_room(request, room_id):
-    if request.method in ("GET", "HEAD"):
+def get_room(request, room_id, *, navigation=True):
+    if navigation and request.method in ("GET", "HEAD"):
         member = next((row for row in request_memberships(request) if str(row.room_id) == str(room_id)), None)
-        if member is not None and not hasattr(member.room, "_care_read_cache"):
-            member.room._care_read_cache = {}
     else:
         member = my_memberships(request).filter(room_id=room_id).first()
     if member is None:
         raise Http404("참여 중인 돌봄 공간을 찾지 못했어요.")
+    if request.method in ("GET", "HEAD") and not hasattr(member.room, "_care_read_cache"):
+        member.room._care_read_cache = {}
     timezone.activate(ZoneInfo(member.room.timezone))
     # The worker records while the app is closed. Room entry also recovers any
     # missed run after a worker restart, under the same idempotent room lock.

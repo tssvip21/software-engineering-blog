@@ -4,23 +4,40 @@ import json
 import time as clock
 import uuid
 from copy import deepcopy
-from datetime import datetime, time, timedelta, timezone as utc
+from datetime import time, timedelta
 from zoneinfo import ZoneInfo
 
 from django.core import signing
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import connection, transaction
+from django.db.models import OuterRef, Subquery
 from django.utils import timezone
 
 from care import services
 from care.forms import RecordForm
 from care.inventory.ledger import food_effect, product_binding
-from care.models import (Activity, ActivityRevision, AutomaticBulkEdit, AutomaticOccurrence,
-                         AutomaticRecordRule, AutomaticRuleVersion, RecordPreset, Room, RoutineItem, RoutineRun)
-from care.modules import MODULES
+from care.models import (
+    Activity,
+    ActivityRevision,
+    AutomaticBulkEdit,
+    AutomaticOccurrence,
+    AutomaticRecordRule,
+    AutomaticRuleVersion,
+    RecordPreset,
+    Room,
+    RoutineItem,
+    RoutineRun,
+)
+from care.modules import MODULES, record_summary
 from care.services.automatic_worker import RECHECK_INTERVAL
-from care.services.presets import input_for, snapshot as preset_snapshot
-from care.services.products import nutrition_values, product_snapshot, validate_inventory
+from care.services.common import scheduled_instant
+from care.services.presets import input_for
+from care.services.presets import snapshot as preset_snapshot
+from care.services.products import (
+    nutrition_values,
+    product_snapshot,
+    validate_inventory,
+)
 from care.services.records import activity_snapshot
 
 AUTOMATIC_FIELDS = {
@@ -31,6 +48,19 @@ AUTOMATIC_FIELDS = {
     "cleaning": ("product", "target", "task", "used_quantity", "used_unit"),
 }
 PREVIEW_SALT = "petnote.automatic-record-correction.v1"
+
+
+def settings_rows(member):
+    services.require_manager(member)
+    latest = AutomaticRuleVersion.objects.filter(rule_id=OuterRef("automatic_rule__pk")).order_by("-effective_at", "-number")
+    items = RoutineItem.objects.filter(routine__room=member.room, active=True, module__in=AUTOMATIC_FIELDS).select_related(
+        "routine", "preset", "automatic_rule").annotate(automatic_snapshot=Subquery(latest.values("snapshot")[:1]))
+    rows = []
+    for item in items:
+        snapshot = item.automatic_snapshot
+        rows.append({"item": item, "module_name": MODULES[item.module].name, "rule": getattr(item, "automatic_rule", None),
+                     "summary": record_summary(item.module, snapshot.get("payload", {})) if snapshot else "저장 설정을 선택해 주세요."})
+    return rows
 
 
 def _digest(value):
@@ -136,9 +166,8 @@ def _candidate(versions, day, now):
         if day.weekday() not in schedule["weekdays"]:
             continue
         zone = ZoneInfo(schedule["timezone"])
-        due = datetime.combine(day, time.fromisoformat(schedule["at"]), zone)
-        # A nonexistent DST wall-clock time is not silently shifted to another hour.
-        if due.astimezone(utc.utc).astimezone(zone).replace(tzinfo=None) != due.replace(tzinfo=None):
+        due = scheduled_instant(day, time.fromisoformat(schedule["at"]), zone)
+        if due is None:
             continue
         end = versions[index + 1].effective_at if index + 1 < len(versions) else None
         if due < version.effective_at or (end and due >= end) or due > now:
@@ -434,6 +463,8 @@ def confirm_occurrence(member, occurrence_id, *, expected_version, actual_at=Non
         raise PermissionDenied("이 기록을 확인할 권한이 없어요.")
     services.require_module(member, activity.module)
     if occurrence.state == "confirmed":
+        if actual_at is not None and actual_at != activity.occurred_at:
+            raise services.Conflict("이미 다른 실제 시각으로 확인했어요. 최신 기록을 확인해 주세요.")
         return activity
     if activity.version != expected_version:
         raise services.Conflict("기록이 바뀌었어요. 최신 내용을 확인해 주세요.")
@@ -607,12 +638,15 @@ def apply_bulk(member, signed_preview, *, now=None):
         raise ValidationError("변경 미리보기를 다시 확인해 주세요.") from exc
     if signed.get("room") != str(member.room_id) or signed.get("actor") != str(member.pk):
         raise PermissionDenied("이 미리보기를 적용할 권한이 없어요.")
-    batch = AutomaticBulkEdit.objects.select_for_update(of=("self",)).select_related("rule__item").get(pk=signed.get("id"), room=member.room, actor=member)
+    batch = AutomaticBulkEdit.objects.select_for_update(of=("self",)).select_related("rule__item").filter(
+        pk=signed.get("id"), room=member.room, actor=member).first()
+    if not batch:
+        raise services.Conflict("이 미리보기를 찾을 수 없어요. 변경 내용을 다시 확인해 주세요.")
     if batch.request_hash != signed.get("hash"):
         raise services.Conflict("미리보기 내용이 달라졌어요.")
+    services.require_module(member, batch.rule.item.module)
     if batch.applied_at:
         return batch.result
-    services.require_module(member, batch.rule.item.module)
     rule = AutomaticRecordRule.objects.select_for_update().get(pk=batch.rule_id)
     preview = batch.preview
     if batch.expires_at < now or rule.version != preview["rule_version"] or member.room.revision != preview["room_revision"]:
