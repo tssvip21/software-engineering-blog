@@ -153,6 +153,43 @@ class PetSettingsTests(WorkspaceCase):
         self.assertTrue(f.is_valid(),f.errors);save_pet(self.owner,f)
         self.room.refresh_from_db();self.assertEqual((self.room.size,self.room.size_origin),('large','manual'))
 
+    def test_species_change_drops_old_frame_and_free_text_unless_newly_selected(self):
+        self.room.species = "dog"
+        self.room.breed_key = "custom"
+        self.room.subspecies = "기존 강아지 이름"
+        self.room.size = "medium"
+        self.room.size_origin = "manual"
+        self.room.save()
+        for marker, expected in [("", ""), ("cat", "medium")]:
+            with self.subTest(marker=marker):
+                form = PetProfileForm(self.pet_data(species="cat", breed_key="unknown", size_species=marker),
+                                      instance=self.room, member=self.owner)
+                self.assertTrue(form.is_valid(), form.errors)
+                self.assertEqual(form.cleaned_data["size"], expected)
+                self.assertEqual(form.cleaned_data["subspecies"], "")
+
+    def test_old_automatic_frame_clears_when_evidence_no_longer_applies(self):
+        self.room.breed_key = "dog-pomeranian"
+        self.room.maturity = "adult"
+        self.room.size = "small"
+        self.room.size_origin = "auto"
+        self.room.save()
+        for changes in ({"maturity":"growing"}, {"breed_key":"mixed"}, {"species":"cat","breed_key":"unknown"}):
+            form = PetProfileForm(self.pet_data(**changes), instance=self.room, member=self.owner)
+            self.assertTrue(form.is_valid(), form.errors)
+            self.assertEqual((form.cleaned_data["size"], form.cleaned_data["size_origin"]), ("", "manual"))
+
+    def test_register_unknown_cat_with_direct_size_and_reopen_profile(self):
+        response = self.client.post(reverse("room_new"), {
+            "name": "고양이 등록", "species": "cat", "breed_key": "unknown", "size": "large",
+            "maturity": "adult", "size_origin": "manual",
+        })
+        self.assertEqual(response.status_code, 302)
+        cat = Room.objects.get(owner=self.owner_user, name="고양이 등록")
+        self.assertEqual((cat.breed_key, cat.size, cat.size_origin), ("unknown", "large", "manual"))
+        response = self.client.get(reverse("room_settings", args=[cat.pk]), **HEADERS)
+        self.assertEqual(response.context["form"]["size"].value(), "large")
+
     def test_guest_can_read_animal_but_cannot_modify(self):
         c=self.client_for(self.guest);url=reverse('room_settings',args=[self.room.pk])
         r=c.get(url,**HEADERS);self.assertEqual(r.status_code,200)

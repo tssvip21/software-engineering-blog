@@ -85,14 +85,17 @@ def weight_view(card, balance, report):
                  "y": round(148-40*n/peak, 2), "title": f'{stamp(date)} · {name} {display(n)} {series["unit"]}'}
                 for date, n in sorted(daily.items())]
         graph["tracks"].append({"key": "intake" if intake else "activity", "label": name, "width": width, "bars": bars})
-    bcs = next((x for x in card["breakdown"] if x["unit"] == "/9"), None)
+    benchmarks = card.get("weight_benchmarks") or {}
+    period = benchmarks.get("period")
+    if period:
+        center = f"{period['median_text']} kg · {period['measurement_days']}일" if period["measurement_days"] else "측정일 없음"
+        table.insert(0, ("내 기록 중앙값", center))
+    bcs = benchmarks.get("bcs")
     if bcs:
-        table.append(("체형 점수", bcs["value"] + " / 9"))
-    count = sum(report["start"] <= day(p["date"]) <= end for p in points)
-    table.append(("최근 기간 측정", f"{count}회"))
+        table.append(("체형 점수", f"{bcs['score']}/9 · {stamp(bcs['date'])} {bcs['assessor']}"))
     measured = stamp(card.get("measurement_date"))
-    note = f'{measured} 측정 · {card["change"]}' if measured else "측정 기록 없음"
-    return {"graph": graph, "rows": table, "note": change_caption or note,
+    note = f'{measured} 측정 · {change_caption or card["change"]}' if measured else "측정 기록 없음"
+    return {"graph": graph, "rows": table, "note": note,
             "observation": (observation + " 같은 기간의 이전·최근 기록일 평균도 살펴보세요. " + " · ".join(related))
                            if observation and related else ""}
 

@@ -219,10 +219,14 @@ def statistics(request,room_id,module):
     days=(chosen['end']-chosen['start']).days+1 if chosen else 7
     report=module_reports.build_report(member,days,end=chosen.get('end'),module=module,card_only=True) if chosen and days in (7,30,90) and chosen['end']<today_date else None
     card=next((c for c in report['module_cards'] if c['key']==schedule.logical_module(module)),None) if report else None
+    custom_weight = None
+    if chosen and module == 'weight' and report is None:
+        custom_weight = module_reports.build_report(member, end=chosen['end'], module='weight',
+                                                    weight_start=chosen['start'], card_only=True)
     periods=[{'label':f'최근 {n}일','url':'?start='+(end-timedelta(days=n-1)).isoformat()+'&end='+end.isoformat(),
               'selected':bool(chosen and chosen['start']==end-timedelta(days=n-1) and chosen['end']==end)} for n in (7,30,90)]
     return render(request,'care/statistics/statistics.html',{'title':MODULES[module].name+' 통계','active_tab':'overview','spec':MODULES[module],
-        'stats':stats,'form':form,'periods':periods,'report':report,'comparison':card})
+        'stats':stats,'form':form,'periods':periods,'report':report,'comparison':card,'custom_weight':custom_weight})
 
 
 @require_http_methods(['GET','POST'])

@@ -141,8 +141,10 @@ def compare_metric(records, key, end, days, timezone_name):
 
 
 def reference_geometry(reference):
-    if not reference.get('available') or reference.get('value') is None:
+    if not reference.get('available'):
         return reference
+    if reference.get('value') is None:
+        return {**reference, 'low_text': compact(reference['low']), 'high_text': compact(reference['high'])}
     low, high, value = (Decimal(str(reference[k])) for k in ('low', 'high', 'value'))
     lower = max(Decimal(0), low - (high - low) * Decimal('.5'))
     upper = high + (high - low) * Decimal('.5')
