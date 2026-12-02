@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 from django.core import signing
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import connection, transaction
-from django.db.models import OuterRef, Subquery
+from django.db.models import F, OuterRef, Subquery
 from django.utils import timezone
 
 from care import services
@@ -89,7 +89,7 @@ def _fixed_snapshot(member, item, preset, *, at):
         raise ValidationError("이 루틴에 맞는 사용 중인 저장 설정을 선택해 주세요.")
     data = input_for(member, item.module, preset, at=at)
     data["performer"] = ""
-    form = RecordForm(data, room=member.room, module=item.module, member=member, simple=True)
+    form = RecordForm(data, room=member.room, module=item.module, member=member, simple=True, catalogue_picker=False)
     if not form.is_valid():
         raise ValidationError(_errors(form))
     payload = form.cleaned_payload()
@@ -477,7 +477,7 @@ def confirm_occurrence(member, occurrence_id, *, expected_version, actual_at=Non
     activity.payload = {**activity.payload, "_provenance": provenance}
     activity.occurred_at, activity.performer, activity.version = at, member, activity.version + 1
     activity.save(update_fields=["payload", "occurred_at", "performer", "version", "updated_at"])
-    validate_inventory(member.room)
+    validate_inventory(member.room, viewer=member)
     occurrence.state, occurrence.individually_edited = "confirmed", True
     occurrence.save(update_fields=["state", "individually_edited", "updated_at"])
     ActivityRevision.objects.create(activity=activity, actor=member, before=before, after=activity_snapshot(activity), reason="자동 기록의 실제 수행 확인")
@@ -495,7 +495,7 @@ def _updated_values(member, activity, changes):
             "occurred_at": activity.occurred_at.isoformat(), "status": activity.status,
             "note": activity.note, "performer": str(activity.performer_id or ""),
             "product": activity.payload.get("product_id") or "", **changes}
-    form = RecordForm(data, room=member.room, module=activity.module, member=member, instance=activity, simple=True)
+    form = RecordForm(data, room=member.room, module=activity.module, member=member, instance=activity, simple=True, catalogue_picker=False)
     if not form.is_valid():
         raise ValidationError(_errors(form))
     payload = form.cleaned_payload()
@@ -651,27 +651,46 @@ def apply_bulk(member, signed_preview, *, now=None):
     preview = batch.preview
     if batch.expires_at < now or rule.version != preview["rule_version"] or member.room.revision != preview["room_revision"]:
         raise services.Conflict("미리보기 이후 기록이나 설정이 바뀌었어요. 변경 내용을 다시 확인해 주세요.")
-    changed = []
-    for row in preview["rows"]:
-        activity = Activity.objects.select_for_update().get(pk=row["id"], room=member.room)
-        occurrence = AutomaticOccurrence.objects.select_for_update().get(pk=row["occurrence_id"], rule=rule, activity=activity)
-        if activity.voided or activity.version != row["version"] or _digest(activity_snapshot(activity)) != row["digest"]:
+    rows = preview["rows"]
+    # All room writes share the room lock. Read and lock participants in batches
+    # so a long correction retains the same checked versions and revision history.
+    records = Activity.objects.select_for_update().filter(room=member.room).in_bulk(row["id"] for row in rows)
+    occurrences = AutomaticOccurrence.objects.select_for_update().filter(rule=rule).in_bulk(row["occurrence_id"] for row in rows)
+    activities, generated, revisions = [], [], []
+    write_fields = {"payload"}
+    changed_at = timezone.now()
+    for row in rows:
+        activity = records.get(uuid.UUID(row["id"]))
+        occurrence = occurrences.get(uuid.UUID(row["occurrence_id"]))
+        if not activity or not occurrence or occurrence.activity_id != activity.pk or activity.voided or activity.version != row["version"]:
+            raise services.Conflict("수정할 기록이 바뀌었어요. 다시 미리보기 해 주세요.")
+        before = activity_snapshot(activity)
+        if _digest(before) != row["digest"]:
             raise services.Conflict("수정할 기록이 바뀌었어요. 다시 미리보기 해 주세요.")
         if not services.can_edit_record(member, activity):
             raise PermissionDenied("수정할 수 없는 기록이 포함돼 있어요.")
-        before = activity_snapshot(activity)
         after = row["after"]
+        if activity.nutrition != after["nutrition"]:
+            write_fields.add("nutrition")
+        if activity.note != after["note"]:
+            write_fields.add("note")
         activity.payload, activity.nutrition, activity.note = deepcopy(after["payload"]), deepcopy(after["nutrition"]), after["note"]
         provenance = activity.payload.setdefault("_provenance", {})
         provenance["bulk_revision"] = {"id": str(batch.pk), "at": now.isoformat(), "actor": str(member.pk)}
         activity.version += 1
-        activity.save(update_fields=["payload", "nutrition", "note", "version", "updated_at"])
+        activity.updated_at = changed_at
+        activities.append(activity)
         if not row["modified"]:
-            occurrence.generated_activity_version = activity.version
-            occurrence.save(update_fields=["generated_activity_version", "updated_at"])
-        ActivityRevision.objects.create(activity=activity, actor=member, before=before,
-            after=activity_snapshot(activity), reason=preview["reason"][:300])
-        changed.append(str(activity.pk))
+            occurrence.generated_activity_version, occurrence.updated_at = activity.version, changed_at
+            generated.append(occurrence)
+        revisions.append(ActivityRevision(activity=activity, actor=member, before=before,
+                         after=activity_snapshot(activity), reason=preview["reason"][:300]))
+    Activity.objects.bulk_update(activities, sorted(write_fields), batch_size=100)
+    # All rows advance one version at the same instant, regardless of their prior versions.
+    Activity.objects.filter(pk__in=records).update(version=F("version") + 1, updated_at=changed_at)
+    AutomaticOccurrence.objects.bulk_update(generated, ["generated_activity_version", "updated_at"], batch_size=100)
+    ActivityRevision.objects.bulk_create(revisions, batch_size=100)
+    changed = [str(activity.pk) for activity in activities]
     # The ledger is derived from the original records. Validate the entire new history once.
     validate_inventory(member.room)
     if preview["future"] is not None:

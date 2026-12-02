@@ -16,7 +16,7 @@ from .common import ApiProblem, form_schema, ok, room_endpoint
 
 
 def get_record(member, record_id):
-    row = (Activity.objects.select_related('author', 'performer')
+    row = (Activity.objects.select_related('author', 'performer', 'routine_run__item__routine')
            .filter(room=member.room, pk=record_id).first())
     if row is None:
         raise Http404()

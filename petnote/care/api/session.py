@@ -10,7 +10,8 @@ from django.urls import get_resolver, path, reverse
 from care import services
 from care.breeds import SPECIAL, picker_data
 from care.forms import JoinForm
-from care.services.profiles import PetProfileForm, register_pet
+from care.models import SPECIES
+from care.services.profiles import PetProfileForm, register_pet_with_result
 
 from .common import ApiProblem, endpoint, form_data, form_schema, invalid_form, ok
 
@@ -69,15 +70,15 @@ def new_room_schema(request):
 def rooms(request):
     if request.method == "POST":
         _require_registration(request)
-        form = PetProfileForm(form_data(request.api_data))
+        form = PetProfileForm(form_data(request.api_data, fields=PetProfileForm.base_fields))
         form.fields["request_token"].required = True
         if not form.is_valid():
             return invalid_form(form)
-        room = register_pet(request, form)
+        room, created = register_pet_with_result(request, form)
         if room is None:
             raise ApiProblem(429, "rate_limited", "등록 요청이 많아요. 잠시 후 다시 시도해 주세요.")
         room.refresh_from_db()
-        return ok(room_summary(room), status=201)
+        return ok({**room_summary(room), "created": created, "replayed": not created}, status=201 if created else 200)
     return ok({"rooms": [{**room_summary(member.room), "membership_id": str(member.pk), "role": member.role}
                          for member in services.request_memberships(request)]})
 
@@ -85,11 +86,13 @@ def rooms(request):
 @endpoint("GET")
 def breeds(request):
     species = request.GET.get("species", "")
-    if species not in ("", "dog", "cat"):
-        raise ApiProblem(422, "validation_error", "강아지나 고양이를 선택해 주세요.")
+    if species and species not in dict(SPECIES):
+        raise ApiProblem(422, "validation_error", "등록할 수 있는 동물 종류를 선택해 주세요.")
+    if species and species not in ("dog", "cat"):
+        return ok({"breeds": [], "other_choices": [], "accepts_subspecies": True})
     rows = picker_data()
     return ok({"breeds": [row for row in rows if not species or row["species"] == species],
-               "other_choices": [{"value": key, "label": label} for key, label in SPECIAL]})
+               "accepts_subspecies": True, "other_choices": [{"value": key, "label": label} for key, label in SPECIAL]})
 
 
 def _invitation_token(payload):
@@ -115,7 +118,7 @@ def join(request):
     if not services.rate_limit(request, "invite-join", 12, 60):
         raise ApiProblem(429, "rate_limited", "참여 요청이 많아요. 잠시 후 다시 시도해 주세요.")
     values = {**request.api_data, "token": _invitation_token(request.api_data)}
-    form = JoinForm(form_data(values))
+    form = JoinForm(form_data(values, fields=JoinForm.base_fields))
     if not form.is_valid():
         return invalid_form(form)
     try:

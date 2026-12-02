@@ -59,7 +59,7 @@ def routine_view(row):
 
 
 def routine_form(request, member, instance=None):
-    data = posted(request)
+    data = posted(request, RoutineForm, list_fields=("module_order",))
     if data is not None and isinstance(request.api_data.get("module_order"), list):
         data["module_order"] = json.dumps(request.api_data["module_order"])
     return RoutineForm(data, room=member.room, visible_keys=services.visible_modules(member), instance=instance)
@@ -110,7 +110,8 @@ def schedule_day(request, member):
 def complete(request, member, item_id):
     day = day_of(request, member)
     data = posted(request)
-    token = forms.UUIDField().clean(data.get("client_key")) if data is not None else uuid.uuid4()
+    token = forms.UUIDField().clean(data.get("client_key")) if data is not None else (
+        forms.UUIDField().clean(request.GET["client_key"]) if "client_key" in request.GET else uuid.uuid4())
     if data is not None:
         replay = completion.replay_if_saved(member, item_id, day, data, token)
         if replay is not None:
@@ -165,7 +166,7 @@ def cadence_list(request, member, cadence_id=None):
     if request.method == "POST":
         services.require_manager(member)
         obj = get_object_or_404(CareCadence, pk=cadence_id, room=member.room) if cadence_id else None
-        form = cadences.CadenceForm(posted(request), member=member, instance=obj)
+        form = cadences.CadenceForm(posted(request, cadences.CadenceForm), member=member, instance=obj)
         return persist(request, member, form, "api.cadence.save", str(cadence_id or "new"),
                        lambda actor: saved(cadences.save(actor, form, cadence_id)), create=obj is None)
     if cadence_id:
@@ -200,7 +201,7 @@ def snooze(request, member, cadence_id):
     services.require_manager(member)
     obj = get_object_or_404(CareCadence, pk=cadence_id, room=member.room)
     services.require_module(member, obj.module)
-    form = SnoozeForm(posted(request))
+    form = SnoozeForm(posted(request, SnoozeForm))
     def save(actor):
         return saved(cadences.snooze(actor, cadence_id, form.cleaned_data["version"], form.cleaned_data["until"]))
     return persist(request, member, form, "api.cadence.snooze", str(cadence_id), save)
@@ -226,7 +227,7 @@ def automatic_rule(request, member, item_id):
     if item.module not in automation.AUTOMATIC_FIELDS:
         raise Http404()
     rule = AutomaticRecordRule.objects.filter(room=member.room, item=item).first()
-    form = AutomationRuleForm(posted(request), member=member, item=item, rule=rule)
+    form = AutomationRuleForm(posted(request, AutomationRuleForm), member=member, item=item, rule=rule)
     def save(actor):
         data = form.cleaned_data
         obj = automation.configure_rule(actor, item_id, enabled=data["enabled"], preset_id=getattr(data.get("preset"), "pk", None),
@@ -243,7 +244,7 @@ def bulk_preview(request, member, rule_id):
     if rule.item.module not in automation.AUTOMATIC_FIELDS:
         raise Http404()
     source = request.api_data if request.method == "POST" else request.GET
-    form = AutomaticBulkCorrectionForm(posted(request), member=member, rule=rule, selected_field=source.get("field"))
+    form = AutomaticBulkCorrectionForm(posted(request, AutomaticBulkCorrectionForm), member=member, rule=rule, selected_field=source.get("field"))
     if request.method != "POST":
         return ok({"form": form_schema(form)})
     if not form.is_valid():
@@ -275,7 +276,7 @@ def confirm(request, member, occurrence_id):
     record = occurrence.activity
     if not record or not services.can_edit_record(member, record) or record.voided:
         raise PermissionDenied()
-    form = ConfirmAutomaticForm.for_occurrence(occurrence, posted(request))
+    form = ConfirmAutomaticForm.for_occurrence(occurrence, posted(request, ConfirmAutomaticForm))
     if request.method != "POST":
         schema = form_schema(form)
         if form.initial_instant:

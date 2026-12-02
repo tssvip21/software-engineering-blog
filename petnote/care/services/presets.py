@@ -10,7 +10,7 @@ from django.utils import timezone
 
 from care import services
 from care.forms import RecordForm
-from care.models import Product, RecordPreset
+from care.models import RecordPreset
 from care.modules import SELECTABLE_MODULES
 
 PRESET_MODULES = {'meal','treat','water','play','training','hygiene','cleaning','medication','veterinary','sleep'}
@@ -96,7 +96,7 @@ def save_preset(member,module,form,instance=None,*,_receipt=False):
         preset.data['product']=str(product.pk)
         if module in ('meal','treat'):preset.data['food_name']=product.name
     if preset.is_default:
-        RecordPreset.objects.filter(room=member.room,module=module,is_default=True).exclude(pk=preset.pk).update(is_default=False, version=F('version')+1)
+        RecordPreset.objects.filter(room=member.room,module=module,is_default=True).exclude(pk=preset.pk).update(is_default=False, version=F('version')+1, updated_at=timezone.now())
     preset.full_clean();preset.save()
     from care.services.automation import sync_preset_automation
     sync_preset_automation(preset, member)

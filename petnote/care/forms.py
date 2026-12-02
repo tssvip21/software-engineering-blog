@@ -204,12 +204,8 @@ class RecordForm(forms.Form):
     status = forms.ChoiceField(label="상태")
     def __init__(self, *args, room, module, member, instance=None, quick=False, simple=False, catalogue_picker=True, **kwargs):
         if instance:
-            from copy import copy
-            from care.modules import record_input_payload
-            existing = record_input_payload(module, instance.payload)
-            if existing is not instance.payload:
-                instance = copy(instance)
-                instance.payload = existing
+            from care.services.record_visibility import shared_record
+            instance = shared_record(member, instance)
         self.simple = simple or bool(instance and instance.payload.get("_schema") == 7)
         self.catalogue_picker = catalogue_picker
         self.server_metadata = {}
@@ -554,8 +550,13 @@ class RoutineForm(forms.Form):
         self.fields["assignee"].queryset = room.members.filter(active=True).order_by("display_name")
         from .models import RecordPreset
         from .services import local_date
-        current_preset = instance.items.exclude(preset=None).values_list("preset_id", flat=True).first() if instance else None
-        presets = RecordPreset.objects.filter(room=room, module__in=allowed).filter(Q(active=True) | Q(pk=current_preset))
+        current_preset = None
+        if instance:
+            current_preset = instance.items.filter(active=True, preset__room=room).filter(
+                Q(preset__product__isnull=True) | Q(preset__product__room=room)
+            ).values_list("preset_id", flat=True).first()
+        presets = RecordPreset.objects.filter(room=room, module__in=allowed).filter(
+            Q(product__isnull=True) | Q(product__room=room)).filter(Q(active=True) | Q(pk=current_preset))
         self.fields["preset"] = forms.ModelChoiceField(label="함께 쓸 저장 설정 (선택)", queryset=presets, required=False, empty_label="완료할 때 선택", initial=current_preset, help_text="여러 활동을 묶으면 선택한 설정과 같은 활동에만 적용해요.")
         self.initial.setdefault("start_date", instance.start_date if instance else local_date(room))
         self.initial.setdefault("end_date", instance.end_date if instance else None)

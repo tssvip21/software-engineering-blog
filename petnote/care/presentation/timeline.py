@@ -96,7 +96,7 @@ def day_entries(member, day, person=None):
 
 
 def build(request, room, member):
-    from care.views.browsing import with_return
+    from care.presentation.records import with_return
 
     today = services.local_date(room)
     day = _day(request, today)

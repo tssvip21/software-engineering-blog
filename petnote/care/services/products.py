@@ -86,6 +86,6 @@ def inventory_value(payload):
     return key, decimal(payload["quantity"]) * factor, (decimal(payload.get("minimum")) * factor if payload.get("minimum") is not None else None)
 
 
-def validate_inventory(room):
+def validate_inventory(room, *, repairing_id=None, viewer=None):
     from care.inventory.ledger import validate
-    validate(room)
+    validate(room, repairing_id=repairing_id, viewer=viewer)

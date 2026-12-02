@@ -242,13 +242,26 @@ def _legacy_record_summary(module, payload):
 
 
 
+_PUBLIC_INPUT_KEYS = {key: frozenset(field.key for field in spec.fields) |
+                      {'routine_title', 'product_id', 'used_quantity', 'used_unit'} for key, spec in MODULES.items()}
+
+
 def record_input_payload(module, stored):
-    """Legacy non-object payloads and untyped stock names remain correctable."""
+    """Expose strictly scalar form inputs and safely read malformed historical metadata."""
     if not isinstance(stored, dict):
         return {}
-    if module == 'inventory' and not isinstance(stored.get('item'), str):
-        return {key: value for key, value in stored.items() if key != 'item'}
-    return stored
+    result = stored
+    for key, value in stored.items():
+        if (key in _PUBLIC_INPUT_KEYS.get(module, ()) and isinstance(value, (list, dict))
+                or module == 'inventory' and key == 'item' and not isinstance(value, str)):
+            if result is stored:
+                result = stored.copy()
+            result.pop(key)
+        elif key in ('_provenance', '_schedule') and not isinstance(value, dict):
+            if result is stored:
+                result = stored.copy()
+            result[key] = {}
+    return result
 
 
 def payload_display(module,payload,*,status=None):

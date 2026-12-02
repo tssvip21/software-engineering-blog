@@ -32,7 +32,7 @@ def room_state(request, member):
 def profile(request, member):
     if request.method == "POST":
         services.require_manager(member)
-        form = PetProfileForm(form_data(request.api_data), instance=member.room, member=member)
+        form = PetProfileForm(form_data(request.api_data, fields=PetProfileForm.base_fields), instance=member.room, member=member)
         if not form.is_valid():
             return invalid_form(form)
         return ok(save_pet(member, form))
@@ -49,7 +49,7 @@ def profile_schema(request, member):
 
 @room_endpoint("GET", "POST")
 def preferences(request, member):
-    form = SpacePreferencesForm(form_data(request.api_data) if request.method == "POST" else None, member=member)
+    form = SpacePreferencesForm(form_data(request.api_data, fields=SpacePreferencesForm.base_fields) if request.method == "POST" else None, member=member)
     if request.method == "POST":
         if not form.is_valid():
             return invalid_form(form)
@@ -91,8 +91,7 @@ def groups(request, member):
     if request.method == "POST":
         services.require_manager(member)
         return ok(organization.save_groups(member, request.api_data))
-    return ok({"version": member.room.groups_version, "can_edit": member.can_manage,
-               "groups": [{"id": str(g.pk), "name": g.name, "keys": g.keys} for g in organization.groups_for(member)]})
+    return ok({**organization.state(member.room, member=member), "can_edit": member.can_manage})
 
 
 @room_endpoint("POST")

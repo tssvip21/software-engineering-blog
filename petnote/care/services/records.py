@@ -11,6 +11,7 @@ from django.db import transaction
 from django.http import Http404
 from django.utils import timezone
 
+from care.inventory.ledger import movement
 from care.models import Activity, ActivityRevision, Membership, Product, RoutineRun
 from care.modules import record_input_payload
 from care.services.access import (
@@ -62,6 +63,7 @@ def _save_activity_locked(member, module, form, activity_id=None):
         require_record_access(member, Activity(room=member.room, module=module, payload=payload))
     activity = None
     before = {}
+    repairing_id = None
     if activity_id:
         activity = Activity.objects.select_for_update().filter(pk=activity_id, room=member.room, module=module).first()
         if activity is None:
@@ -73,7 +75,17 @@ def _save_activity_locked(member, module, form, activity_id=None):
         if activity.version != data.get("version"):
             raise Conflict("다른 사람이 기록을 수정했어요. 새로고침해서 최신 내용을 먼저 확인해 주세요.")
         before = activity_snapshot(activity)
-        activity.payload = record_input_payload(module, activity.payload)
+        if member.can_manage and movement(activity)[1]:
+            repairing_id = activity.pk
+        from care.services.record_visibility import shared_record_text
+        stored = record_input_payload(module, activity.payload)
+        shown, shown_note = shared_record_text(member, module, stored, activity.note, recorded_at=activity.created_at)
+        # A guest editing an unrelated field keeps the hidden routine defaults intact.
+        if shown_note != activity.note and data.get("note", "") == shown_note:
+            data = {**data, "note": activity.note}
+        if stored.get("routine_title") != shown.get("routine_title") and payload.get("routine_title") == shown.get("routine_title"):
+            payload["routine_title"] = stored["routine_title"]
+        activity.payload = stored
         if data.get('confirm_performed') and activity.payload.get('_provenance', {}).get('source') == 'automatic':
             provenance = deepcopy(activity.payload['_provenance'])
             provenance.update(source='confirmed', time_basis='actual', confirmed_at=timezone.now().isoformat(), confirmed_by=str(member.pk))
@@ -164,8 +176,8 @@ def _save_activity_locked(member, module, form, activity_id=None):
     if not creating and payload.get('_provenance', {}).get('source') in ('automatic', 'confirmed'):
         from care.services.automation import mark_individual_edit
         mark_individual_edit(activity, confirmed=payload['_provenance']['source']=='confirmed')
-    if module == "inventory" or payload.get("_stock") or (before.get("payload") or {}).get("_stock"):
-        validate_inventory(member.room)
+    if module == "inventory" or payload.get("_stock") or record_input_payload(module, before.get("payload")).get("_stock"):
+        validate_inventory(member.room, viewer=member, repairing_id=repairing_id)
     if slot:
         slot.activity = activity
         slot.skipped_at, slot.skip_note = None, ""
@@ -193,6 +205,7 @@ def _cancel_activity_locked(member, activity_id, version, reason):
     if activity.version != version:
         raise Conflict("기록 내용이 바뀌었어요. 최신 내용을 확인한 뒤 취소해 주세요.")
     before = activity_snapshot(activity)
+    repairing_id = activity.pk if member.can_manage and movement(activity)[1] else None
     activity.voided, activity.void_reason = True, reason.strip()
     if not activity.void_reason:
         raise ValidationError("취소 이유를 입력해 주세요.")
@@ -203,7 +216,7 @@ def _cancel_activity_locked(member, activity_id, version, reason):
         from care.services.automation import mark_suppressed
         mark_suppressed(activity)
     if activity.module == "inventory" or payload.get("_stock"):
-        validate_inventory(member.room)
+        validate_inventory(member.room, viewer=member, repairing_id=repairing_id)
     RoutineRun.objects.filter(activity=activity).update(activity=None, skipped_at=None, skip_note="")
     ActivityRevision.objects.create(activity=activity, actor=member, before=before, after=activity_snapshot(activity), reason=activity.void_reason)
     bump(member.room, member, "activity.cancelled", {"activity_id": str(activity.pk)})

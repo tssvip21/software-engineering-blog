@@ -5,9 +5,10 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import CharField, Value
 from django.db.models.functions import Cast, Concat
+from django.http import Http404
 
 from care import services
-from care.models import ModuleGroup
+from care.models import ModuleGroup, Room
 from care.modules import MODULES
 
 CATEGORIES = {
@@ -25,9 +26,15 @@ def groups_for(member):
     return [group for group in member.room.module_groups.all() if set(group.keys) <= allowed]
 
 
-def state(room):
-    room.refresh_from_db(fields=["groups_version"])
-    return {"version": room.groups_version, "groups": [{"id": str(g.pk), "name": g.name, "keys": g.keys} for g in room.module_groups.all()]}
+def state(room, *, member=None):
+    rows = list(Room.objects.filter(pk=room.pk).order_by("module_groups__position", "module_groups__id")
+                .values_list("groups_version", "module_groups__pk", "module_groups__name", "module_groups__keys"))
+    if not rows:
+        raise Http404()
+    allowed = set(services.visible_modules(member)) if member is not None else None
+    return {"version": rows[0][0], "groups": [
+        {"id": str(pk), "name": name, "keys": keys} for _, pk, name, keys in rows
+        if pk is not None and (allowed is None or set(keys) <= allowed)]}
 
 
 @transaction.atomic

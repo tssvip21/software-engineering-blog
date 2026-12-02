@@ -54,8 +54,14 @@ def opportunities(member, start, end, *, now=None, include_links=True):
     from care.inventory.supplies import hidden_stock_names, record_visible
     private_names = hidden_stock_names(member) if any(run.activity_id and run.activity.module == "inventory" for run in runs.values()) else set()
     entries = []
+    routine_ids = {key: str(key) for key, _, _ in routines}
+    restricted = len(allowed) != len(MODULES)
+    enabled = current_enabled
     for offset in range((end-start).days+1):
         day = start+timedelta(days=offset)
+        day_text = day.isoformat()
+        weekday = day.weekday()
+        instants = {}
         if day >= today:
             enabled = current_enabled
         elif day in historical:
@@ -65,16 +71,19 @@ def opportunities(member, start, end, *, now=None, include_links=True):
             if day < routine_start:
                 continue
             snap = snapshots[routine_id]
-            if not snap or not snap.get('active') or day.weekday() not in snap.get('weekdays',[]):
+            if not snap or not snap.get('active') or weekday not in snap.get('weekdays',[]):
                 continue
-            if snap.get('start_date') and day.isoformat() < snap['start_date']:
+            if snap.get('start_date') and day_text < snap['start_date']:
                 continue
-            if snap.get('end_date') and day.isoformat() > snap['end_date']:
+            if snap.get('end_date') and day_text > snap['end_date']:
                 continue
-            at = scheduled_instant(day, time.fromisoformat(snap['at']), tz)
+            wall_time = snap['at']
+            if wall_time not in instants:
+                instants[wall_time] = scheduled_instant(day, time.fromisoformat(wall_time), tz)
+            at = instants[wall_time]
             if at is None:
                 continue
-            mixed_private = any(i['module'] not in allowed for i in snap['items'])
+            mixed_private = restricted and any(i['module'] not in allowed for i in snap['items'])
             for item in snap['items']:
                 key = item['module']
                 if key not in allowed:
@@ -91,7 +100,7 @@ def opportunities(member, start, end, *, now=None, include_links=True):
                 occurrence = getattr(activity, 'automatic_occurrence', None) if automatic else None
                 can_confirm = bool(occurrence and services.can_edit_record(member, activity))
                 confirm_url = reverse('automation_confirm', args=[room.pk, occurrence.pk]) if include_links and can_confirm else None
-                entries.append({'key':item['id']+':'+day.isoformat(), 'item_id':item['id'],'routine_id':str(routine_id),
+                entries.append({'key':item['id']+':'+day_text, 'item_id':item['id'],'routine_id':routine_ids[routine_id],
                     'date':day,'at':at,'name':'공유된 루틴 활동' if mixed_private else snap['name'],
                     'note':'' if mixed_private else snap.get('note',''), 'module':key,'logical_module':logical_module(key),
                     'spec':MODULES[key], 'preset_id':item.get('preset_id'), 'active':bool(activity and activity.status=='active'),
@@ -100,7 +109,7 @@ def opportunities(member, start, end, *, now=None, include_links=True):
                     'confirm_url':confirm_url, 'can_confirm':can_confirm,
                     'record_url':reverse('record_detail',args=[room.pk,activity.pk]) if include_links and activity else None})
     preset_ids = {entry['preset_id'] for entry in entries if entry['preset_id']}
-    if include_links and preset_ids and not member.can_manage:
+    if include_links and preset_ids:
         from care.services.presets import visible_presets
         visible_ids = {str(pk) for pk in visible_presets(member).filter(pk__in=preset_ids, active=True).values_list('pk', flat=True)}
         for entry in entries:

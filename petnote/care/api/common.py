@@ -3,7 +3,7 @@ from functools import wraps
 
 from django import forms
 from django.core.exceptions import PermissionDenied, RequestDataTooBig, ValidationError
-from django.db import OperationalError
+from django.db import InterfaceError, OperationalError
 from django.http import Http404, JsonResponse, QueryDict
 
 from care import services
@@ -31,14 +31,25 @@ def invalid_form(form):
     return error(422, "validation_error", "입력한 값을 확인해 주세요.", form.errors.get_json_data())
 
 
-def form_data(mapping):
-    """Keep repeated fields and checkbox semantics when binding a Django form."""
+def form_data(mapping, *, fields=None, list_fields=()):
+    """Bind JSON to Django without silently selecting the last value or enabling an invalid checkbox."""
     data = QueryDict(mutable=True)
     for key, value in mapping.items():
+        field = fields.get(key) if fields is not None else None
+        allows_list = key in list_fields or getattr(getattr(field, "widget", None), "allow_multiple_selected", False)
         values = value if isinstance(value, list) else [value]
-        if any(isinstance(item, (dict, list)) for item in values):
-            raise ApiProblem(422, "validation_error", "이 입력은 단일 값이나 값의 목록이어야 해요.",
-                             {key: [{"message": "값의 형식을 확인해 주세요.", "code": "invalid"}]})
+        if ((isinstance(value, list) and not allows_list)
+                or any(isinstance(item, (dict, list)) for item in values)):
+            raise ApiProblem(422, "validation_error", "입력값의 형식을 확인해 주세요.",
+                             {key: [{"message": "이 항목에 맞는 값의 형식을 사용해 주세요.", "code": "invalid"}]})
+        if isinstance(field, forms.BooleanField):
+            if value in (None, "") or value is False or isinstance(value, str) and value.lower() in ("false", "off", "0"):
+                values = ["false"]
+            elif value is True or isinstance(value, str) and value.lower() in ("true", "on", "1"):
+                values = ["true"]
+            else:
+                raise ApiProblem(422, "validation_error", "선택 여부를 확인해 주세요.",
+                                 {key: [{"message": "true 또는 false를 보내 주세요.", "code": "invalid"}]})
         data.setlist(key, ["" if item is None else "true" if item is True else "false" if item is False
                            else str(item) for item in values])
     return data
@@ -125,7 +136,7 @@ def _endpoint(methods, *, room_scoped):
                 return error(403, "permission_denied", "이 작업을 할 권한이 없어요.")
             except RequestDataTooBig:
                 return error(413, "request_too_large", "요청한 자료가 너무 커요.")
-            except OperationalError:
+            except (InterfaceError, OperationalError):
                 return error(503, "temporarily_unavailable", "잠시 후 다시 시도해 주세요.")
         dispatch.api_methods = allowed
         return dispatch

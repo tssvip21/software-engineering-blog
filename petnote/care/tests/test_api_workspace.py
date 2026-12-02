@@ -59,7 +59,10 @@ class WorkspaceApiTests(CareCase):
                 first = post(self.client, url("rooms"), data)
                 self.assertEqual(first.status_code, 201, first.content)
                 result = first.json()["data"]
-                self.assertEqual(post(self.client, url("rooms"), data).json()["data"]["id"], result["id"])
+                replay = post(self.client, url("rooms"), data)
+                self.assertEqual(replay.status_code, 200)
+                self.assertTrue(replay.json()["data"]["replayed"])
+                self.assertEqual(replay.json()["data"]["id"], result["id"])
                 pet = self.client.get(url("room", result["id"])).json()["data"]
                 for route in ("profile", "preferences", "records", "members", "modules", "today", "statistics"):
                     response = self.client.get(pet["links"][route])
@@ -199,6 +202,29 @@ class WorkspaceApiTests(CareCase):
         self.assertEqual(client.get(route).status_code, 404)
         with override_settings(PUBLIC_DEMO=True):
             self.assertEqual(post(self.client_for(self.admin), url("room-leave", self.room.pk), {}).status_code, 403)
+
+    def test_other_species_can_use_free_text_without_dog_or_cat_options(self):
+        data = self.client.get(url("breeds"), {"species": "reptile"}).json()["data"]
+        self.assertTrue(data["accepts_subspecies"])
+        self.assertEqual(data["breeds"], [])
+        self.assertEqual(data["other_choices"], [])
+        self.assertEqual(self.client.get(url("breeds"), {"species": "invalid"}).status_code, 422)
+
+    def test_single_fields_and_permission_flags_reject_ambiguous_json(self):
+        route = url("preferences", self.room.pk)
+        info = self.client.get(route).json()["data"]["fields"]
+        values = {field["name"]: field["initial"] for field in info}
+        for invalid in ("미정", [False, True], 2):
+            result = post(self.client, route, {**values, "guest_sensitive": invalid})
+            self.assertEqual(result.status_code, 422)
+            self.assertIn("guest_sensitive", result.json()["error"]["fields"])
+        _, token = services.create_invitation(self.owner, 24, 1)
+        newcomer = Client()
+        for invalid in ("no", [False, True], 3):
+            result = post(newcomer, url("join"), {"token": token, "display_name": "검사", "agree": invalid})
+            self.assertEqual(result.status_code, 422)
+        self.assertEqual(Invitation.objects.get(room=self.room).uses, 0)
+        self.assertNotIn("petnote_layout", self.client.get(url("session"), {"layout": "mobile"}).cookies)
 
     def test_picker_isolated_across_callers(self):
         first = picker_data()

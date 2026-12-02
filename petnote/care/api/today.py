@@ -120,7 +120,10 @@ def action(request, member):
     data = {k: result[k] for k in fields if k in result}
     data["replayed"] = bool(result.get("replayed"))
     if result.get("id"):
-        data["record_url"] = reverse("api_v1:record", args=[member.room_id, result["id"]])
+        record_args = [member.room_id, result["id"]]
+        data["record_url"] = reverse("api_v1:record", args=record_args)
+        if result.get("undo_allowed"):
+            data["cancel_url"] = reverse("api_v1:record-cancel", args=record_args)
     return ok(data, status=201 if result.get("created") and not data["replayed"] else 200)
 
 

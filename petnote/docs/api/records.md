@@ -8,6 +8,7 @@
 | 입력에서 고를 물품·구성원 | GET | 사양의 `options_url` |
 | 기록 생성 | POST | `records/` |
 | 기록 목록 | GET | `records/` |
+| 분류별 전체 건수·최근 기록 | GET | `records/categories/` |
 | 기록 하나 조회 | GET | `records/{id}/` |
 | 해당 기록의 수정 사양 | GET | `records/{id}/schema/` |
 | 기록 일부 수정 | POST | `records/{id}/` |
@@ -54,6 +55,8 @@
 ## 목록·상세·이력
 
 목록은 활동 시각, 생성 시각, ID의 내림차순이다. `data.records`와 `next_cursor`를 반환한다. `module`은 여러 번 지정할 수 있다. `status`는 `done`, `active`, `planned`, `cancelled` 중 하나다. 기본 목록에서 취소 기록은 제외한다. `include_cancelled=1`은 취소 기록도 포함한다. `start`·`end`는 방 시간대의 날짜이며 양 끝 날짜를 포함한다. `author`는 방 구성원 ID다. `q`는 메모와 기록의 공개 텍스트 입력을 검색한다. `limit`은 기본 30, 최대 100이다.
+
+`records/categories/`는 같은 기록 필터를 받아 `count`와 `categories`를 반환한다. 각 분류의 `key`, `label`, `count`, `modules`(키·이름·건수)는 날짜·상태·작성자·검색어를 적용한 전체 탐색 메뉴다. 분류나 모듈을 선택해도 다른 분류의 건수가 유지된다. 최상위 `count`, 분류별 `match_count`와 `recent`(최근 3개)는 선택한 분류·모듈까지 적용한 결과다. `category=nutrition|activity|wellbeing|living`으로 해당 분류의 목록이나 분류별 응답 범위를 선택한다. `note_preview`는 공유할 수 있는 메모 중 앞 90자다. 민감 모듈이 포함된 루틴에서 복사한 이름·메모는 해당 모듈을 볼 수 있는 사람에게만 표시하거나 검색한다. 구성원이 별도로 입력한 메모는 공개 기록에 남는다.
 
 다음 페이지에는 같은 필터를 유지하고 `cursor=next_cursor`를 붙인다. 첫 페이지를 읽은 뒤 더 최근 기록이 추가되어도 이어 읽을 수 있다. 기간·기록 시각이나 접근 권한이 바뀌면 현재 조회 결과가 달라질 수 있다. 이력은 새 수정순으로 기본 20개, 최대 100개다. 각 행의 `before`와 `after`에서 변경 시각, 상태, 입력값, 영양 스냅샷을 볼 수 있으며 생성 이력의 `before`는 null이다.
 

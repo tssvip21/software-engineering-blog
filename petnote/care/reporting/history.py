@@ -18,6 +18,15 @@ def possible_older_interval(cutoff):
             | ~Q(payload__minutes__regex=r"^[0-9]{1,3}([.][0-9]+)?$"))
 
 
+def sleep_comparison_candidates(lower, upper, now):
+    # The quality counter covers recorded history as of now, even for a report
+    # ending earlier. Durations after the report can never add minutes or IDs,
+    # but an unmeasured or as-yet unfinished observation still affects quality.
+    in_history = Q(occurred_at__lt=upper) & possible_older_interval(lower)
+    later_quality = Q(occurred_at__gte=upper) & possible_older_interval(now)
+    return in_history | later_quality
+
+
 def manual_weight_rows(query, now):
     return (query.filter(status="done", occurred_at__lte=now)
                 .filter(Q(ended_at__isnull=True) | Q(ended_at__lte=now))
@@ -146,7 +155,7 @@ def report_records(query, *, room, enabled, start, end, days, now, today, weight
         if integrated_only:
             needed |= Q(module="sleep", occurred_at__gte=rest_lower, occurred_at__lt=upper)
         else:
-            needed |= Q(module="sleep", occurred_at__lt=upper) & possible_older_interval(rest_lower)
+            needed |= Q(module="sleep") & sleep_comparison_candidates(rest_lower, upper, now)
     if "inventory" in enabled and not integrated_only:
         # The ledger needs opening balances, earlier stocktakes and unknown use.
         # An unlinked meal never becomes stock usage retroactively. Keep malformed

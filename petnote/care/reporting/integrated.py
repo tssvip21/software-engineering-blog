@@ -161,7 +161,8 @@ class Context:
                 continue
             if ident not in self.evidence_rows:
                 self.evidence_rows[ident] = {"id": ident, "url": self.record_url(ident),
-                           "date": self.day(a).isoformat(), "module": logical_module(a.module),
+                           "date": self.day(a).isoformat(), "occurred_at": a.occurred_at.astimezone(self.tz).isoformat(),
+                           "module": logical_module(a.module),
                            "label": MODULES[a.module].name, "source": source(a)}
             result.append(self.evidence_rows[ident])
         return result

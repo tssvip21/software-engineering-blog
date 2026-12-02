@@ -114,7 +114,8 @@ def sleep_series(rows,tz,lower,upper,now):
         if interval is None:
             # Unmeasured legacy rests have no known end. Keep their quality
             # count while excluding them from dates, minutes and record IDs.
-            missing.append(str(row.pk))
+            if value(row.payload.get('minutes')) != 0:
+                missing.append(str(row.pk))
             continue
         begin, finish = interval
         begin=max(begin,lower.timestamp());finish=min(finish,upper.timestamp())
@@ -395,7 +396,8 @@ def weight_benchmarks(room, measured, scored, start, end):
     external['profile'] = {'species': room.species, 'breed_key': getattr(room, 'breed_key', ''),
                            'maturity': room.maturity, 'sex': room.sex, 'size': room.size,
                            'size_origin': getattr(room, 'size_origin', '')}
-    external['frame_source_url'] = breed.get('frame_url') if getattr(room, 'size_origin', '') == 'auto' else None
+    automatic_frame = bool(room.size and getattr(room, 'size_origin', '') == 'auto')
+    external['frame_source_url'] = (breed.get('frame_url') or (breed.get('reference') or {}).get('url')) if automatic_frame else None
     guide = reference.get('frame_guide')
     external['frame_guide'] = None if not guide else {
         **{key: guide.get(key) for key in ('group_label', 'source', 'url', 'checked')},
@@ -512,12 +514,15 @@ def relationships(metrics,enabled,notes,inventory,weight):
     return result
 
 
-def build_report(member,days=7,*,end=None,records=None,module=None,card_only=False,integrated_only=False,weight_start=None,period_start=None,module_index_only=False):
+def build_report(member,days=7,*,end=None,records=None,module=None,card_only=False,integrated_only=False,weight_start=None,period_start=None,module_index_only=False,now=None):
     # A detail page renders one comparison card. Weight keeps the full context
     # because its card includes previous measurements and intervening activity.
     weight_detail = module == 'weight' and card_only
     comparison_only = module is not None and logical_module(module) != 'weight'
-    member=services.read_member(member);room=member.room;now=timezone.now();today=services.local_date(room)
+    member = services.read_member(member)
+    room = member.room
+    now = now or timezone.now()
+    today = now.astimezone(ZoneInfo(room.timezone)).date()
     try:days=int(days)
     except (ValueError,TypeError):days=7
     if period_start is not None:
@@ -548,12 +553,11 @@ def build_report(member,days=7,*,end=None,records=None,module=None,card_only=Fal
         )
         if comparison_only:
             lower, upper = bounds(room, start-timedelta(days=days), end)
-            query = query.filter(occurred_at__lt=upper)
             if module == 'sleep':
-                from .history import possible_older_interval
-                query = query.filter(possible_older_interval(lower))
+                from .history import sleep_comparison_candidates
+                query = query.filter(sleep_comparison_candidates(lower, upper, now))
             else:
-                query = query.filter(occurred_at__gte=lower)
+                query = query.filter(occurred_at__gte=lower, occurred_at__lt=upper)
         # These calculations never display the author. Keep row data without
         # materializing a joined membership for every historical activity.
         if weight_detail and 'weight' not in enabled:

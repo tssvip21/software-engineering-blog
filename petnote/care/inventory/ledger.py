@@ -88,55 +88,73 @@ def event_rows(room, *, until=None):
         'pk', 'room_id', 'module', 'status', 'voided', 'occurred_at', 'created_at', 'payload', named=True)
 
 
+FACTORS = {**MASS, **VOLUME, "piece": Decimal(1)}
+STOCK_ERROR = "기존 재고 연결 중 확인할 값이 있어요. 해당 기록을 수정한 뒤 다시 저장해 주세요."
+
+
+def movement(row):
+    """Interpret one historical balance change for both reporting and write validation."""
+    payload = row.payload
+    if not isinstance(payload, dict):
+        return None, "재고 기록의 내용을 확인해 주세요." if row.module == "inventory" else None
+    if row.module == "inventory":
+        unit = payload.get("unit")
+        name = payload.get("item")
+        quantity = number(payload.get("quantity"))
+        operation = payload.get("movement")
+        if (not isinstance(unit, str) or unit not in FACTORS or quantity is None
+                or not isinstance(name, str) or not name.strip() or operation not in ("in", "out", "set")):
+            return None, "재고 기록의 품목·단위·수량 확인 필요"
+        minimum = number(payload.get("minimum"))
+        base = "g" if unit in MASS else "ml" if unit in VOLUME else "piece"
+        return {"name": name, "unit": base, "amount": quantity * FACTORS[unit],
+                "minimum": minimum * FACTORS[unit] if minimum is not None else None,
+                "movement": operation, "linked": False, "unknown": False}, None
+    if row.module in ("meal", "treat", "medication", "hygiene", "cleaning") and payload.get("_stock"):
+        stock = payload["_stock"]
+        if (not isinstance(stock, dict) or stock.get("unit") not in ("g", "ml", "piece")
+                or not isinstance(stock.get("item"), str) or not stock["item"].strip()):
+            return None, "급여 기록의 재고 연결 확인 필요"
+        value = number(stock.get("quantity"))
+        if value is None and stock.get("quantity") not in (None, ""):
+            return None, "연결된 물품의 사용량을 확인해 주세요."
+        return {"name": stock["item"], "unit": stock["unit"], "amount": value,
+                "minimum": None, "movement": "out", "linked": True, "unknown": value is None}, None
+    return None, None
+
+
 def events_from(records, *, until=None, strict=False):
     """Yield normalized events; invalid legacy values are surfaced, never made zero."""
+    from care.inventory.packaging import receipt_text
+
     output, issues = [], []
     unique = {str(row.pk): row for row in records}
     for row in sorted(unique.values(), key=lambda a: (a.occurred_at, a.created_at, str(a.pk))):
         if row.voided or row.status != "done" or (until and row.occurred_at > until):
             continue
-        p = row.payload
-        if not isinstance(p, dict):
-            if row.module == "inventory":
-                issues.append({"id": str(row.pk), "reason": "재고 기록의 내용을 확인해 주세요."})
-            continue
-        event = None
-        if row.module == "inventory":
-            unit = p.get("unit")
-            factors = {**MASS, **VOLUME, "piece": Decimal(1)}
-            quantity = number(p.get("quantity"))
-            minimum = number(p.get("minimum"))
-            if (not isinstance(unit, str) or unit not in factors or quantity is None
-                    or not isinstance(p.get("item"), str) or not normalized_item(p["item"])
-                    or p.get("movement") not in ("in", "out", "set")):
-                issues.append({"id": str(row.pk), "reason": "재고 기록의 품목·단위·수량 확인 필요"})
-                continue
-            base = "g" if unit in MASS else "ml" if unit in VOLUME else "piece"
-            event = {"name": str(p["item"]), "unit": base, "amount": quantity * factors[unit],
-                     "minimum": minimum * factors[unit] if minimum is not None else None,
-                     "movement": p["movement"], "linked": False, "unknown": False}
-        elif row.module in ("meal", "treat", "medication", "hygiene", "cleaning") and p.get("_stock"):
-            stock = p["_stock"]
-            if (not isinstance(stock, dict) or stock.get("unit") not in ("g", "ml", "piece")
-                    or not isinstance(stock.get("item"), str) or not normalized_item(stock["item"])):
-                issues.append({"id": str(row.pk), "reason": "급여 기록의 재고 연결 확인 필요"})
-                continue
-            value = number(stock.get("quantity"))
-            if value is None and stock.get("quantity") not in (None, ""):
-                issues.append({"id": str(row.pk), "reason": "연결된 물품의 사용량을 확인해 주세요."})
-                continue
-            event = {"name": str(stock["item"]), "unit": stock["unit"], "amount": value,
-                     "minimum": None, "movement": "out", "linked": True, "unknown": value is None}
-        if event is not None:
-            from care.inventory.packaging import receipt_text
-            event['package_text']=receipt_text(p.get('_package'))
+        event, issue = movement(row)
+        if issue:
+            issues.append({"id": str(row.pk), "reason": issue})
+        if event:
+            provenance = row.payload.get("_provenance")
             event.update(id=str(row.pk), module=row.module, date=row.occurred_at,
                          key=(normalized_item(event["name"]), event["unit"]),
-                         automatic=isinstance(p.get('_provenance'), dict) and p['_provenance'].get('source')=='automatic')
+                         package_text=receipt_text(row.payload.get("_package")),
+                         automatic=isinstance(provenance, dict) and provenance.get("source") == "automatic")
             output.append(event)
     if strict and issues:
-        raise ValidationError("기존 재고 연결 중 확인할 값이 있어요. 해당 기록을 수정한 뒤 다시 저장해 주세요.")
+        raise ValidationError(STOCK_ERROR)
     return output, issues
+
+
+def balance_after(balance, event):
+    value = event["amount"]
+    return value if event["movement"] == "set" else balance + (value if event["movement"] == "in" else -value)
+
+
+def shortage_error(name=None):
+    subject = f"'{name}'의 재고" if name else "재고"
+    return ValidationError(f"{subject}가 부족해요. 입고·실사 수량 또는 제품의 재고 연결을 확인해 주세요. 기록은 저장하지 않았어요.")
 
 
 def ledger(records, *, until=None, strict=False):
@@ -153,8 +171,7 @@ def ledger(records, *, until=None, strict=False):
         if event["unknown"]:
             item["unknown_ids"].append(event["id"])
         else:
-            value = event["amount"]
-            item["balance"] = value if event["movement"] == "set" else item["balance"] + (value if event["movement"] == "in" else -value)
+            item["balance"] = balance_after(item["balance"], event)
             if event["movement"] == "set":
                 # A real stocktake anchors subsequent quantity; older unknown use remains in history.
                 item["unknown_ids"] = []
@@ -162,7 +179,7 @@ def ledger(records, *, until=None, strict=False):
             if item["balance"] < 0:
                 item["negative"] = True
                 if strict:
-                    raise ValidationError(f"'{item['name']}'의 재고가 부족해요. 입고·실사 수량 또는 제품의 재고 연결을 확인해 주세요. 기록은 저장하지 않았어요.")
+                    raise shortage_error(item["name"])
         if event["minimum"] is not None:
             item["minimum"] = event["minimum"]
         event["after"] = item["balance"]
@@ -176,12 +193,41 @@ def ledger(records, *, until=None, strict=False):
     return {"items": sorted(items.values(), key=lambda x: (x["key"][0], x["unit"])), "issues": issues, "events": events}
 
 
-def validate(room):
+def validate(room, *, repairing_id=None, viewer=None):
     # Completed input accepts one minute of device clock skew. Those entries
     # already reserve stock even though today's visible ledger waits for their
     # timestamp, otherwise several accepted saves can create a later deficit.
     through = timezone.now() + timedelta(minutes=1)
-    ledger(records_for(room, until=through), until=through, strict=True)
+    balances, names, first_shortage = {}, {}, None
+    # The database supplies unique records in exact chronological order. Validation
+    # needs balances at each step, without retaining per-record display histories.
+    repairing = bool(repairing_id and viewer and viewer.room_id == room.pk and viewer.can_manage)
+    fields = ("module", "payload", "pk") if repairing else ("module", "payload")
+    rows = records_for(room, until=through).values_list(*fields, named=True)
+    for row in rows.iterator(chunk_size=1000):
+        event, issue = movement(row)
+        if issue:
+            if not repairing or str(row.pk) == str(repairing_id):
+                raise ValidationError(STOCK_ERROR)
+            continue
+        if event is None:
+            continue
+        key = normalized_item(event["name"]), event["unit"]
+        names.setdefault(key, event["name"])
+        if event["unknown"]:
+            continue
+        balance = balance_after(balances.get(key, ZERO), event)
+        balances[key] = balance
+        if balance < 0 and first_shortage is None:
+            first_shortage = names[key]
+    if first_shortage is not None:
+        if viewer and (not viewer.active or viewer.room_id != room.pk):
+            raise shortage_error()
+        if viewer and not viewer.can_manage:
+            from care.inventory.supplies import hidden_stock_names
+            if normalized_item(first_shortage) in hidden_stock_names(viewer):
+                raise shortage_error()
+        raise shortage_error(first_shortage)
 
 
 def period_movement(item, lower, upper):
