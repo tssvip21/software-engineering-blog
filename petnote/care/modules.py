@@ -79,6 +79,7 @@ MODULE_LIST = (
         number("weight", "체중", minimum="0.001"), choice("unit", "단위", (("kg", "kg"), ("g", "g"), ("lb", "lb"))),
         choice("bcs", "체형 점수(BCS, 1–9점)", tuple((str(i), str(i) + " / 9") for i in range(1, 10)), False, "강아지·고양이의 체형을 평가한 적이 있을 때만 적어요. 체중으로 계산하는 값은 아니에요."),
         choice("bcs_by", "체형을 평가한 사람", (("guardian", "보호자 관찰"), ("vet", "수의사 평가")), False),
+        choice("bcs_adult", "진료 당시 성장 상태", (("yes", "수의사가 성장 완료를 확인함"),), False, "이 체중을 잰 날 수의사가 확인했을 때만 선택해 주세요."),
     )),
     ModuleSpec("hygiene", "위생·손질", "생활 관리", "spark", "목욕·양치부터 빗질·발톱 손질까지 한곳에 남겨요.", (
         choice("task", "관리 항목", (("bath", "목욕"), ("teeth", "양치"), ("ear", "귀 세정"), ("paw", "발 세정"), ("brush", "빗질"), ("hair", "털 손질"), ("nail", "발톱 관리"), ("other", "기타"))),

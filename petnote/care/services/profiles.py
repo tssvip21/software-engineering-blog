@@ -9,16 +9,14 @@ from django.db import transaction
 from django.utils import timezone
 
 from care import services
-from care.breeds import catalogue, choices, picker_data, suggest_size
-from care.forms import TIMEZONES, DateInput
+from care.forms import TIMEZONES, DateInput, PetClassificationForm
 from care.models import ActionReceipt, Room
 from care.services.idempotency import form_fingerprint
 
 PET_FIELDS=('name','species','breed_key','subspecies','sex','birth_date','maturity','size','size_origin')
 
 
-class PetProfileForm(forms.ModelForm):
-    breed_key=forms.ChoiceField(label='품종',required=False)
+class PetProfileForm(PetClassificationForm):
     size_origin=forms.ChoiceField(choices=(('auto','제안값'),('manual','직접 입력')),widget=forms.HiddenInput,required=False)
     version=forms.IntegerField(widget=forms.HiddenInput,required=False)
     request_token=forms.UUIDField(widget=forms.HiddenInput,initial=uuid.uuid4)
@@ -32,13 +30,8 @@ class PetProfileForm(forms.ModelForm):
 
     def __init__(self,*args,member=None,**kwargs):
         super().__init__(*args,**kwargs)
-        self.fields['breed_key'].choices=choices()
-        self.breed_catalog=picker_data();self.is_pet_profile=True
+        self.is_pet_profile=True
         self.fields['birth_date'].help_text='모르면 비워 두세요.'
-        self.fields['size'].help_text=''
-        self.fields['maturity'].help_text='성장 중에는 성견 체격을 자동 적용하지 않아요.'
-        self.fields['size_origin'].initial=self.instance.size_origin or 'manual'
-        self.initial['size_origin']=self.instance.size_origin or 'manual'
         if self.instance.created_at:
             self.fields.pop('use_defaults')
             self.initial['version']=self.instance.settings_version
@@ -56,24 +49,6 @@ class PetProfileForm(forms.ModelForm):
         day=self.cleaned_data.get('birth_date')
         if day and day>timezone.localdate():raise ValidationError('생일은 미래 날짜일 수 없어요.')
         return day
-
-    def clean(self):
-        data=super().clean()
-        kind,key=data.get('species'),data.get('breed_key','')
-        breed=catalogue().get(key)
-        if breed and breed['species']!=kind:self.add_error('breed_key','동물 종류에 맞는 품종을 선택해 주세요.')
-        if kind not in ('dog','cat'):data['breed_key']=''
-        elif breed:data['subspecies']=breed['ko']
-        if kind!='dog':data['size']='';data['size_origin']='manual'
-        else:
-            proposed=suggest_size(breed,data.get('sex','')) if data.get('maturity')=='adult' else ''
-            origin=data.get('size_origin') or 'manual'
-            selected=data.get('size','')
-            # An explicit value wins. No script is needed to keep a manually chosen exception.
-            if origin=='auto' and proposed and selected in ('',proposed):
-                data['size']=proposed;data['size_origin']='auto'
-            else:data['size_origin']='manual'
-        return data
 
 
 class SpacePreferencesForm(forms.Form):

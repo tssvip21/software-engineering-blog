@@ -6,8 +6,8 @@
     </div><a href="#integrated-evidence" data-open-evidence aria-label="통합 조언의 기록 근거 보기"><i>→</i></a>
   </aside>
 <div class="g A">
-<article class="card k-weight focus-panel" data-focus="weight"><header><div><h4><a data-analysis-open="weight" href="#analysis-weight">체중 변화</a></h4><p class="q">체중 추이와 섭취·활동량의 관계</p></div><div class="fig"><b>{{ view.cards.weight.value }}<small>{{ view.cards.weight.unit }}</small></b><span>{{ view.weight.note }}</span></div></header>
-      <div class="split weight-body"><div data-source-chart="weight"></div><div class="tbl weight-table"><h3>이전 · 최근 {{ report.days }}일</h3><dl>{% for label,val in view.weight.rows %}<div><dt>{{ label }}</dt><dd>{{ val }}</dd></div>{% endfor %}</dl></div>
+<article class="card k-weight focus-panel" data-focus="weight"><header><div><h4><a data-analysis-open="weight" href="#analysis-weight">체중 변화</a></h4><p class="q">최근 체중과 내 기록의 중앙값</p></div><div class="fig"><b>{{ view.cards.weight.value }}<small>{{ view.cards.weight.unit }}</small></b><span>{{ view.weight.note }}</span></div></header>
+      <div class="split weight-body"><div data-source-chart="weight"></div><div class="tbl weight-table"><h3>체중과 생활 기록</h3><dl>{% for label,val in view.weight.rows %}<div{% if label == '내 기록 중앙값' %} class="weight-period-median"{% endif %}><dt>{{ label }}</dt><dd>{{ val }}</dd></div>{% endfor %}</dl></div>
       </div>
       {% if view.weight.graph.dots or view.weight.graph.tracks %}<div class="leg focus-legend weight-legend">{% if view.weight.graph.dots %}<span><i class="sw-weight"></i>체중</span>{% endif %}{% for track in view.weight.graph.tracks %}<span><i class="sw-{{ track.key }}"></i>{{ track.label }}</span>{% endfor %}<span class="weight-note">점선 {{ view.weight.graph.boundary_label }} 최근 기간 시작</span></div>{% endif %}
     </article>

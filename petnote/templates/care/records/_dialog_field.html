@@ -13,5 +13,7 @@
     <svg width="54" height="54" viewBox="0 0 120 120"><use {% if field.value and field.value != 'other' %}href="{{ species_art }}?v=species#{{ field.value }}"{% endif %}/></svg>
   </span>
 </div>
-{% else %}<label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% if pet_form and field.name == 'size' %}<p class="size-suggestion" data-size-suggestion aria-live="polite"></p>{% endif %}{% endif %}
+{% else %}<label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}
+{% if pet_form and field.name == 'breed_key' and not read_only %}<details data-breed-filter hidden><summary>이름이나 별칭으로 찾기</summary><label>품종 검색<input type="search" data-breed-query autocomplete="off" placeholder="예: 코숏, Jindo"></label><small data-breed-count role="status"></small></details>{% endif %}
+{% if pet_form and field.name == 'size' %}<p class="size-suggestion" data-size-suggestion id="{{ field.id_for_label }}_suggestion" role="status"></p>{% if not read_only %}<button class="button small secondary" type="button" data-apply-size hidden>품종 제안 적용</button>{% endif %}{% endif %}{% endif %}
 {% if field.help_text %}<p class="field-help" id="{{ field.id_for_label }}_helptext">{{ field.help_text }}</p>{% endif %}{% for error in field.errors %}<p class="field-error" role="alert">{{ error }}</p>{% endfor %}</div>

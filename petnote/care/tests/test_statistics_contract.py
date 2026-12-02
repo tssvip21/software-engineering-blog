@@ -76,7 +76,7 @@ class StatisticsContractTests(CareCase):
         self.assertEqual((cards["weight"]["value"], cards["weight"]["change"]), ("5.4", "+0.2 kg"))
         self.assertEqual(cards["weight"]["measurement_date"], "2026-11-18")
         self.assertEqual([n for n in chart["weight"] if n is not None], [5, 5.2, 5.4])
-        self.assertIn("11.06 대비 +0.4 kg", html)
+        self.assertIn("그래프 첫 측정 대비 +0.4 kg (11.06)", html)
         self.assertIn(("두 측정 사이 먹이·급여 확인 섭취", "160"), [(r["label"], r["value"]) for r in cards["weight"]["breakdown"]])
         self.assertEqual((cards["balance"]["value"], cards["balance"]["change"]), ("40", "구성 변화"))
         self.assertEqual(chart["balance"], [["먹은 양", [80, 10], [80, 10], 90, "g"], ["시간", [40, 60], [40, 60], 100, "분"]])

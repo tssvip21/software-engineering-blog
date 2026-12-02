@@ -21,7 +21,7 @@ from care.models import Activity
 from care.modules import MODULES, SELECTABLE_MODULES, compact
 from care.services.schedule import logical_module
 
-from .module_reports import MASS, WEIGHT, chronology, eligible, mass_amount, value
+from .module_reports import MASS, chronology, eligible, mass_amount, value, weight_benchmarks, weight_observations
 from .stats import bounds, union_seconds
 
 ZERO = Decimal(0)
@@ -489,12 +489,26 @@ def balance_card(ctx):
     return out
 
 
-def weight_card(ctx):
-    rows = [a for a in ctx.actual if a.module == "weight" and value(a.payload.get("weight"))
-            and a.payload.get("unit") in WEIGHT]
-    if not rows:
-        return ctx.card("weight", "체중 변화", summary="확인된 체중 측정이 없어요. 생활 기록으로 체중을 추정하지 않아요.", modules={"weight"} & ctx.enabled)
-    values = [(a, value(a.payload["weight"]) * WEIGHT[a.payload["unit"]] / 1000) for a in rows]
+def weight_card(ctx, benchmarks=None):
+    if "weight" not in ctx.enabled:
+        return ctx.card("weight", "체중 변화", summary="체중 모듈을 사용하면 측정한 체중을 비교할 수 있어요.")
+    values, scored = weight_observations(ctx.actual)
+    if benchmarks is None:
+        benchmarks, _ = weight_benchmarks(ctx.room, values, scored, ctx.start, ctx.end)
+    bcs = benchmarks["bcs"]
+    score_ids, breakdown = [], []
+    if bcs:
+        score_ids = [bcs["record_id"]]
+        breakdown.append({"label": "직접 평가한 체형", "value": str(bcs["score"]), "unit": "/9",
+                          "change": bcs["date"] + " · " + bcs["assessor"], "state": "observed"})
+    if not values:
+        summary = "체중을 측정해 남기면 이 기간의 중앙값과 변화를 볼 수 있어요."
+        if bcs:
+            summary = "체형 점수는 기록되어 있어요. 체중 변화는 체중을 측정한 날부터 볼 수 있어요."
+        card = ctx.card("weight", "체중 변화", ids=score_ids, breakdown=breakdown, summary=summary,
+                        state="partial" if bcs else "insufficient", modules={"weight"})
+        card["weight_benchmarks"] = benchmarks
+        return card
     latest, n = values[-1]
     previous, old = values[-2] if len(values) > 1 else (None, None)
     delta = n - old if old is not None else None
@@ -502,12 +516,11 @@ def weight_card(ctx):
     chart_values = [(a, v) for a, v in values if ctx.previous_start <= ctx.day(a) <= ctx.end]
     if not chart_values:
         chart_values = values[-2:]
-    ids = [str(a.pk) for a, _ in chart_values]
+    ids = [str(a.pk) for a, _ in chart_values] + score_ids
     if previous:
         ids += [str(previous.pk), str(latest.pk)]
     change = (signed(delta) + " kg") if delta is not None else "측정 1회"
     summary = f"{ctx.day(latest).strftime('%m.%d')} 측정값이에요."
-    breakdown = []
     if previous:
         summary += f" 직전 측정과 {max(0, (ctx.day(latest)-ctx.day(previous)).days)}일 간격으로 {change} 달라졌어요." if delta else " 직전 측정과 같아요."
         interval = [a for a in ctx.actual if previous.occurred_at < a.occurred_at <= latest.occurred_at]
@@ -543,17 +556,12 @@ def weight_card(ctx):
             ids += activity_ids
     else:
         summary += " 한 번의 측정으로 변화 방향을 정하지 않아요."
-    bcs = [(a, int(a.payload["bcs"])) for a, _ in values if str(a.payload.get("bcs", "")) in {str(i) for i in range(1, 10)} and a.payload.get("bcs_by") in ("guardian", "vet")]
-    if bcs and ctx.room.species in ("dog", "cat"):
-        a, score = bcs[-1]
-        breakdown.append({"label": "직접 평가한 체형", "value": str(score), "unit": "/9",
-                          "change": ctx.day(a).isoformat(), "state": "observed"})
-        ids.append(str(a.pk))
     state = "unchanged" if trend == "unchanged" else "ready" if len(values) >= 3 else "partial"
     out = ctx.card("weight", "체중 변화", ids=ids,
                    series=[point(ctx.day(a), v, [str(a.pk)], group="weight", unit="kg") for a, v in chart_values],
                    breakdown=breakdown, state=state, value_text=compact(n), unit="kg", change=change, summary=summary,
                    modules={"weight"} | {a.module for a in ctx.actual_window if a.module in FOOD + ACTIVITY})
+    out["weight_benchmarks"] = benchmarks
     out["changes"] = [trend]
     out["measurement_date"] = ctx.day(latest).isoformat()
     out["coverage"]["stale"] = ctx.day(latest) < ctx.start
@@ -893,14 +901,14 @@ def build_integrated(member, report, *, records=None, now=None):
     return _integrate_visible_rows(member, {**report, "enabled": enabled.intersection(report["enabled"])}, rows, now)
 
 
-def _integrate_visible_rows(member, report, rows, now):
+def _integrate_visible_rows(member, report, rows, now, *, weight_benchmarks=None):
     """Consume the same authorized, deduplicated, chronological rows as the full report."""
     enabled = report["enabled"]
     _, upper = bounds(member.room, report["start"], report["end"])
     visible = [row for row in rows if logical_module(row.module) in enabled and row.occurred_at < upper]
     ctx = Context(member, report, visible, now)
     quantitative_facts(ctx)
-    weight = weight_card(ctx)
+    weight = weight_card(ctx, weight_benchmarks)
     balance = balance_card(ctx)
     pattern = timing_card(ctx)
     condition = condition_card(ctx)

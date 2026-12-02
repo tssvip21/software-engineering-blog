@@ -28,7 +28,8 @@ class OverviewDisclosureTests(TailyCase):
         self.assertContains(response, "<h1>최근 통계</h1>", html=True)
         self.assertContains(response, "오늘 평소와 다르다고")
         self.assertNotContains(response, "data-summary-primary")
-        for term in ("중앙값", "MAD", "기울기", "계산 방법과 한계"):
+        self.assertContains(response, "<dt>내 기록 중앙값</dt>", html=True)
+        for term in ("MAD", "기울기", "계산 방법과 한계"):
             self.assertNotContains(response, term)
         # Legacy analysis links remain accessible alongside the five integrated views.
         for item in context["status_cards"]:
