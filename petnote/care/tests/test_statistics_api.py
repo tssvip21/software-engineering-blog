@@ -188,11 +188,14 @@ class StatisticsApiTests(CareCase):
 
     def test_registered_korean_breeds_flow_through_real_profile_and_record_endpoints(self):
         expected = (
-            ("cat", "코숏", "cat-korean-shorthair", "female", (3.5, 5)),
-            ("dog", "진도개", "dog-korean-jindo-dog", "male", (18, 23)),
+            ("cat", "코숏", "cat-korean-shorthair", "female", "medium", (3.5, 5), (15, 5.27)),
+            ("dog", "진도개", "dog-korean-jindo-dog", "male", "medium", (18, 23), None),
+            ("dog", "몰티즈", "dog-maltese", "female", "small", (1.8, 3.2), (50, 3.8)),
+            ("dog", "포메", "dog-pomeranian", "male", "small", (1.4, 3.2), (47, 3.4)),
+            ("dog", "푸들 토이", "dog-poodle-toy", "female", "small", (2, 3), (45, 3.9)),
         )
-        for species, alias, key, sex, interval in expected:
-            with self.subTest(species=species):
+        for species, alias, key, sex, size, interval, observation in expected:
+            with self.subTest(breed=key):
                 schema = self.client.get(reverse("api_v1:room-create-schema")).json()["data"]
                 breeds = self.client.get(schema["breeds_url"], {"species": species}).json()["data"]["breeds"]
                 found = next(b for b in breeds if alias in b["aliases"])
@@ -203,7 +206,7 @@ class StatisticsApiTests(CareCase):
                 self.assertEqual(created.status_code, 201, created.content[:300])
                 room = created.json()["data"]["id"]
                 info = self.client.get(reverse("api_v1:profile", args=[room])).json()["data"]["values"]
-                self.assertEqual((info["breed_key"], info["size"], info["size_origin"]), (key, "medium", "auto"))
+                self.assertEqual((info["breed_key"], info["size"], info["size_origin"]), (key, size, "auto"))
                 fields = record_data("weight", weight="5", unit="kg", occurred_at=self.end.isoformat() + "T09:00")
                 result = self.client.post(reverse("api_v1:records", args=[room]),
                     {"request_token": fields.pop("client_key"), "module": "weight", "fields": fields},
@@ -219,13 +222,19 @@ class StatisticsApiTests(CareCase):
                     self.assertEqual(ref["region"], "KR")
                     self.assertEqual((ref["low_kg"], ref["high_kg"]), interval)
                     self.assertEqual(ref["profile"]["breed_key"], key)
-                    if species == "cat":
+                    if observation:
                         study = ref["observation"]
-                        self.assertEqual((study["statistic"], study["n"], study["value_kg"]), ("mean", 15, 5.27))
+                        self.assertEqual((study["statistic"], study["n"], study["value_kg"]), ("mean", *observation))
                         self.assertIn("동물병원", study["population"])
                         self.assertTrue(study["caveat"])
                     else:
                         self.assertIsNone(ref["observation"])
+                if observation and species == "dog":
+                    rendered = self.client.get(reverse("module", args=[room, "weight"]))
+                    self.assertContains(rendered, f"조사 개체의 평균 {observation[1]} kg")
+                    self.assertContains(rendered, f"{observation[0]}마리")
+                    self.assertContains(rendered, "2016년 7월~2021년 4월")
+                    self.assertContains(rendered, "https://he01.tci-thaijo.org/index.php/tjvm/article/view/261504")
                 form.update(request_token=str(uuid4()), maturity="growing", version=1)
                 saved = self.client.post(reverse("api_v1:profile", args=[room]), form, content_type="application/json")
                 self.assertEqual(saved.status_code, 200, saved.content[:300])
@@ -233,6 +242,22 @@ class StatisticsApiTests(CareCase):
                 self.assertFalse(facts["external"]["available"])
                 self.assertIsNone(facts["external"]["observation"])
                 self.assertEqual(facts["period"]["median_kg"], 5)
+
+    def test_toy_poodle_study_stays_with_its_breed_and_personal_median_survives_unknown_size(self):
+        self.create("weight", self.end, {"weight": 6, "unit": "kg"})
+        profile_url = reverse("api_v1:profile", args=[self.room.pk])
+        for key in ("dog-poodle", "dog-poodle-miniature", "dog-poodle-standard", "dog-maltipoo", "mixed", "unknown"):
+            with self.subTest(breed=key):
+                profile = self.client.get(profile_url).json()["data"]
+                form = {**profile["values"], "breed_key": key, "size": "", "size_origin": "manual",
+                        "maturity": "adult", "request_token": str(uuid4()), "version": profile["version"]}
+                response = self.client.post(profile_url, form, content_type="application/json")
+                self.assertEqual(response.status_code, 200, response.content[:300])
+                saved = self.client.get(profile_url).json()["data"]["values"]
+                self.assertEqual(saved["breed_key"], key)
+                facts = self.stats(end=self.end).json()["data"]["cards"][0]["weight_benchmarks"]
+                self.assertIsNone(facts["external"]["observation"])
+                self.assertEqual(facts["period"]["median_kg"], 6)
 
     def test_module_index_shares_period_metric_and_filters_hidden_modules(self):
         for day in (self.end - timedelta(days=1), self.end):
