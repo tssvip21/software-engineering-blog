@@ -30,7 +30,19 @@
         "region": "KR",
         "checked": "2026-12-02"
       },
-      "source": "https://nias.go.kr/front/soboarddown.do?boardSeqNum=3403&cmCode=M090814150850297&fileSeqNum=2171#page=3"
+      "source": "https://nias.go.kr/front/soboarddown.do?boardSeqNum=3403&cmCode=M090814150850297&fileSeqNum=2171#page=3",
+      "observation": {
+        "statistic": "mean",
+        "value_kg": 3.8,
+        "n": 50,
+        "population": "경북대학교 동물병원에서 흉부 방사선·심장 초음파 검사를 받고 심장질환 병력이나 소견이 없었던 1~12.3세 말티즈",
+        "region": "KR",
+        "source": "경북대학교 동물병원 흉부영상 연구 (2022년호, 표 1)",
+        "url": "https://he01.tci-thaijo.org/index.php/tjvm/article/view/261504",
+        "observed_period": "2016년 7월~2021년 4월",
+        "caveat": "한 병원에서 검사받은 개들의 평균이에요. 다양한 체형이 포함되어 있어 개별 반려견의 목표 체중과는 차이가 있을 수 있어요.",
+        "checked": "2026-12-02"
+      }
     },
     {
       "key": "dog-pomeranian",
@@ -58,7 +70,19 @@
         "region": "KR",
         "checked": "2026-12-02"
       },
-      "source": "https://nias.go.kr/front/soboarddown.do?boardSeqNum=3403&cmCode=M090814150850297&fileSeqNum=2171#page=3"
+      "source": "https://nias.go.kr/front/soboarddown.do?boardSeqNum=3403&cmCode=M090814150850297&fileSeqNum=2171#page=3",
+      "observation": {
+        "statistic": "mean",
+        "value_kg": 3.4,
+        "n": 47,
+        "population": "경북대학교 동물병원에서 흉부 방사선·심장 초음파 검사를 받고 심장질환 병력이나 소견이 없었던 1~13.2세 포메라니안",
+        "region": "KR",
+        "source": "경북대학교 동물병원 흉부영상 연구 (2022년호, 표 1)",
+        "url": "https://he01.tci-thaijo.org/index.php/tjvm/article/view/261504",
+        "observed_period": "2016년 7월~2021년 4월",
+        "caveat": "한 병원에서 검사받은 개들의 평균이에요. 다양한 체형이 포함되어 있어 개별 반려견의 목표 체중과는 차이가 있을 수 있어요.",
+        "checked": "2026-12-02"
+      }
     },
     {
       "key": "dog-poodle-toy",
@@ -86,7 +110,19 @@
         "region": "KR",
         "checked": "2026-12-02"
       },
-      "source": "https://nias.go.kr/front/soboarddown.do?boardSeqNum=3403&cmCode=M090814150850297&fileSeqNum=2171#page=3"
+      "source": "https://nias.go.kr/front/soboarddown.do?boardSeqNum=3403&cmCode=M090814150850297&fileSeqNum=2171#page=3",
+      "observation": {
+        "statistic": "mean",
+        "value_kg": 3.9,
+        "n": 45,
+        "population": "경북대학교 동물병원에서 흉부 방사선·심장 초음파 검사를 받고 심장질환 병력이나 소견이 없었던 1~16.9세 토이 푸들",
+        "region": "KR",
+        "source": "경북대학교 동물병원 흉부영상 연구 (2022년호, 표 1)",
+        "url": "https://he01.tci-thaijo.org/index.php/tjvm/article/view/261504",
+        "observed_period": "2016년 7월~2021년 4월",
+        "caveat": "한 병원에서 검사받은 개들의 평균이에요. 다양한 체형이 포함되어 있어 개별 반려견의 목표 체중과는 차이가 있을 수 있어요.",
+        "checked": "2026-12-02"
+      }
     },
     {
       "key": "dog-poodle-miniature",
