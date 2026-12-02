@@ -1,5 +1,6 @@
 """Presentation boundaries for the card board and library; no replacement of care rules."""
 from datetime import timedelta
+from unittest.mock import patch
 
 from django.urls import reverse
 from django.utils import timezone
@@ -8,6 +9,7 @@ from care import services
 from care.models import Activity
 from care.modules import MODULES
 from care.presentation.dashboard import module_board_tiles, today_tiles
+from care.reporting.stats import get_statistics
 from care.reporting.status_view import context_for
 
 from .test_functional import CareCase
@@ -42,6 +44,26 @@ class StudioBoardTests(CareCase):
         self.assertEqual(module_board_tiles(self.owner, self.rows()), expected)
         self.assertTrue(expected["walk"]["empty"])
         self.assertEqual(expected["water"]["unit"], "건")
+
+    def test_tiles_skip_detail_charts_but_preserve_the_same_readings(self):
+        self.make("walk", minutes="28", distance="1.2", distance_unit="km")
+        self.make("water", kind="refill", amount="250")
+        rows = list(Activity.objects.filter(room=self.room))
+        day = services.local_date(self.room)
+
+        def detailed(*args, **kwargs):
+            kwargs.pop("for_tile")
+            return get_statistics(*args, **kwargs)
+
+        for member in (self.owner, self.guest):
+            with self.subTest(role=member.role):
+                with patch("care.presentation.dashboard.get_statistics", side_effect=detailed):
+                    expected = today_tiles(member, self.rows(), rows, day)
+                with patch("care.reporting.stats.chart", side_effect=AssertionError("A board card built a chart")):
+                    self.assertEqual(today_tiles(member, self.rows(), rows, day), expected)
+        detail = get_statistics(self.room, "walk", day, day, all_records=rows, member=self.owner)
+        self.assertTrue(detail["charts"][0]["has_data"])
+        self.assertIn("display", detail["charts"][0]["points"][0])
 
     def test_board_historical_weight_keeps_measured_date(self):
         date = timezone.localtime() - timedelta(days=4)

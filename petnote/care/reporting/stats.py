@@ -90,7 +90,7 @@ def union_seconds(intervals):
     return sum((Decimal(str(end - start)) for start, end in merged), ZERO)
 
 
-def get_statistics(room, module, start, end, all_records=None, *, member=None, include_evidence=False, now=None):
+def get_statistics(room, module, start, end, all_records=None, *, member=None, include_evidence=False, now=None, for_tile=False):
     now = now or timezone.now()
     tz = ZoneInfo(room.timezone)
     lower, upper = bounds(room, start, end)
@@ -144,6 +144,10 @@ def get_statistics(room, module, start, end, all_records=None, *, member=None, i
         stats["evidence"] = [{"id": str(a.pk), "date": day_of(a).isoformat(), "module": a.module,
                               "occurred_at": a.occurred_at.astimezone(tz).isoformat(),
                               "source": "automatic" if is_automatic(a) else "observed"} for a in period_rows]
+    def add_chart(title, unit, values, kind="bar"):
+        if not for_tile:
+            stats["charts"].append(chart(title, unit, values, start, end, kind))
+
     def add(key, label, value, unit="", note="", **dimensions):
         item = {"key": key, **metric(label, value, unit, note)}
         if dimensions:
@@ -159,12 +163,14 @@ def get_statistics(room, module, start, end, all_records=None, *, member=None, i
         for key, value in c.most_common():
             stats["breakdown"].append({"label": str(label_choice(module, field, key)), "value": compact(value), "unit": "회", "dimensions": {field: key}})
     def series_from_payload(field, unit, title, multiplier=None):
+        if for_tile:
+            return
         mapping = defaultdict(lambda: ZERO)
         for a in rows:
             value = decimal(a.payload.get(field))
             if value is not None:
                 mapping[day_of(a)] += value * (multiplier(a) if multiplier else 1)
-        stats["charts"].append(chart(title, unit, mapping, start, end))
+        add_chart(title, unit, mapping)
     if rows:
         primary(len(rows), "회")
     add("completed_records", "완료 기록", len(rows) if rows else None, "건")
@@ -220,9 +226,9 @@ def get_statistics(room, module, start, end, all_records=None, *, member=None, i
                 if a.nutrition.get("basis") == basis:
                     daily[day_of(a)] += decimal(a.nutrition["kcal"])
             if daily:
-                stats["charts"].append(chart(label + " · 해당 기준 기록 합계", "kcal", daily, start, end))
+                add_chart(label + " · 해당 기준 기록 합계", "kcal", daily)
         if not known:
-            stats["charts"].append(chart("열량 정보가 있는 기록", "kcal", {}, start, end))
+            add_chart("열량 정보가 있는 기록", "kcal", {})
         for name, count in Counter(a.payload.get("food_name", "이름 없음") for a in rows).most_common():
             stats["breakdown"].append({"label": name, "value": str(count), "unit": "회"})
         stats["notes"].append("먹은 양을 모르면 준 양으로 열량을 예상해요. 제품의 열량을 모르는 기록은 0 kcal로 채우지 않아요.")
@@ -242,7 +248,7 @@ def get_statistics(room, module, start, end, all_records=None, *, member=None, i
         kinds = Counter(a.payload.get("kind") for a in rows)
         add("water_replacements", "물 교체", kinds["replace"] if rows else None, "회")
         add("water_refills", "물 보충", kinds["refill"] if rows else None, "회")
-        stats["charts"].append(chart("마신 물의 양", "ml", daily, start, end))
+        add_chart("마신 물의 양", "ml", daily)
         stats["notes"].append("갈아주거나 보충한 물을 마신 양으로 계산하지 않아요.")
         groups("kind")
     elif module == "toilet":
@@ -274,7 +280,7 @@ def get_statistics(room, module, start, end, all_records=None, *, member=None, i
                     distances[day_of(row)] += km
             add("known_walk_distance", "확인된 이동 거리", sum(distances.values(), ZERO) if distances else None,
                 "km", f"거리 미입력·단위 미확인·GPS 중단 {missing}건")
-            stats["charts"].append(chart("날짜별 확인된 거리", "km", distances, start, end))
+            add_chart("날짜별 확인된 거리", "km", distances)
         elif module == "play":
             groups("kind")
             stats["notes"].append("놀이 반응은 보호자가 보고 남긴 내용이에요. 시간 기록과 함께 봐 주세요.")
@@ -307,7 +313,7 @@ def get_statistics(room, module, start, end, all_records=None, *, member=None, i
             if day_of(latest) < start:
                 stats["notes"].append("선택 기간에 새 측정이 없어 이전의 마지막 측정값을 표시해요.")
         daily = {day_of(row): kg for row, kg in period_weights}
-        stats["charts"].append(chart("체중 추이 (같은 날 마지막 측정)", "kg", daily, start, end, "line"))
+        add_chart("체중 추이 (같은 날 마지막 측정)", "kg", daily, "line")
         if len(period_weights) >= 2:
             add("weight_endpoint_change", "기간 내 첫·마지막 측정 차이", period_weights[-1][1] - period_weights[0][1], "kg")
         scored = [(row, score) for row in completed if (score := body_condition_score(row)) is not None]
@@ -343,7 +349,7 @@ def get_statistics(room, module, start, end, all_records=None, *, member=None, i
         per_medicine = Counter((a.payload.get("routine_title") or a.payload.get("medicine") or "이름 없는 이전 기록", a.payload.get("unit") or "") for a in given)
         for (name, unit), count in per_medicine.items():
             stats["breakdown"].append({"label": name + (" · " + UNIT_LABELS.get(unit, unit) if unit else " · 알림 완료"), "value": str(count), "unit": "회"})
-        stats["charts"].append(chart("날짜별 실제 투약 횟수", "회", Counter(day_of(a) for a in given), start, end))
+        add_chart("날짜별 실제 투약 횟수", "회", Counter(day_of(a) for a in given))
         stats["notes"].append("약이나 용량 단위가 다르면 더하지 않아요. 투약 예정만 남긴 기록도 완료 횟수에서 빼요.")
     elif module == "observation":
         add("different_observations", "평소와 다른 관찰", sum(a.payload["condition"] == "different" for a in rows) if rows else None, "건")
@@ -378,7 +384,7 @@ def get_statistics(room, module, start, end, all_records=None, *, member=None, i
                 pieces = [(max(x, a.timestamp()), min(y, b.timestamp())) for x, y in values if y > a.timestamp() and x < b.timestamp()]
                 if pieces:
                     daily[day] = union_seconds(pieces) / 60
-            stats["charts"].append(chart("관찰한 " + ("수면" if kind == "sleep" else "휴식") + " 시간", "분", daily, start, end))
+            add_chart("관찰한 " + ("수면" if kind == "sleep" else "휴식") + " 시간", "분", daily)
         confirmations = [a for a in rows if a.payload.get("_entry_kind") == "schedule"]
         if confirmations:
             add("confirmed_reminders", "수면·휴식 알림 확인", len(confirmations), "건", "실제 수면 시간으로 계산하지 않아요")
@@ -406,8 +412,8 @@ def get_statistics(room, module, start, end, all_records=None, *, member=None, i
             daily = {}
             for a, value in readings:
                 daily[day_of(a)] = value
-            if len(stats["charts"]) < 12:
-                stats["charts"].append(chart(name, UNIT_LABELS.get(unit, unit), daily, start, end, "line"))
+            if not for_tile and len(stats["charts"]) < 12:
+                add_chart(name, UNIT_LABELS.get(unit, unit), daily, "line")
         stats["notes"].append("같은 장소에서 같은 항목을 잰 값끼리 비교해요. 그래프에는 하루의 마지막 측정값, 평균에는 모든 측정값을 사용해요.")
     elif module == "reproduction":
         eggs = [a for a in rows if a.payload["kind"] == "egg"]
@@ -419,11 +425,11 @@ def get_statistics(room, module, start, end, all_records=None, *, member=None, i
         daily = defaultdict(lambda: ZERO)
         for a in eggs:
             daily[day_of(a)] += decimal(a.payload["eggs"])
-        if eggs:
-            stats["charts"].append(chart("이전 형식: 날짜별 관찰한 알", "개", daily, start, end))
         changes = [a for a in rows if a.payload.get("kind") not in ("heat", "egg")]
         add("life_changes", "생활 변화", len(changes) if changes else None, "건")
-        stats["charts"].insert(0, chart("생활 변화가 기록된 날", "건", Counter(day_of(a) for a in changes), start, end))
+        add_chart("생활 변화가 기록된 날", "건", Counter(day_of(a) for a in changes))
+        if eggs:
+            add_chart("이전 형식: 날짜별 관찰한 알", "개", daily)
         stats["notes"].append("생활에서 달라진 일을 모았어요. 다른 변화의 원인이라고 단정하지 않아요. 이전 형식으로 남긴 기록도 볼 수 있어요.")
         stats["events"] = [{"date": day_of(a), "kind": label_choice(module, "kind", a.payload.get("kind")), "detail": a.payload.get("detail", ""), "id": a.pk} for a in reversed(rows)]
         groups("kind")
@@ -457,7 +463,7 @@ def get_statistics(room, module, start, end, all_records=None, *, member=None, i
             add("stock_used", item["name"] + " 기간 사용량", movement["used"], unit, "연결된 제공·사용량을 한 번씩 합산" + (" · 자동 설정 사용량 포함" if movement.get('automatic_records') else ""), item=item["name"])
             if item["unit"] == "g":
                 add("stock_balance", item["name"] + " kg 잔량", item["balance"] / 1000, "kg", item=item["name"])
-            if len(stats["charts"]) < 12:
+            if not for_tile and len(stats["charts"]) < 12:
                 # Events are chronological. The last balance for a day carries
                 # into subsequent dates, including the pre-period opening value.
                 last_balance = {}
@@ -472,7 +478,7 @@ def get_statistics(room, module, start, end, all_records=None, *, member=None, i
                 for day in dates(max(start, first_day), end):
                     current = last_balance.get(day, current)
                     daily[day] = current
-                stats["charts"].append(chart(item["name"] + " 잔량", unit, daily, start, end, "line"))
+                add_chart(item["name"] + " 잔량", unit, daily, "line")
         if result["items"]:
             stats["has_data"] = True
             primary(len(result["items"]), "품목")
@@ -490,7 +496,7 @@ def get_statistics(room, module, start, end, all_records=None, *, member=None, i
             daily[p["currency"]][day_of(a)] += amount
         for currency, amount in totals.items():
             add("expense_total", currency + " 지출", amount, currency, currency=currency)
-            stats["charts"].append(chart("날짜별 지출", currency, daily[currency], start, end))
+            add_chart("날짜별 지출", currency, daily[currency])
         if len(totals) == 1:
             currency, amount = next(iter(totals.items()))
             primary(amount, currency)
@@ -499,8 +505,11 @@ def get_statistics(room, module, start, end, all_records=None, *, member=None, i
         for (category, currency), amount in categories.items():
             stats["breakdown"].append({"label": str(label_choice(module, "category", category)), "value": compact(amount), "_raw_value": amount, "unit": currency, "dimensions": {"currency": currency, "category": category}})
         stats["notes"].append("통화별로 따로 합산해요. 환율을 가정해 다른 통화로 바꾸지 않아요.")
+    if for_tile:
+        # Dashboard cards format only their selected values in decorate_tile.
+        return stats
     if not stats["charts"]:
-        stats["charts"].append(chart("날짜별 완료 기록", "건", count_daily, start, end))
+        add_chart("날짜별 완료 기록", "건", count_daily)
     stats["notes"].append("완료한 기록만 모았어요. 취소했거나 예정·진행 중인 기록은 제외해요. 빈 날짜는 기록이 없다는 뜻이지 활동을 하지 않았다는 뜻은 아니에요.")
     from .display_values import decorate_stats
     return decorate_stats(stats)

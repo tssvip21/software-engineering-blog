@@ -37,7 +37,7 @@ LOCAL_ONLY_FILES = (
     "care/management/commands/tick_autorecords.py",
 )
 RELEASE_ASSETS = ("/static/care/overview-board.css", "/static/care/overview-a-source.js",
-                   "/static/care/integrated.js", "/static/care/api-client.mjs")
+                   "/static/care/integrated.js", "/static/care/workspace.js", "/static/care/api-client.mjs")
 
 
 class DeploymentError(RuntimeError):

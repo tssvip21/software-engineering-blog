@@ -151,7 +151,8 @@
     }
     species.addEventListener('change', () => kinds(true));
     breed.addEventListener('change', () => {
-      if (custom && byKey.has(previousBreed)) custom.value = '';
+      const previous = byKey.get(previousBreed);
+      if (custom && previous && [previous.ko, ...(previous.former_ko || [])].includes(custom.value)) custom.value = '';
       previousBreed = breed.value;
       if (search) search.value = '';
       renderOptions();

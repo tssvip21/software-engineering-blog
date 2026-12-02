@@ -50,6 +50,7 @@ def sources(root):
         "static/care/overview-board.css": CSS,
         "static/care/overview-a-source.js": JS,
         "static/care/integrated.js": JS,
+        "static/care/workspace.js": JS,
         "static/care/api-client.mjs": JS,
         "static/care/fonts/Manrope-OFL.txt": b"license",
     }
@@ -381,7 +382,7 @@ class ProbeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             sources(root)
-            self.assertEqual(len(deploy_vercel.smoke(response, root)), 12)
+            self.assertEqual(len(deploy_vercel.smoke(response, root)), 13)
             for route, result in (
                 ("/api/v1/", (200, {"content-type":"application/json", "cache-control":"no-store"}, b'{"api_version":1,"data":{}}')),
                 ("/api/v1/session/", (200, {"content-type":"application/json", "cache-control":"no-store"}, b'{"api_version":1,"data":{"identity":"account"}}')),
@@ -580,7 +581,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(result, 0)
         self.assertTrue(self.promoted)
         self.assertEqual(manifest["status"], "promoted")
-        self.assertEqual(len(manifest["public_checks"]), 12)
+        self.assertEqual(len(manifest["public_checks"]), 13)
 
     def test_manual_release_rejects_a_different_deployed_commit_before_promotion(self):
         sha = self.prepare_ci()
