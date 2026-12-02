@@ -24,7 +24,24 @@ if (rooms.length) {
 
 펫노트 HTML에는 시작 주소를 담은 `petnote-api-base` 메타 태그가 있다. 독립적으로 제공하는 화면의 기본 주소는 `/api/v1/`이며, `/try` 체험판에 연결할 때는 `createPetnoteClient('/try/api/v1/')`로 해당 마운트를 지정한다. 체험용 세션 쿠키는 그 경로에서만 사용한다.
 
-로그인 버튼은 세션의 `login_url`로 브라우저를 이동시킨다. 계정 전환 뒤에는 세션과 공간 목록을 새로 읽는다. 등록 전 화면은 `can_register`를 따른다. 비회원 공간 목록은 빈 배열이다.
+로그인 버튼에는 브라우저의 일반 HTML 폼을 사용한다. 세션 응답의 `login_form.available`이 참이면 `login_form.action`에 `POST`하고, 숨은 입력 `csrfmiddlewaretoken`의 값에는 같은 응답에서 받은 `csrf_token`을 넣는다. 폼을 제출하면 브라우저가 구글 계정 선택 화면으로 이동한다. 주소만 여는 GET 요청은 405를 반환한다. 계정 전환 뒤에는 세션과 공간 목록을 새로 읽는다. 등록 버튼은 `can_register`를 따른다. 어느 공간에도 참여하지 않은 비회원의 공간 목록은 빈 배열이다.
+
+```html
+<form id="pet-login" method="post" hidden>
+  <input type="hidden" name="csrfmiddlewaretoken">
+  <button type="submit">구글로 로그인</button>
+</form>
+```
+
+```js
+const {login_form, csrf_token} = await api.session();
+const form = document.getElementById('pet-login');
+if (login_form.available) {
+  form.action = login_form.action;
+  form.elements.namedItem(login_form.csrf_field).value = csrf_token;
+  form.hidden = false;
+}
+```
 
 `api.href(name, parameters, query)`는 경로 이름으로 주소를 만들고 반복 쿼리 값도 인코딩한다. `GET /api/v1/`의 `routes`에서 이름, 매개변수, 템플릿과 허용 메서드를 확인할 수 있다. `get`과 `post`의 마지막 선택 인수 `{signal}`에는 화면을 떠날 때 요청을 취소하는 AbortSignal을 전달할 수 있다.
 

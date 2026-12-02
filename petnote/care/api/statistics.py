@@ -19,8 +19,8 @@ from .common import ApiProblem, ok, room_endpoint
 
 def period_for(request, room):
     query = request.GET
-    now = timezone.now().astimezone(ZoneInfo(room.timezone))
-    today = now.date()
+    now = timezone.now()
+    today = now.astimezone(ZoneInfo(room.timezone)).date()
     end = query.get("end", (today - timedelta(days=1)).isoformat())
     if "start" in query:
         if "days" in query or "end" not in query:
@@ -50,8 +50,9 @@ def period_for(request, room):
 
 def period_info(start, end, room, now):
     length = (end - start).days + 1
-    includes_today = end == now.date()
-    as_of = now if includes_today else datetime.combine(end + timedelta(days=1), time.min, now.tzinfo)
+    local_now = now.astimezone(ZoneInfo(room.timezone))
+    includes_today = end == local_now.date()
+    as_of = local_now if includes_today else datetime.combine(end + timedelta(days=1), time.min, local_now.tzinfo)
     note = ("오늘은 아직 하루가 끝나지 않았어요. 지금까지 기록한 값이어서 "
             "이전 기간과의 차이는 오늘 기록을 더하면 달라질 수 있어요." if includes_today else None)
     return {"start": start, "end": end, "days": length, "previous_start": start - timedelta(days=length),

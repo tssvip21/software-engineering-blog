@@ -10,6 +10,9 @@ from care import services
 from care.json_inputs import InvalidJSON, load_json
 
 
+JSON_FORMAT = {"ensure_ascii": False, "separators": (",", ":")}
+
+
 class ApiProblem(Exception):
     def __init__(self, status, code, message, fields=None):
         super().__init__(message)
@@ -17,14 +20,14 @@ class ApiProblem(Exception):
 
 
 def ok(data, status=200):
-    return JsonResponse({"api_version": 1, "data": data}, status=status)
+    return JsonResponse({"api_version": 1, "data": data}, status=status, json_dumps_params=JSON_FORMAT)
 
 
 def error(status, code, message, fields=None):
     detail = {"code": code, "message": message}
     if fields is not None:
         detail["fields"] = fields
-    return JsonResponse({"api_version": 1, "error": detail}, status=status)
+    return JsonResponse({"api_version": 1, "error": detail}, status=status, json_dumps_params=JSON_FORMAT)
 
 
 def invalid_form(form):

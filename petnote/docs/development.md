@@ -103,7 +103,9 @@ macOS·Linux에서는 `python3.13 -m venv .venv`와 `.venv/bin/python`을 사용
 .\.venv\Scripts\python.exe scripts/backup.py --demo --profile review --restore backups/<백업파일>.sqlite3 --confirm-stopped
 ```
 
-복원 전에 파일 종류·SHA-256·SQLite 무결성을 확인합니다. 현재 DB가 있으면 복원 직전의 안전 백업과 검증 JSON도 만들고, 검증된 임시 복사본으로 교체합니다. 잘못된 백업은 현재 DB를 바꾸지 않습니다.
+백업과 복원 모두 SQLite 파일 구조와 외래키를 검사합니다. 예를 들어 돌봄 기록이 가리키는 작성자가 사라졌다면 검사에서 알려줍니다. 복원 때는 대상 DB의 종류와 임시 복사본의 SHA-256까지 확인한 다음 기존 DB의 안전 백업을 만들고 교체합니다. 기존 DB를 읽을 수 있지만 외래키가 끊겨 있으면 `*.repair-only.sqlite3`과 검증 JSON을 따로 남깁니다. 이 사본은 깨진 자료를 조사·정정하는 용도입니다.
+
+다른 PC에서도 기존 로그인 세션과 유효한 자동 기록 일괄 변경 미리보기를 이어 쓰려면 원래의 Django 서명키를 별도로 안전하게 보관해 복구하세요. 환경에서 지정한 `DJANGO_SECRET_KEY` 또는 로컬 개발 모드가 데이터 폴더에 만든 `.local_secret`이 해당합니다. SQLite 백업에는 이 키가 포함되지 않습니다. 새 키를 사용하면 다시 로그인하고 일괄 변경 미리보기를 새로 만들 수 있습니다.
 
 PostgreSQL의 백업·복원 참고 도구는 `deploy/backup/backup-postgres.sh`, `deploy/backup/verify-backup.sh`에 있습니다. 자동 CI의 복원 검사는 실제 운영 DB와 분리된 검사 DB만 사용합니다.
 

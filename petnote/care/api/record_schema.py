@@ -9,7 +9,7 @@ from django.urls import reverse
 from care import services
 from care.forms import RecordForm
 from care.inventory import packaging
-from care.inventory.supplies import require_record_access
+from care.inventory.supplies import historical_package, require_record_access
 from care.models import Activity
 from care.modules import SELECTABLE_MODULES
 from .common import ApiProblem, form_schema, ok, room_endpoint
@@ -75,9 +75,14 @@ def selectable_form_schema(member, form):
     result = form_schema(form)
     for field in result['fields']:
         name = field['name']
+        field['section'] = 'hidden' if field['hidden'] else 'detail' if name in form.detail_field_names else 'primary'
         if name in selectors:
+            field['type'] = 'select'
+            field['empty_label'] = form.fields[name].empty_label
             field.pop('choices', None)
             field['options_url'] = options_url(member, form) + '?field=' + name
+        elif isinstance(form.fields[name], forms.ChoiceField) and isinstance(form.fields[name].widget, forms.Select):
+            field['choices'] = [{'value': str(value), 'label': str(label)} for value, label in form.fields[name].widget.choices]
         if name in ('occurred_at', 'ended_at') and form.initial.get(name):
             field['initial'] = form.initial[name].isoformat()
     return result
@@ -126,7 +131,11 @@ def options(request, member, module=None, record_id=None):
         item = {'value': str(obj.pk), 'label': getattr(obj, name)}
         if field == 'product':
             item.update(stock_item=obj.stock_item, stock_unit=obj.stock_unit, package=packaging.info(obj))
-            if form.instance and str(obj.pk) == form.instance.payload.get('product_id') and form.instance.payload.get('_package'):
-                item['package'] = form.instance.payload['_package']
+            if form.instance and str(obj.pk) == form.instance.payload.get('product_id'):
+                previous_package = historical_package(form.instance.payload)
+                if previous_package:
+                    item['package'] = previous_package
+                if form.spec.key == 'inventory' and form.original_stock_event:
+                    item.update(stock_item=form.original_stock_event['name'], stock_unit=form.original_stock_event['unit'])
         choices.append(item)
     return ok({'choices': choices, 'next_page': page + 1 if len(objects) > limit else None})

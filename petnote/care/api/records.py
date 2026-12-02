@@ -2,6 +2,7 @@
 import uuid
 from datetime import date
 
+from django import forms
 from django.core import signing
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
@@ -27,7 +28,9 @@ from .common import ApiProblem, form_data, invalid_form, ok, room_endpoint
 
 
 def select_keys(mapping, keys):
-    return {key: mapping[key] for key in keys if key in mapping and not isinstance(mapping[key], (dict, list))} if isinstance(mapping, dict) else {}
+    if not isinstance(mapping, dict):
+        return {}
+    return {key: mapping[key] for key in keys if key in mapping and not isinstance(mapping[key], (dict, list))}
 
 
 def public_payload(module, payload):
@@ -311,13 +314,17 @@ def write(request, member, operation, record_id=None):
         # would not relink the existing RoutineRun.
         if row:
             control_fields |= {'routine_item', 'routine_date'}
-        for name in body['fields']:
+        for name, value in body['fields'].items():
             if name not in editor.fields or name in control_fields:
                 input_error(name, '이 모듈에서 수정할 수 없는 기록 항목이에요.')
+            field = editor.fields[name]
+            if value is not None and not isinstance(value, str) and not isinstance(field, forms.BooleanField):
+                if isinstance(value, bool) or not isinstance(field, (forms.DecimalField, forms.IntegerField)):
+                    input_error(name, '이 항목에 맞는 형식으로 입력해 주세요.')
         values = {key: editor.initial[key] for key in editor.fields if key in editor.initial}
         values.update(body['fields'])
         values.update(client_key=row.client_key if row else token, version=row.version if row else None)
-        form = record_schema.record_form(member, module, instance=row, mode=mode, data=form_data(values))
+        form = record_schema.record_form(member, module, instance=row, mode=mode, data=form_data(values, fields=editor.fields))
         if not form.is_valid():
             return invalid_form(form)
         row, changed = record_service._save_activity_locked(member, module, form, record_id)

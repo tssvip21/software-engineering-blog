@@ -275,6 +275,22 @@ def save_supply(member,form,instance=None):
     return apply_once(member,form,'supply.save',save,resource=str(instance.pk) if instance else 'new',manager_only=True)
 
 
+def historical_package(payload):
+    """Recover a structured package receipt without passing through stored internal fields."""
+    pack = payload.get('_package') if isinstance(payload, dict) else None
+    if not isinstance(pack, dict) or not _uuid(pack.get('product_id')) or type(pack.get('version')) is not int:
+        return None
+    if not isinstance(pack.get('label'), str) or pack.get('stock_unit') not in ('g', 'ml', 'piece'):
+        return None
+    if pack.get('unit') not in ('g', 'kg', 'ml', 'l', 'piece', ''):
+        return None
+    for key in ('count', 'amount', 'minimum_count'):
+        if (key == 'count' or pack.get(key) is not None) and inventory_ledger.number(pack.get(key)) is None:
+            return None
+    keys = ('product_id', 'version', 'label', 'amount', 'unit', 'stock_unit', 'count', 'minimum_count')
+    return {key: pack[key] for key in keys if key in pack}
+
+
 def install_record_fields(form):
     """Attach optional product use to existing record forms; never infer a dose."""
     key=form.spec.key
@@ -282,7 +298,7 @@ def install_record_fields(form):
     original=form.instance.payload.get('product_id') if form.instance else None
     q=visible_products(form.member)
     if key in USES:q=q.filter(category__in=USES[key])
-    if key=='inventory':q=q.exclude(stock_item='')
+    if key=='inventory':q=q.filter(~Q(stock_item='') | Q(pk=original))
     q=q.filter(Q(active=True)|Q(pk=original))
     form.fields['product']=forms.ModelChoiceField(label='등록한 물품 (선택)',queryset=q.order_by('name'),required=False,empty_label='직접 입력',help_text='같은 물품 정보를 다시 입력하지 않아도 돼요.')
     # The selector and its client metadata describe the same request-time list.
@@ -302,13 +318,17 @@ def install_record_fields(form):
         # JSON clients page choices separately. Only a selected item can supply
         # form defaults or a package conversion for this request.
         product=q.filter(pk=selected).first() if _uuid(selected) else None
+    form.original_stock_event = None
+    if key == 'inventory' and product and form.instance and original == str(product.pk):
+        form.original_stock_event, _ = inventory_ledger.movement(form.instance)
     if product and form.is_bound:
         data=form.data.copy()
-        if key=='inventory' and not data.get('item'):data['item']=product.stock_item
+        if key=='inventory' and not data.get('item'):
+            data['item'] = form.original_stock_event['name'] if form.original_stock_event else product.stock_item
         if key=='medication' and not data.get('routine_title'):data['routine_title']=product.name
         form.data=data
     if product and not form.is_bound:
-        if key=='inventory':form.initial.update(item=product.stock_item,unit=product.stock_unit)
+        if key=='inventory' and not form.instance:form.initial.update(item=product.stock_item,unit=product.stock_unit)
         elif key=='medication':form.initial.setdefault('routine_title',product.name)
     if key=='inventory':
         form.fields['unit'].choices=list(form.fields['unit'].choices)+[('package','포장 개수 (등록한 용량 기준)')]
@@ -317,7 +337,7 @@ def install_record_fields(form):
         previous=form.instance
         if previous is None and form.is_bound and _uuid(form.data.get('client_key')):
             previous=Activity.objects.filter(room=form.room,author=form.member,module='inventory',client_key=form.data['client_key']).first()
-        oldpack=previous.payload.get('_package') if previous else None
+        oldpack = historical_package(previous.payload) if previous else None
         if oldpack and product and oldpack['product_id']==str(product.pk):
             pack=oldpack
             if not form.is_bound:
@@ -358,9 +378,12 @@ def clean_record(form,data):
     if product:
         if product.room_id!=form.room.pk:raise ValidationError('이 공간에 등록한 물품을 선택해 주세요.')
         if key=='inventory':
-            if not product.stock_item:form.add_error('product','먼저 물품의 재고 관리를 켜 주세요.')
+            original = form.original_stock_event
+            stock_name = original['name'] if original else product.stock_item
+            stock_unit = original['unit'] if original else product.stock_unit
+            if not stock_name:form.add_error('product','먼저 물품의 재고 관리를 켜 주세요.')
             else:
-                data['item']=product.stock_item
+                data['item'] = stock_name
                 if data.get('unit')=='package':
                     from care.inventory.packaging import base_amount
                     pack=form.package_snapshot
@@ -378,7 +401,7 @@ def clean_record(form,data):
                             data['quantity']*=factor
                             if data.get('minimum') is not None:data['minimum']*=factor
                             data['unit']=pack['stock_unit']
-                allowed={'g':('g','kg','oz'),'ml':('ml','l'),'piece':('piece',)}.get(product.stock_unit,())
+                allowed={'g':('g','kg','oz'),'ml':('ml','l'),'piece':('piece',)}.get(stock_unit,())
                 if data.get('unit') not in allowed:form.add_error('unit','연결된 재고와 같은 종류의 단위를 선택해 주세요.')
     if key=='inventory':
         if data.get('unit')=='package' and not product:form.add_error('product','포장 용량을 등록한 물품을 선택해 주세요.')
@@ -403,8 +426,9 @@ def record_payload(form,payload):
         private=inventory_ledger.normalized_item(data.get('item')) in private_names
         if private or (form.instance and form.instance.payload.get('_supply_private')):payload['_supply_private']=True
         if product:payload['_supply']={'id':str(product.pk),'name':product.name,'brand':product.brand,'category':product.category,'version':product.version}
-        if getattr(form,'package_receipt',None) and getattr(form,'package_previous_payload',None):
-            payload['_supply']=form.package_previous_payload.get('_supply',payload.get('_supply'))
+        previous = form.instance.payload if form.original_stock_event else getattr(form, 'package_previous_payload', None)
+        if previous and isinstance(previous.get('_supply'), dict):
+            payload['_supply'] = previous['_supply']
     if key in USES:
         amount=data.get('used_quantity');payload['used_quantity']=str(amount) if amount is not None else None
         payload['used_unit']=data.get('used_unit') or None

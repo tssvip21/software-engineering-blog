@@ -12,7 +12,7 @@ from django.utils import timezone
 
 from care import services
 from care.demo_fixtures import record_data
-from care.models import ActionReceipt, Activity, ActivityRevision, AuditEvent, Membership, Product
+from care.models import ActionReceipt, Activity, ActivityRevision, AuditEvent, Product
 from care.modules import SELECTABLE_MODULES
 from care.services.record_actions import perform
 

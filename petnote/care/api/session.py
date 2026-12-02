@@ -41,8 +41,11 @@ def index(request):
 def session(request):
     user = request.user.is_authenticated
     guest = services.guest_identity(request) is not None
+    login_url = reverse("google_start")
     return ok({"identity": "account" if user else "guest" if guest else "anonymous",
-               "csrf_token": get_token(request), "login_url": reverse("google_start"),
+               "csrf_token": get_token(request), "login_url": login_url,
+               "login_form": {"action": login_url, "method": "POST", "csrf_field": "csrfmiddlewaretoken",
+                              "available": not user and settings.GOOGLE_CONFIGURED and not settings.DEMO_MODE},
                "can_register": user and not settings.PUBLIC_DEMO,
                "rooms_url": reverse("api_v1:rooms")})
 

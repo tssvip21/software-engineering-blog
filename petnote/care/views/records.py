@@ -14,7 +14,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from care import services
 from care.forms import CancelForm, RecordForm
 from care.models import Activity
-from care.modules import MODULES, payload_display, record_input_payload
+from care.modules import MODULES, payload_display
 from care.presentation import forms as ui_forms
 from care.presentation.records import record_card, routine_reference
 from care.services.common import datetime_for_day
