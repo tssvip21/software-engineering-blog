@@ -21,7 +21,7 @@ class BreedTests(CareCase):
         self.assertTrue(all(r["ko"] and r["en"] and r["source"].startswith("https://") for r in rows.values()))
 
     def test_dog_suggestion_persists_and_can_override(self):
-        form=self.room_form(breed_key="dog-pomeranian",size_origin="auto")
+        form=self.room_form(breed_key="dog-pomeranian",maturity="adult",size_origin="auto")
         self.assertTrue(form.is_valid(),form.errors)
         self.assertEqual(form.cleaned_data["size"],"small")
         created=services.create_room(self.owner_user,form)
@@ -31,16 +31,21 @@ class BreedTests(CareCase):
         self.assertEqual(form.cleaned_data["size"],"medium")
 
     def test_mixed_unknown_manual_and_no_required_size(self):
-        for key in ("mixed","unknown","custom",""):
-            form=self.room_form(breed_key=key,size_origin="manual",size="large")
-            self.assertTrue(form.is_valid(),form.errors)
-            self.assertEqual(form.cleaned_data["size"],"large")
-            self.assertTrue(self.room_form(breed_key=key).is_valid())
+        for species in ("dog", "cat"):
+            for key in ("mixed", "unknown", "custom", ""):
+                with self.subTest(species=species, key=key):
+                    form = self.room_form(species=species, breed_key=key, size_origin="manual", size="large")
+                    self.assertTrue(form.is_valid(), form.errors)
+                    self.assertEqual(form.cleaned_data["size"], "large")
+                    blank = self.room_form(species=species, breed_key=key, maturity="adult", size_origin="auto")
+                    self.assertTrue(blank.is_valid(), blank.errors)
+                    self.assertEqual(blank.cleaned_data["size"], "")
 
-    def test_cat_does_not_use_dog_size(self):
-        form=self.room_form(species="cat",breed_key="cat-british-shorthair",size_origin="auto",size="large")
-        self.assertTrue(form.is_valid(),form.errors)
-        self.assertEqual(form.cleaned_data["size"],"")
+    def test_auto_frame_requires_confirmed_adult(self):
+        for maturity in ("", "growing"):
+            form = self.room_form(breed_key="dog-pomeranian", maturity=maturity, size_origin="auto")
+            self.assertTrue(form.is_valid(), form.errors)
+            self.assertEqual(form.cleaned_data["size"], "")
 
     def test_wrong_species_breed_is_rejected(self):
         form=self.room_form(breed_key="cat-british-shorthair")
@@ -53,9 +58,16 @@ class BreedTests(CareCase):
         self.assertTrue(form.is_valid(),form.errors)
         self.assertEqual(form.cleaned_data["subspecies"],"우리 동네 믹스")
 
-    def test_no_reference_means_no_auto_size(self):
-        self.assertEqual(suggest_size(catalogue()["dog-maltese"]),"")
-        self.assertEqual(suggest_size(catalogue()["cat-ragdoll"]),"")
+    def test_suggestions_use_species_specific_sources(self):
+        self.assertEqual(suggest_size(catalogue()["dog-maltese"]), "small")
+        documented = next(b for b in catalogue().values() if b["species"] == "cat" and b.get("frame_url"))
+        form = self.room_form(species="cat", breed_key=documented["key"], maturity="adult", size_origin="auto")
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.cleaned_data["size"], documented["frame"])
+        # A cat's weight interval alone cannot establish its frame.
+        cat = dict(catalogue()["cat-british-shorthair"])
+        cat.pop("frame_url", None)
+        self.assertEqual(suggest_size(cat), "")
 
     def test_adult_requirement_and_sex_range(self):
         self.room.species="cat";self.room.breed_key="cat-british-shorthair"

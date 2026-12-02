@@ -120,7 +120,8 @@ class ReportHistoryTests(CareCase):
         self.assertEqual(report["bcs_card"]["score"], 4)
         integrated_weight = report["integrated"]["cards"][0]
         score = next(row for row in integrated_weight["breakdown"] if row["label"] == "직접 평가한 체형")
-        self.assertEqual(score["value"], "5")
+        self.assertEqual(score["value"], "4")
+        self.assertIn("평가자 미기록", score["change"])
 
     def test_legacy_incomplete_weight_keeps_real_measurement_and_separate_bcs(self):
         from django.core.management import call_command

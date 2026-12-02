@@ -9,6 +9,7 @@ from django.core.exceptions import ValidationError
 from django.db.models import Q
 from django.utils import timezone
 
+from .breeds import catalogue, choices, picker_data, suggest_size
 from .json_inputs import load_json
 from .models import Membership, Product, Room
 from .modules import MODULES
@@ -46,8 +47,56 @@ class RecordDateTimeField(forms.DateTimeField):
         return super().to_python(value)
 
 
-class RoomForm(forms.ModelForm):
+class PetClassificationForm(forms.ModelForm):
+    """Registration and profile changes use the same breed and frame rules."""
     breed_key = forms.ChoiceField(label="품종 (선택)", required=False)
+    # The enhanced form identifies a fresh manual choice after changing species.
+    size_species = forms.CharField(widget=forms.HiddenInput, required=False)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["breed_key"].choices = choices()
+        self.breed_catalog = picker_data()
+        self.fields["maturity"].label = "성장 상태"
+        self.fields["maturity"].help_text = "성장 완료를 선택하면 성견·성묘 자료를 참고할 수 있어요."
+        self.fields["size"].help_text = "골격과 몸집을 보고 선택해 주세요. 체격만으로 알맞은 체중을 정할 수 없어요."
+        self.initial["size_origin"] = self.instance.size_origin if self.instance.created_at else "auto"
+
+    def clean(self):
+        data = super().clean()
+        species = data.get("species")
+        breed = catalogue().get(data.get("breed_key"))
+        previous = self.instance
+        changed_species = bool(previous.created_at and previous.species != species)
+        if breed and breed["species"] != species:
+            self.add_error("breed_key", "동물 종류에 맞는 품종을 선택해 주세요.")
+        elif breed:
+            data["subspecies"] = breed["ko"]
+        elif previous.created_at and data.get("subspecies") == previous.subspecies:
+            previous_breed = catalogue().get(previous.breed_key)
+            if changed_species or (previous_breed and previous.subspecies == previous_breed["ko"]):
+                data["subspecies"] = ""
+
+        if species not in ("dog", "cat"):
+            data.update(breed_key="", size="", size_origin="manual")
+            return data
+
+        selected = data.get("size", "")
+        origin = data.get("size_origin") or "manual"
+        if changed_species and selected == previous.size and data.get("size_species") != species:
+            # A script-free species change can submit the previous species' frame.
+            selected = ""
+        if origin == "auto":
+            proposed = suggest_size(breed, data.get("sex", "")) if data.get("maturity") == "adult" else ""
+            old_suggestion = previous.created_at and previous.size_origin == "auto" and selected == previous.size
+            if not selected or old_suggestion or selected == proposed:
+                data.update(size=proposed, size_origin="auto" if proposed else "manual")
+                return data
+        data.update(size=selected, size_origin="manual")
+        return data
+
+
+class RoomForm(PetClassificationForm):
     size_origin = forms.ChoiceField(label="체격 선택 방법", choices=[("auto", "품종 자료로 제안"), ("manual", "직접 선택")], required=False)
 
     timezone = forms.ChoiceField(label="기록에 사용할 시간대", choices=TIMEZONES, initial="Asia/Seoul")
@@ -56,21 +105,12 @@ class RoomForm(forms.ModelForm):
     class Meta:
         model = Room
         fields = ["name", "species", "breed_key", "subspecies", "sex", "maturity", "size_origin", "size", "birth_date", "timezone", "guest_sensitive"]
-        labels = {"name": "반려동물 이름", "species": "동물 종류", "subspecies": "세부 종·품종 (선택)", "size": "강아지 체격", "birth_date": "생일 (모르면 비워 두세요)", "sex": "성별", "guest_sensitive": "투약·병원·지출 기록을 모든 구성원과 공유"}
+        labels = {"name": "반려동물 이름", "species": "동물 종류", "subspecies": "세부 종·품종 (선택)", "size": "체격", "birth_date": "생일 (모르면 비워 두세요)", "sex": "성별", "guest_sensitive": "투약·병원·지출 기록을 모든 구성원과 공유"}
         widgets = {"birth_date": DateInput(), "name": forms.TextInput(attrs={"autocomplete": "off"})}
         help_texts = {"guest_sensitive": "선택하지 않으면 방장과 관리자만 해당 기록을 보고 남길 수 있어요. 기존 기록은 삭제되지 않아요.", "size": "체격 구분만으로 적정 체중을 정하지 않아요."}
     def __init__(self, *args, member=None, **kwargs):
         super().__init__(*args, **kwargs)
-        from .breeds import choices, picker_data
-        self.fields["breed_key"].choices = choices()
-        self.breed_catalog = picker_data()
-        self.fields["maturity"].label = "성장 상태"
         self.fields["subspecies"].label = "직접 적을 품종·종류 (선택)"
-        self.fields["size"].help_text = "강아지의 기능을 찾기 위한 구분이에요. 소형은 10kg 이하, 중형은 10kg 초과 25kg 이하, 대형은 25kg 초과예요. 건강 판정 기준은 아니며 모르면 비워 두세요."
-        self.fields["maturity"].help_text = "다 자랐다고 확인한 경우에만 성견·성묘 체중 자료와 비교해요."
-        if not self.instance.created_at:
-            self.fields["size_origin"].initial = "auto"
-            self.initial["size_origin"] = "auto"
         if self.instance.pk and self.instance.created_at:
             self.fields.pop("use_defaults", None)
             self.fields["version"].initial = self.instance.settings_version
@@ -88,24 +128,6 @@ class RoomForm(forms.ModelForm):
         return value
     def clean(self):
         data = super().clean()
-        from .breeds import catalogue, suggest_size
-        species, key = data.get("species"), data.get("breed_key", "")
-        breed = catalogue().get(key)
-        if breed and breed["species"] != species:
-            self.add_error("breed_key", "동물 종류에 맞는 품종을 선택해 주세요.")
-        if species not in ("dog", "cat"):
-            data["breed_key"] = ""
-            data["size_origin"] = "manual"
-        elif breed:
-            data["subspecies"] = breed["ko"]
-        if not data.get("size_origin"):
-            data["size_origin"] = "manual"
-        if species == "dog" and data["size_origin"] == "auto":
-            proposed = suggest_size(breed, data.get("sex", ""))
-            data["size"] = proposed
-        if species != "dog":
-            data["size"] = ""
-            data["size_origin"] = "manual"
         try:
             ZoneInfo(data.get("timezone", "Asia/Seoul"))
         except (ZoneInfoNotFoundError, ValueError):
@@ -224,6 +246,7 @@ class RecordForm(forms.Form):
         if room.species not in ("dog", "cat") and module == "weight":
             self.fields.pop("bcs", None)
             self.fields.pop("bcs_by", None)
+            self.fields.pop("bcs_adult", None)
         participants = Membership.objects.filter(room=room)
         participants = participants.filter(Q(active=True) | Q(pk=instance.performer_id)) if instance and instance.performer_id else participants.filter(active=True)
         self.fields["performer"] = forms.ModelChoiceField(label="돌본 사람 (선택)", queryset=participants.order_by("display_name"), required=False, empty_label="지정하지 않음", help_text="지금 접속한 구성원 이름을 기록한 사람으로 남겨요.")
@@ -296,7 +319,7 @@ class RecordForm(forms.Form):
         optional = {
             "meal": {"consumed"}, "treat": {"consumed", "reason"},
             "play": {"reaction"}, "training": {"attempts", "successes"},
-            "weight": {"bcs", "bcs_by"},
+            "weight": {"bcs", "bcs_by", "bcs_adult"},
             "medication": {"medicine", "dose", "unit", "instruction"},
         }.get(module, set()) if self.simple else set()
         self.detail_field_names = optional & set(self.fields)
@@ -396,6 +419,8 @@ class RecordForm(forms.Form):
                     self.add_error(k, "횟수는 정수로 입력해 주세요.")
         if key == "weight" and data.get("bcs") and not data.get("bcs_by"):
             self.add_error("bcs_by", "BCS를 누가 평가했는지 선택해 주세요.")
+        if key == "weight" and data.get("bcs_adult") and (not data.get("bcs") or data.get("bcs_by") != "vet"):
+            self.add_error("bcs_adult", "같은 진료에서 수의사가 확인한 체형 점수와 평가자를 함께 선택해 주세요.")
         if key == "medication" and status == "planned" and data.get("result") == "skipped":
             self.add_error("result", "예정은 실제 투약 여부와 구분해 주세요.")
         if key == "environment":
@@ -456,6 +481,8 @@ class RecordForm(forms.Form):
             result["_cadence_id"] = str(marker)
         for spec in self.spec.fields:
             value = self.cleaned_data.get(spec.key)
+            if spec.key == "bcs_adult" and not value:
+                continue
             if isinstance(value, Decimal):
                 value = str(value)
             elif hasattr(value, "isoformat"):

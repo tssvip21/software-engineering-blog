@@ -1,6 +1,6 @@
 {
-  "version": 1,
-  "checked": "2026-11-04",
+  "version": 2,
+  "checked": "2026-12-02",
   "breeds": [
     {
       "key": "dog-maltese",
@@ -8,10 +8,29 @@
       "en": "Maltese",
       "ko": "말티즈",
       "aliases": [
-        "말티스"
+        "말티스",
+        "몰티즈",
+        "몰티스"
       ],
-      "reference": null,
-      "source": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/"
+      "reference": {
+        "source": "농촌진흥청 국립축산과학원",
+        "url": "https://nias.go.kr/front/soboarddown.do?boardSeqNum=3403&cmCode=M090814150850297&fileSeqNum=2171#page=3",
+        "unit": "kg",
+        "kind": "2018년 성견 견종별 안내 범위",
+        "weights": {
+          "male": [
+            1.8,
+            3.2
+          ],
+          "female": [
+            1.8,
+            3.2
+          ]
+        },
+        "region": "KR",
+        "checked": "2026-12-02"
+      },
+      "source": "https://nias.go.kr/front/soboarddown.do?boardSeqNum=3403&cmCode=M090814150850297&fileSeqNum=2171#page=3"
     },
     {
       "key": "dog-pomeranian",
@@ -22,23 +41,24 @@
         "포메"
       ],
       "reference": {
-        "source": "American Kennel Club",
-        "url": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/",
-        "unit": "lb",
-        "kind": "성견 품종 참고 범위 (개별 적정 체중 아님)",
+        "source": "농촌진흥청 국립축산과학원",
+        "url": "https://nias.go.kr/front/soboarddown.do?boardSeqNum=3403&cmCode=M090814150850297&fileSeqNum=2171#page=3",
+        "unit": "kg",
+        "kind": "2018년 성견 견종별 안내 범위",
         "weights": {
           "male": [
-            3.0,
-            7.0
+            1.4,
+            3.2
           ],
           "female": [
-            3.0,
-            7.0
+            1.4,
+            3.2
           ]
         },
-        "checked": "2026-11-04"
+        "region": "KR",
+        "checked": "2026-12-02"
       },
-      "source": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/"
+      "source": "https://nias.go.kr/front/soboarddown.do?boardSeqNum=3403&cmCode=M090814150850297&fileSeqNum=2171#page=3"
     },
     {
       "key": "dog-poodle-toy",
@@ -49,23 +69,24 @@
         "푸들 토이"
       ],
       "reference": {
-        "source": "American Kennel Club",
-        "url": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/",
-        "unit": "lb",
-        "kind": "성견 품종 참고 범위 (개별 적정 체중 아님)",
+        "source": "농촌진흥청 국립축산과학원",
+        "url": "https://nias.go.kr/front/soboarddown.do?boardSeqNum=3403&cmCode=M090814150850297&fileSeqNum=2171#page=3",
+        "unit": "kg",
+        "kind": "2018년 성견 견종별 안내 범위",
         "weights": {
           "male": [
-            4.0,
-            6.0
+            2,
+            3
           ],
           "female": [
-            4.0,
-            6.0
+            2,
+            3
           ]
         },
-        "checked": "2026-11-04"
+        "region": "KR",
+        "checked": "2026-12-02"
       },
-      "source": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/"
+      "source": "https://nias.go.kr/front/soboarddown.do?boardSeqNum=3403&cmCode=M090814150850297&fileSeqNum=2171#page=3"
     },
     {
       "key": "dog-poodle-miniature",
@@ -76,23 +97,24 @@
         "미니어쳐 푸들"
       ],
       "reference": {
-        "source": "American Kennel Club",
-        "url": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/",
-        "unit": "lb",
-        "kind": "성견 품종 참고 범위 (개별 적정 체중 아님)",
+        "source": "농촌진흥청 국립축산과학원",
+        "url": "https://nias.go.kr/front/soboarddown.do?boardSeqNum=3403&cmCode=M090814150850297&fileSeqNum=2171#page=3",
+        "unit": "kg",
+        "kind": "2018년 성견 견종별 안내 범위",
         "weights": {
           "male": [
-            10.0,
-            15.0
+            6,
+            7
           ],
           "female": [
-            10.0,
-            15.0
+            6,
+            7
           ]
         },
-        "checked": "2026-11-04"
+        "region": "KR",
+        "checked": "2026-12-02"
       },
-      "source": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/"
+      "source": "https://nias.go.kr/front/soboarddown.do?boardSeqNum=3403&cmCode=M090814150850297&fileSeqNum=2171#page=3"
     },
     {
       "key": "dog-poodle-standard",
@@ -103,23 +125,24 @@
         "스탠다드 푸들"
       ],
       "reference": {
-        "source": "American Kennel Club",
-        "url": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/",
+        "source": "American Kennel Club (미국)",
+        "url": "https://www.akc.org/dog-breeds/poodle-standard/",
         "unit": "lb",
-        "kind": "성견 품종 참고 범위 (개별 적정 체중 아님)",
+        "kind": "성견 품종 안내 범위",
         "weights": {
           "male": [
-            40.0,
-            70.0
+            60,
+            70
           ],
           "female": [
-            40.0,
-            70.0
+            40,
+            50
           ]
         },
-        "checked": "2026-11-04"
+        "region": "international",
+        "checked": "2026-12-02"
       },
-      "source": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/"
+      "source": "https://www.akc.org/dog-breeds/poodle-standard/"
     },
     {
       "key": "dog-bichon-frise",
@@ -130,23 +153,24 @@
         "비숑"
       ],
       "reference": {
-        "source": "American Kennel Club",
-        "url": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/",
-        "unit": "lb",
-        "kind": "성견 품종 참고 범위 (개별 적정 체중 아님)",
+        "source": "농촌진흥청 국립축산과학원",
+        "url": "https://nias.go.kr/front/soboarddown.do?boardSeqNum=3403&cmCode=M090814150850297&fileSeqNum=2171#page=3",
+        "unit": "kg",
+        "kind": "2018년 성견 견종별 안내 범위",
         "weights": {
           "male": [
-            12.0,
-            18.0
+            4,
+            5.5
           ],
           "female": [
-            12.0,
-            18.0
+            4,
+            5.5
           ]
         },
-        "checked": "2026-11-04"
+        "region": "KR",
+        "checked": "2026-12-02"
       },
-      "source": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/"
+      "source": "https://nias.go.kr/front/soboarddown.do?boardSeqNum=3403&cmCode=M090814150850297&fileSeqNum=2171#page=3"
     },
     {
       "key": "dog-chihuahua",
@@ -154,8 +178,25 @@
       "en": "Chihuahua",
       "ko": "치와와",
       "aliases": [],
-      "reference": null,
-      "source": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/"
+      "reference": {
+        "source": "농촌진흥청 국립축산과학원",
+        "url": "https://nias.go.kr/front/soboarddown.do?boardSeqNum=3403&cmCode=M090814150850297&fileSeqNum=2171#page=3",
+        "unit": "kg",
+        "kind": "2018년 성견 견종별 안내 범위",
+        "weights": {
+          "male": [
+            1,
+            2.7
+          ],
+          "female": [
+            1,
+            2.7
+          ]
+        },
+        "region": "KR",
+        "checked": "2026-12-02"
+      },
+      "source": "https://nias.go.kr/front/soboarddown.do?boardSeqNum=3403&cmCode=M090814150850297&fileSeqNum=2171#page=3"
     },
     {
       "key": "dog-shih-tzu",
@@ -166,23 +207,24 @@
         "시츄"
       ],
       "reference": {
-        "source": "American Kennel Club",
-        "url": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/",
-        "unit": "lb",
-        "kind": "성견 품종 참고 범위 (개별 적정 체중 아님)",
+        "source": "농촌진흥청 국립축산과학원",
+        "url": "https://nias.go.kr/front/soboarddown.do?boardSeqNum=3403&cmCode=M090814150850297&fileSeqNum=2171#page=3",
+        "unit": "kg",
+        "kind": "2018년 성견 견종별 안내 범위",
         "weights": {
           "male": [
-            9.0,
-            16.0
+            5.5,
+            8
           ],
           "female": [
-            9.0,
-            16.0
+            4,
+            7
           ]
         },
-        "checked": "2026-11-04"
+        "region": "KR",
+        "checked": "2026-12-02"
       },
-      "source": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/"
+      "source": "https://nias.go.kr/front/soboarddown.do?boardSeqNum=3403&cmCode=M090814150850297&fileSeqNum=2171#page=3"
     },
     {
       "key": "dog-yorkshire-terrier",
@@ -192,8 +234,25 @@
       "aliases": [
         "요키"
       ],
-      "reference": null,
-      "source": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/"
+      "reference": {
+        "source": "농촌진흥청 국립축산과학원",
+        "url": "https://nias.go.kr/front/soboarddown.do?boardSeqNum=3403&cmCode=M090814150850297&fileSeqNum=2171#page=3",
+        "unit": "kg",
+        "kind": "2018년 성견 견종별 안내 범위",
+        "weights": {
+          "male": [
+            1.8,
+            3.1
+          ],
+          "female": [
+            1.4,
+            2.7
+          ]
+        },
+        "region": "KR",
+        "checked": "2026-12-02"
+      },
+      "source": "https://nias.go.kr/front/soboarddown.do?boardSeqNum=3403&cmCode=M090814150850297&fileSeqNum=2171#page=3"
     },
     {
       "key": "dog-golden-retriever",
@@ -204,23 +263,24 @@
         "골든리트리버"
       ],
       "reference": {
-        "source": "American Kennel Club",
-        "url": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/",
-        "unit": "lb",
-        "kind": "성견 품종 참고 범위 (개별 적정 체중 아님)",
+        "source": "농촌진흥청 국립축산과학원",
+        "url": "https://nias.go.kr/front/soboarddown.do?boardSeqNum=3403&cmCode=M090814150850297&fileSeqNum=2171#page=3",
+        "unit": "kg",
+        "kind": "2018년 성견 견종별 안내 범위",
         "weights": {
           "male": [
-            55.0,
-            75.0
+            29,
+            34
           ],
           "female": [
-            55.0,
-            75.0
+            25,
+            32
           ]
         },
-        "checked": "2026-11-04"
+        "region": "KR",
+        "checked": "2026-12-02"
       },
-      "source": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/"
+      "source": "https://nias.go.kr/front/soboarddown.do?boardSeqNum=3403&cmCode=M090814150850297&fileSeqNum=2171#page=3"
     },
     {
       "key": "dog-labrador-retriever",
@@ -231,23 +291,24 @@
         "라브라도 리트리버"
       ],
       "reference": {
-        "source": "American Kennel Club",
-        "url": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/",
+        "source": "American Kennel Club (미국)",
+        "url": "https://www.akc.org/dog-breeds/labrador-retriever/",
         "unit": "lb",
-        "kind": "성견 품종 참고 범위 (개별 적정 체중 아님)",
+        "kind": "성견 품종 안내 범위",
         "weights": {
           "male": [
-            55.0,
-            80.0
+            65,
+            80
           ],
           "female": [
-            55.0,
-            80.0
+            55,
+            70
           ]
         },
-        "checked": "2026-11-04"
+        "region": "international",
+        "checked": "2026-12-02"
       },
-      "source": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/"
+      "source": "https://www.akc.org/dog-breeds/labrador-retriever/"
     },
     {
       "key": "dog-german-shepherd-dog",
@@ -258,23 +319,24 @@
         "셰퍼드"
       ],
       "reference": {
-        "source": "American Kennel Club",
-        "url": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/",
-        "unit": "lb",
-        "kind": "성견 품종 참고 범위 (개별 적정 체중 아님)",
+        "source": "농촌진흥청 국립축산과학원",
+        "url": "https://www.nias.go.kr/companion/dog_stage.do?cmCode=M170718155128718&gubun=22",
+        "unit": "kg",
+        "kind": "성견 품종 안내 범위",
         "weights": {
           "male": [
-            50.0,
-            90.0
+            33,
+            38
           ],
           "female": [
-            50.0,
-            90.0
+            26,
+            31
           ]
         },
-        "checked": "2026-11-04"
+        "region": "KR",
+        "checked": "2026-12-02"
       },
-      "source": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/"
+      "source": "https://www.nias.go.kr/companion/dog_stage.do?cmCode=M170718155128718&gubun=22"
     },
     {
       "key": "dog-korean-jindo-dog",
@@ -282,26 +344,32 @@
       "en": "Korean Jindo Dog",
       "ko": "진돗개",
       "aliases": [
-        "진도개"
+        "진도개",
+        "진도견",
+        "한국 진도견",
+        "Jindo"
       ],
       "reference": {
-        "source": "American Kennel Club",
-        "url": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/",
-        "unit": "lb",
-        "kind": "성견 품종 참고 범위 (개별 적정 체중 아님)",
+        "source": "농촌진흥청 국립축산과학원",
+        "url": "https://www.nias.go.kr/companion/dog_stage.do?cmCode=M170718155128718&gubun=25",
+        "unit": "kg",
+        "kind": "진돗개 품종 표준",
         "weights": {
           "male": [
-            40.0,
-            50.0
+            18,
+            23
           ],
           "female": [
-            30.0,
-            40.0
+            15,
+            19
           ]
         },
-        "checked": "2026-11-04"
+        "region": "KR",
+        "checked": "2026-12-02"
       },
-      "source": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/"
+      "source": "https://www.nias.go.kr/companion/dog_stage.do?cmCode=M170718155128718&gubun=25",
+      "frame": "medium",
+      "frame_url": "https://www.jindo.go.kr/home/sub.cs?m=188"
     },
     {
       "key": "dog-shiba-inu",
@@ -311,24 +379,8 @@
       "aliases": [
         "시바견"
       ],
-      "reference": {
-        "source": "American Kennel Club",
-        "url": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/",
-        "unit": "lb",
-        "kind": "성견 품종 참고 범위 (개별 적정 체중 아님)",
-        "weights": {
-          "male": [
-            17.0,
-            23.0
-          ],
-          "female": [
-            17.0,
-            23.0
-          ]
-        },
-        "checked": "2026-11-04"
-      },
-      "source": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/"
+      "reference": null,
+      "source": "https://www.akc.org/dog-breeds/shiba-inu/"
     },
     {
       "key": "dog-welsh-corgi-pembroke",
@@ -336,26 +388,28 @@
       "en": "Welsh Corgi (Pembroke)",
       "ko": "펨브로크 웰시 코기",
       "aliases": [
-        "웰시코기"
+        "웰시코기",
+        "웰시코기 펨브로크"
       ],
       "reference": {
-        "source": "American Kennel Club",
-        "url": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/",
-        "unit": "lb",
-        "kind": "성견 품종 참고 범위 (개별 적정 체중 아님)",
+        "source": "The Royal Kennel Club (영국)",
+        "url": "https://www.royalkennelclub.com/breed-standards/pastoral/welsh-corgi-pembroke/",
+        "unit": "kg",
+        "kind": "성견 품종 표준",
         "weights": {
           "male": [
-            28.0,
-            30.0
+            10,
+            12
           ],
           "female": [
-            28.0,
-            30.0
+            9,
+            11
           ]
         },
-        "checked": "2026-11-04"
+        "region": "international",
+        "checked": "2026-12-02"
       },
-      "source": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/"
+      "source": "https://www.royalkennelclub.com/breed-standards/pastoral/welsh-corgi-pembroke/"
     },
     {
       "key": "dog-cardigan-welsh-corgi",
@@ -363,51 +417,37 @@
       "en": "Cardigan Welsh Corgi",
       "ko": "카디건 웰시 코기",
       "aliases": [
-        "웰시코기"
+        "웰시코기",
+        "웰시코기 카디건"
       ],
       "reference": {
-        "source": "American Kennel Club",
-        "url": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/",
+        "source": "American Kennel Club (미국)",
+        "url": "https://www.akc.org/dog-breeds/cardigan-welsh-corgi/",
         "unit": "lb",
-        "kind": "성견 품종 참고 범위 (개별 적정 체중 아님)",
+        "kind": "성견 품종 안내 범위",
         "weights": {
           "male": [
-            25.0,
-            38.0
+            30,
+            38
           ],
           "female": [
-            25.0,
-            38.0
+            25,
+            34
           ]
         },
-        "checked": "2026-11-04"
+        "region": "international",
+        "checked": "2026-12-02"
       },
-      "source": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/"
+      "source": "https://www.akc.org/dog-breeds/cardigan-welsh-corgi/"
     },
     {
       "key": "dog-dachshund",
       "species": "dog",
       "en": "Dachshund",
-      "ko": "닥스훈트",
+      "ko": "닥스훈트 (크기 모름)",
       "aliases": [],
-      "reference": {
-        "source": "American Kennel Club",
-        "url": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/",
-        "unit": "lb",
-        "kind": "성견 품종 참고 범위 (개별 적정 체중 아님)",
-        "weights": {
-          "male": [
-            11.0,
-            32.0
-          ],
-          "female": [
-            11.0,
-            32.0
-          ]
-        },
-        "checked": "2026-11-04"
-      },
-      "source": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/"
+      "reference": null,
+      "source": "https://www.akc.org/dog-breeds/dachshund/"
     },
     {
       "key": "dog-beagle",
@@ -415,8 +455,36 @@
       "en": "Beagle",
       "ko": "비글",
       "aliases": [],
-      "reference": null,
-      "source": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/"
+      "reference": {
+        "source": "농촌진흥청 국립축산과학원",
+        "url": "https://nias.go.kr/front/soboarddown.do?boardSeqNum=3403&cmCode=M090814150850297&fileSeqNum=2171#page=3",
+        "unit": "kg",
+        "kind": "2018년 성견 견종별 안내 범위",
+        "weights": {
+          "male": [
+            7,
+            12
+          ],
+          "female": [
+            7,
+            12
+          ]
+        },
+        "region": "KR",
+        "checked": "2026-12-02"
+      },
+      "source": "https://nias.go.kr/front/soboarddown.do?boardSeqNum=3403&cmCode=M090814150850297&fileSeqNum=2171#page=3",
+      "observation": {
+        "statistic": "median",
+        "value_kg": 10.5,
+        "n": 10,
+        "population": "경북대학교 CT 연구에 참여한 1~6.2세 비글(중성화 전 수컷 5마리, 암컷 5마리)",
+        "region": "KR",
+        "source": "경북대학교 수의과대학 (2026)",
+        "url": "https://doi.org/10.1292/jvms.25-0524",
+        "caveat": "연구용으로 사육한 건강한 비글 열 마리의 기록이에요. 가정에서 기르는 비글과 차이가 있을 수 있어요.",
+        "checked": "2026-12-02"
+      }
     },
     {
       "key": "dog-french-bulldog",
@@ -426,8 +494,25 @@
       "aliases": [
         "프렌치불독"
       ],
-      "reference": null,
-      "source": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/"
+      "reference": {
+        "source": "국제애견연맹 (FCI)",
+        "url": "https://www.fci.be/Nomenclature/Education/101g09-PRE-en.pdf#page=14",
+        "unit": "kg",
+        "kind": "성견 품종 표준",
+        "weights": {
+          "male": [
+            9,
+            14
+          ],
+          "female": [
+            8,
+            13
+          ]
+        },
+        "region": "international",
+        "checked": "2026-12-02"
+      },
+      "source": "https://www.fci.be/Nomenclature/Education/101g09-PRE-en.pdf#page=14"
     },
     {
       "key": "dog-bulldog",
@@ -438,23 +523,24 @@
         "불독"
       ],
       "reference": {
-        "source": "American Kennel Club",
-        "url": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/",
-        "unit": "lb",
-        "kind": "성견 품종 참고 범위 (개별 적정 체중 아님)",
+        "source": "농촌진흥청 국립축산과학원",
+        "url": "https://nias.go.kr/front/soboarddown.do?boardSeqNum=3403&cmCode=M090814150850297&fileSeqNum=2171#page=3",
+        "unit": "kg",
+        "kind": "2018년 성견 견종별 안내 범위",
         "weights": {
           "male": [
-            40.0,
-            50.0
+            20,
+            25
           ],
           "female": [
-            40.0,
-            50.0
+            18,
+            23
           ]
         },
-        "checked": "2026-11-04"
+        "region": "KR",
+        "checked": "2026-12-02"
       },
-      "source": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/"
+      "source": "https://nias.go.kr/front/soboarddown.do?boardSeqNum=3403&cmCode=M090814150850297&fileSeqNum=2171#page=3"
     },
     {
       "key": "dog-pug",
@@ -463,23 +549,24 @@
       "ko": "퍼그",
       "aliases": [],
       "reference": {
-        "source": "American Kennel Club",
-        "url": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/",
-        "unit": "lb",
-        "kind": "성견 품종 참고 범위 (개별 적정 체중 아님)",
+        "source": "농촌진흥청 국립축산과학원",
+        "url": "https://nias.go.kr/front/soboarddown.do?boardSeqNum=3403&cmCode=M090814150850297&fileSeqNum=2171#page=3",
+        "unit": "kg",
+        "kind": "2018년 성견 견종별 안내 범위",
         "weights": {
           "male": [
-            14.0,
-            18.0
+            6.3,
+            8.5
           ],
           "female": [
-            14.0,
-            18.0
+            6.3,
+            8.5
           ]
         },
-        "checked": "2026-11-04"
+        "region": "KR",
+        "checked": "2026-12-02"
       },
-      "source": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/"
+      "source": "https://nias.go.kr/front/soboarddown.do?boardSeqNum=3403&cmCode=M090814150850297&fileSeqNum=2171#page=3"
     },
     {
       "key": "dog-boston-terrier",
@@ -488,23 +575,24 @@
       "ko": "보스턴 테리어",
       "aliases": [],
       "reference": {
-        "source": "American Kennel Club",
-        "url": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/",
-        "unit": "lb",
-        "kind": "성견 품종 참고 범위 (개별 적정 체중 아님)",
+        "source": "농촌진흥청 국립축산과학원",
+        "url": "https://nias.go.kr/front/soboarddown.do?boardSeqNum=3403&cmCode=M090814150850297&fileSeqNum=2171#page=3",
+        "unit": "kg",
+        "kind": "2018년 성견 견종별 안내 범위",
         "weights": {
           "male": [
-            12.0,
-            25.0
+            5,
+            11
           ],
           "female": [
-            12.0,
-            25.0
+            5,
+            11
           ]
         },
-        "checked": "2026-11-04"
+        "region": "KR",
+        "checked": "2026-12-02"
       },
-      "source": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/"
+      "source": "https://nias.go.kr/front/soboarddown.do?boardSeqNum=3403&cmCode=M090814150850297&fileSeqNum=2171#page=3"
     },
     {
       "key": "dog-border-collie",
@@ -513,21 +601,18 @@
       "ko": "보더 콜리",
       "aliases": [],
       "reference": {
-        "source": "American Kennel Club",
+        "source": "American Kennel Club (미국)",
         "url": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/",
         "unit": "lb",
-        "kind": "성견 품종 참고 범위 (개별 적정 체중 아님)",
+        "kind": "성견 품종 안내 범위",
         "weights": {
-          "male": [
-            30.0,
-            55.0
-          ],
-          "female": [
+          "all": [
             30.0,
             55.0
           ]
         },
-        "checked": "2026-11-04"
+        "checked": "2026-11-04",
+        "region": "international"
       },
       "source": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/"
     },
@@ -537,24 +622,23 @@
       "en": "Shetland Sheepdog",
       "ko": "셰틀랜드 쉽독",
       "aliases": [
-        "쉘티"
+        "쉘티",
+        "셸티",
+        "셔틀랜드 쉽독"
       ],
       "reference": {
-        "source": "American Kennel Club",
+        "source": "American Kennel Club (미국)",
         "url": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/",
         "unit": "lb",
-        "kind": "성견 품종 참고 범위 (개별 적정 체중 아님)",
+        "kind": "성견 품종 안내 범위",
         "weights": {
-          "male": [
-            15.0,
-            25.0
-          ],
-          "female": [
+          "all": [
             15.0,
             25.0
           ]
         },
-        "checked": "2026-11-04"
+        "checked": "2026-11-04",
+        "region": "international"
       },
       "source": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/"
     },
@@ -564,26 +648,28 @@
       "en": "Siberian Husky",
       "ko": "시베리안 허스키",
       "aliases": [
-        "허스키"
+        "허스키",
+        "시베리안 허스키"
       ],
       "reference": {
-        "source": "American Kennel Club",
-        "url": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/",
+        "source": "American Kennel Club (미국)",
+        "url": "https://www.akc.org/dog-breeds/siberian-husky/",
         "unit": "lb",
-        "kind": "성견 품종 참고 범위 (개별 적정 체중 아님)",
+        "kind": "성견 품종 안내 범위",
         "weights": {
           "male": [
-            35.0,
-            60.0
+            45,
+            60
           ],
           "female": [
-            35.0,
-            60.0
+            35,
+            50
           ]
         },
-        "checked": "2026-11-04"
+        "region": "international",
+        "checked": "2026-12-02"
       },
-      "source": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/"
+      "source": "https://www.akc.org/dog-breeds/siberian-husky/"
     },
     {
       "key": "dog-samoyed",
@@ -592,23 +678,24 @@
       "ko": "사모예드",
       "aliases": [],
       "reference": {
-        "source": "American Kennel Club",
-        "url": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/",
+        "source": "American Kennel Club (미국)",
+        "url": "https://www.akc.org/dog-breeds/samoyed/",
         "unit": "lb",
-        "kind": "성견 품종 참고 범위 (개별 적정 체중 아님)",
+        "kind": "성견 품종 안내 범위",
         "weights": {
           "male": [
-            35.0,
-            65.0
+            45,
+            65
           ],
           "female": [
-            35.0,
-            65.0
+            35,
+            50
           ]
         },
-        "checked": "2026-11-04"
+        "region": "international",
+        "checked": "2026-12-02"
       },
-      "source": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/"
+      "source": "https://www.akc.org/dog-breeds/samoyed/"
     },
     {
       "key": "dog-alaskan-malamute",
@@ -618,49 +705,17 @@
       "aliases": [
         "말라뮤트"
       ],
-      "reference": {
-        "source": "American Kennel Club",
-        "url": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/",
-        "unit": "lb",
-        "kind": "성견 품종 참고 범위 (개별 적정 체중 아님)",
-        "weights": {
-          "male": [
-            75.0,
-            85.0
-          ],
-          "female": [
-            75.0,
-            85.0
-          ]
-        },
-        "checked": "2026-11-04"
-      },
-      "source": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/"
+      "reference": null,
+      "source": "https://www.akc.org/dog-breeds/alaskan-malamute/"
     },
     {
       "key": "dog-akita",
       "species": "dog",
       "en": "Akita",
-      "ko": "아키타",
+      "ko": "아키타 (유형 모름)",
       "aliases": [],
-      "reference": {
-        "source": "American Kennel Club",
-        "url": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/",
-        "unit": "lb",
-        "kind": "성견 품종 참고 범위 (개별 적정 체중 아님)",
-        "weights": {
-          "male": [
-            70.0,
-            130.0
-          ],
-          "female": [
-            70.0,
-            130.0
-          ]
-        },
-        "checked": "2026-11-04"
-      },
-      "source": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/"
+      "reference": null,
+      "source": "https://www.akc.org/dog-breeds/akita/"
     },
     {
       "key": "dog-rottweiler",
@@ -671,23 +726,24 @@
         "로트바일러"
       ],
       "reference": {
-        "source": "American Kennel Club",
-        "url": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/",
+        "source": "American Kennel Club (미국)",
+        "url": "https://www.akc.org/dog-breeds/rottweiler/",
         "unit": "lb",
-        "kind": "성견 품종 참고 범위 (개별 적정 체중 아님)",
+        "kind": "성견 품종 안내 범위",
         "weights": {
           "male": [
-            80.0,
-            135.0
+            95,
+            135
           ],
           "female": [
-            80.0,
-            135.0
+            80,
+            100
           ]
         },
-        "checked": "2026-11-04"
+        "region": "international",
+        "checked": "2026-12-02"
       },
-      "source": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/"
+      "source": "https://www.akc.org/dog-breeds/rottweiler/"
     },
     {
       "key": "dog-doberman-pinscher",
@@ -698,23 +754,24 @@
         "도베르만"
       ],
       "reference": {
-        "source": "American Kennel Club",
-        "url": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/",
+        "source": "American Kennel Club (미국)",
+        "url": "https://www.akc.org/dog-breeds/doberman-pinscher/",
         "unit": "lb",
-        "kind": "성견 품종 참고 범위 (개별 적정 체중 아님)",
+        "kind": "성견 품종 안내 범위",
         "weights": {
           "male": [
-            60.0,
-            100.0
+            75,
+            100
           ],
           "female": [
-            60.0,
-            100.0
+            60,
+            90
           ]
         },
-        "checked": "2026-11-04"
+        "region": "international",
+        "checked": "2026-12-02"
       },
-      "source": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/"
+      "source": "https://www.akc.org/dog-breeds/doberman-pinscher/"
     },
     {
       "key": "dog-cavalier-king-charles-spaniel",
@@ -725,21 +782,18 @@
         "카발리에"
       ],
       "reference": {
-        "source": "American Kennel Club",
+        "source": "American Kennel Club (미국)",
         "url": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/",
         "unit": "lb",
-        "kind": "성견 품종 참고 범위 (개별 적정 체중 아님)",
+        "kind": "성견 품종 안내 범위",
         "weights": {
-          "male": [
-            13.0,
-            18.0
-          ],
-          "female": [
+          "all": [
             13.0,
             18.0
           ]
         },
-        "checked": "2026-11-04"
+        "checked": "2026-11-04",
+        "region": "international"
       },
       "source": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/"
     },
@@ -747,26 +801,31 @@
       "key": "dog-cocker-spaniel",
       "species": "dog",
       "en": "Cocker Spaniel",
-      "ko": "코커 스패니얼",
-      "aliases": [],
+      "ko": "아메리칸 코커 스패니얼",
+      "aliases": [
+        "코커 스패니얼",
+        "아메리칸 코커스파니엘",
+        "미국 코커 스패니얼"
+      ],
       "reference": {
-        "source": "American Kennel Club",
-        "url": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/",
+        "source": "American Kennel Club (미국)",
+        "url": "https://www.akc.org/dog-breeds/cocker-spaniel/",
         "unit": "lb",
-        "kind": "성견 품종 참고 범위 (개별 적정 체중 아님)",
+        "kind": "성견 품종 안내 범위",
         "weights": {
           "male": [
-            20.0,
-            30.0
+            25,
+            30
           ],
           "female": [
-            20.0,
-            30.0
+            20,
+            25
           ]
         },
-        "checked": "2026-11-04"
+        "region": "international",
+        "checked": "2026-12-02"
       },
-      "source": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/"
+      "source": "https://www.akc.org/dog-breeds/cocker-spaniel/"
     },
     {
       "key": "dog-english-cocker-spaniel",
@@ -775,23 +834,24 @@
       "ko": "잉글리시 코커 스패니얼",
       "aliases": [],
       "reference": {
-        "source": "American Kennel Club",
-        "url": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/",
+        "source": "American Kennel Club (미국)",
+        "url": "https://www.akc.org/dog-breeds/english-cocker-spaniel/",
         "unit": "lb",
-        "kind": "성견 품종 참고 범위 (개별 적정 체중 아님)",
+        "kind": "성견 품종 안내 범위",
         "weights": {
           "male": [
-            26.0,
-            34.0
+            28,
+            34
           ],
           "female": [
-            26.0,
-            34.0
+            26,
+            32
           ]
         },
-        "checked": "2026-11-04"
+        "region": "international",
+        "checked": "2026-12-02"
       },
-      "source": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/"
+      "source": "https://www.akc.org/dog-breeds/english-cocker-spaniel/"
     },
     {
       "key": "dog-italian-greyhound",
@@ -802,21 +862,18 @@
         "아이쥐"
       ],
       "reference": {
-        "source": "American Kennel Club",
+        "source": "American Kennel Club (미국)",
         "url": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/",
         "unit": "lb",
-        "kind": "성견 품종 참고 범위 (개별 적정 체중 아님)",
+        "kind": "성견 품종 안내 범위",
         "weights": {
-          "male": [
-            7.0,
-            14.0
-          ],
-          "female": [
+          "all": [
             7.0,
             14.0
           ]
         },
-        "checked": "2026-11-04"
+        "checked": "2026-11-04",
+        "region": "international"
       },
       "source": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/"
     },
@@ -827,21 +884,18 @@
       "ko": "휘핏",
       "aliases": [],
       "reference": {
-        "source": "American Kennel Club",
+        "source": "American Kennel Club (미국)",
         "url": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/",
         "unit": "lb",
-        "kind": "성견 품종 참고 범위 (개별 적정 체중 아님)",
+        "kind": "성견 품종 안내 범위",
         "weights": {
-          "male": [
-            25.0,
-            40.0
-          ],
-          "female": [
+          "all": [
             25.0,
             40.0
           ]
         },
-        "checked": "2026-11-04"
+        "checked": "2026-11-04",
+        "region": "international"
       },
       "source": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/"
     },
@@ -852,23 +906,24 @@
       "ko": "그레이트 데인",
       "aliases": [],
       "reference": {
-        "source": "American Kennel Club",
-        "url": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/",
+        "source": "American Kennel Club (미국)",
+        "url": "https://www.akc.org/dog-breeds/great-dane/",
         "unit": "lb",
-        "kind": "성견 품종 참고 범위 (개별 적정 체중 아님)",
+        "kind": "성견 품종 안내 범위",
         "weights": {
           "male": [
-            110.0,
-            175.0
+            140,
+            175
           ],
           "female": [
-            110.0,
-            175.0
+            110,
+            140
           ]
         },
-        "checked": "2026-11-04"
+        "region": "international",
+        "checked": "2026-12-02"
       },
-      "source": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/"
+      "source": "https://www.akc.org/dog-breeds/great-dane/"
     },
     {
       "key": "dog-saint-bernard",
@@ -877,23 +932,24 @@
       "ko": "세인트 버나드",
       "aliases": [],
       "reference": {
-        "source": "American Kennel Club",
-        "url": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/",
+        "source": "American Kennel Club (미국)",
+        "url": "https://www.akc.org/dog-breeds/st-bernard/",
         "unit": "lb",
-        "kind": "성견 품종 참고 범위 (개별 적정 체중 아님)",
+        "kind": "성견 품종 안내 범위",
         "weights": {
           "male": [
-            120.0,
-            180.0
+            140,
+            180
           ],
           "female": [
-            120.0,
-            180.0
+            120,
+            140
           ]
         },
-        "checked": "2026-11-04"
+        "region": "international",
+        "checked": "2026-12-02"
       },
-      "source": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/"
+      "source": "https://www.akc.org/dog-breeds/st-bernard/"
     },
     {
       "key": "dog-australian-shepherd",
@@ -902,23 +958,24 @@
       "ko": "오스트레일리안 셰퍼드",
       "aliases": [],
       "reference": {
-        "source": "American Kennel Club",
-        "url": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/",
+        "source": "American Kennel Club (미국)",
+        "url": "https://www.akc.org/dog-breeds/australian-shepherd/",
         "unit": "lb",
-        "kind": "성견 품종 참고 범위 (개별 적정 체중 아님)",
+        "kind": "성견 품종 안내 범위",
         "weights": {
           "male": [
-            40.0,
-            65.0
+            50,
+            65
           ],
           "female": [
-            40.0,
-            65.0
+            40,
+            55
           ]
         },
-        "checked": "2026-11-04"
+        "region": "international",
+        "checked": "2026-12-02"
       },
-      "source": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/"
+      "source": "https://www.akc.org/dog-breeds/australian-shepherd/"
     },
     {
       "key": "dog-west-highland-white-terrier",
@@ -929,21 +986,18 @@
         "웨스티"
       ],
       "reference": {
-        "source": "American Kennel Club",
+        "source": "American Kennel Club (미국)",
         "url": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/",
         "unit": "lb",
-        "kind": "성견 품종 참고 범위 (개별 적정 체중 아님)",
+        "kind": "성견 품종 안내 범위",
         "weights": {
-          "male": [
-            15.0,
-            20.0
-          ],
-          "female": [
+          "all": [
             15.0,
             20.0
           ]
         },
-        "checked": "2026-11-04"
+        "checked": "2026-11-04",
+        "region": "international"
       },
       "source": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/"
     },
@@ -956,23 +1010,24 @@
         "슈나우저"
       ],
       "reference": {
-        "source": "American Kennel Club",
-        "url": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/",
-        "unit": "lb",
-        "kind": "성견 품종 참고 범위 (개별 적정 체중 아님)",
+        "source": "농촌진흥청 국립축산과학원",
+        "url": "https://nias.go.kr/front/soboarddown.do?boardSeqNum=3403&cmCode=M090814150850297&fileSeqNum=2171#page=3",
+        "unit": "kg",
+        "kind": "2018년 성견 견종별 안내 범위",
         "weights": {
           "male": [
-            11.0,
-            20.0
+            7,
+            10
           ],
           "female": [
-            11.0,
-            20.0
+            7,
+            10
           ]
         },
-        "checked": "2026-11-04"
+        "region": "KR",
+        "checked": "2026-12-02"
       },
-      "source": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/"
+      "source": "https://nias.go.kr/front/soboarddown.do?boardSeqNum=3403&cmCode=M090814150850297&fileSeqNum=2171#page=3"
     },
     {
       "key": "dog-papillon",
@@ -983,21 +1038,18 @@
         "빠삐용"
       ],
       "reference": {
-        "source": "American Kennel Club",
+        "source": "American Kennel Club (미국)",
         "url": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/",
         "unit": "lb",
-        "kind": "성견 품종 참고 범위 (개별 적정 체중 아님)",
+        "kind": "성견 품종 안내 범위",
         "weights": {
-          "male": [
-            5.0,
-            10.0
-          ],
-          "female": [
+          "all": [
             5.0,
             10.0
           ]
         },
-        "checked": "2026-11-04"
+        "checked": "2026-11-04",
+        "region": "international"
       },
       "source": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/"
     },
@@ -1019,21 +1071,18 @@
         "일본 스피츠"
       ],
       "reference": {
-        "source": "American Kennel Club",
+        "source": "American Kennel Club (미국)",
         "url": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/",
         "unit": "lb",
-        "kind": "성견 품종 참고 범위 (개별 적정 체중 아님)",
+        "kind": "성견 품종 안내 범위",
         "weights": {
-          "male": [
-            10.0,
-            25.0
-          ],
-          "female": [
+          "all": [
             10.0,
             25.0
           ]
         },
-        "checked": "2026-11-04"
+        "checked": "2026-11-04",
+        "region": "international"
       },
       "source": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/"
     },
@@ -1046,21 +1095,18 @@
         "차우 차우"
       ],
       "reference": {
-        "source": "American Kennel Club",
+        "source": "American Kennel Club (미국)",
         "url": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/",
         "unit": "lb",
-        "kind": "성견 품종 참고 범위 (개별 적정 체중 아님)",
+        "kind": "성견 품종 안내 범위",
         "weights": {
-          "male": [
-            45.0,
-            70.0
-          ],
-          "female": [
+          "all": [
             45.0,
             70.0
           ]
         },
-        "checked": "2026-11-04"
+        "checked": "2026-11-04",
+        "region": "international"
       },
       "source": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/"
     },
@@ -1073,32 +1119,54 @@
         "달마티안"
       ],
       "reference": {
-        "source": "American Kennel Club",
-        "url": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/",
-        "unit": "lb",
-        "kind": "성견 품종 참고 범위 (개별 적정 체중 아님)",
+        "source": "농촌진흥청 국립축산과학원",
+        "url": "https://nias.go.kr/front/soboarddown.do?boardSeqNum=3403&cmCode=M090814150850297&fileSeqNum=2171#page=3",
+        "unit": "kg",
+        "kind": "2018년 성견 견종별 안내 범위",
         "weights": {
           "male": [
-            45.0,
-            70.0
+            23,
+            29
           ],
           "female": [
-            45.0,
-            70.0
+            20,
+            25
           ]
         },
-        "checked": "2026-11-04"
+        "region": "KR",
+        "checked": "2026-12-02"
       },
-      "source": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/"
+      "source": "https://nias.go.kr/front/soboarddown.do?boardSeqNum=3403&cmCode=M090814150850297&fileSeqNum=2171#page=3"
     },
     {
       "key": "cat-abyssinian",
       "species": "cat",
       "en": "Abyssinian",
       "ko": "아비시니안",
-      "aliases": [],
-      "reference": null,
-      "source": "https://cfa.org/breeds/"
+      "aliases": [
+        "아비시니언"
+      ],
+      "reference": {
+        "source": "The International Cat Association (TICA)",
+        "url": "https://tica.org/breed/abyssinian/",
+        "unit": "lb",
+        "kind": "성묘 품종 안내 범위",
+        "weights": {
+          "male": [
+            7,
+            12
+          ],
+          "female": [
+            6,
+            9
+          ]
+        },
+        "region": "international",
+        "checked": "2026-12-02"
+      },
+      "source": "https://tica.org/breed/abyssinian/",
+      "frame": "medium",
+      "frame_url": "https://tica.org/breed/abyssinian/"
     },
     {
       "key": "cat-american-bobtail",
@@ -1115,17 +1183,56 @@
       "en": "American Curl",
       "ko": "아메리칸 컬",
       "aliases": [],
-      "reference": null,
-      "source": "https://cfa.org/breeds/"
+      "reference": {
+        "source": "Cat Fanciers’ Association (미국)",
+        "url": "https://cfa.org/breed/american-curl/",
+        "unit": "lb",
+        "kind": "성묘 품종 안내 범위",
+        "weights": {
+          "male": [
+            7,
+            10
+          ],
+          "female": [
+            5,
+            8
+          ]
+        },
+        "region": "international",
+        "checked": "2026-12-02"
+      },
+      "source": "https://cfa.org/breed/american-curl/"
     },
     {
       "key": "cat-american-shorthair",
       "species": "cat",
       "en": "American Shorthair",
       "ko": "아메리칸 쇼트헤어",
-      "aliases": [],
-      "reference": null,
-      "source": "https://cfa.org/breeds/"
+      "aliases": [
+        "아메리칸 숏헤어",
+        "아메숏"
+      ],
+      "reference": {
+        "source": "농촌진흥청 국립축산과학원",
+        "url": "https://www.nias.go.kr/companion/cat_stage.do?cmCode=M170718155143804&gubun=7",
+        "unit": "kg",
+        "kind": "성묘 품종 설명에 나온 범위",
+        "weights": {
+          "male": [
+            5,
+            6
+          ],
+          "female": [
+            3.6,
+            5.4
+          ]
+        },
+        "region": "KR",
+        "checked": "2026-12-02"
+      },
+      "source": "https://www.nias.go.kr/companion/cat_stage.do?cmCode=M170718155143804&gubun=7",
+      "frame": "medium",
+      "frame_url": "https://www.nias.go.kr/companion/cat_stage.do?cmCode=M170718155143804&gubun=7"
     },
     {
       "key": "cat-american-wirehair",
@@ -1150,9 +1257,28 @@
       "species": "cat",
       "en": "Bengal",
       "ko": "벵갈",
-      "aliases": [],
-      "reference": null,
-      "source": "https://cfa.org/breeds/"
+      "aliases": [
+        "뱅갈"
+      ],
+      "reference": {
+        "source": "The International Cat Association (TICA)",
+        "url": "https://tica.org/breed/bengal/",
+        "unit": "lb",
+        "kind": "성묘 품종 안내 범위",
+        "weights": {
+          "male": [
+            9,
+            15
+          ],
+          "female": [
+            6,
+            12
+          ]
+        },
+        "region": "international",
+        "checked": "2026-12-02"
+      },
+      "source": "https://tica.org/breed/bengal/"
     },
     {
       "key": "cat-birman",
@@ -1177,12 +1303,16 @@
       "species": "cat",
       "en": "British Shorthair",
       "ko": "브리티시 쇼트헤어",
-      "aliases": [],
+      "aliases": [
+        "브리티시 숏헤어",
+        "브리티쉬 숏헤어",
+        "브숏"
+      ],
       "reference": {
         "source": "The International Cat Association",
         "url": "https://tica.org/breed/british-shorthair/",
         "unit": "lb",
-        "kind": "성묘 품종 참고 범위 (개별 적정 체중 아님)",
+        "kind": "성묘 품종 안내 범위",
         "weights": {
           "male": [
             10,
@@ -1193,7 +1323,8 @@
             11
           ]
         },
-        "checked": "2026-11-04"
+        "checked": "2026-11-04",
+        "region": "international"
       },
       "source": "https://cfa.org/breeds/"
     },
@@ -1202,12 +1333,14 @@
       "species": "cat",
       "en": "British Longhair",
       "ko": "브리티시 롱헤어",
-      "aliases": [],
+      "aliases": [
+        "브리티쉬 롱헤어"
+      ],
       "reference": {
         "source": "The International Cat Association",
         "url": "https://tica.org/breed/british-longhair/",
         "unit": "lb",
-        "kind": "성묘 품종 참고 범위 (개별 적정 체중 아님)",
+        "kind": "성묘 품종 안내 범위",
         "weights": {
           "male": [
             10,
@@ -1218,7 +1351,8 @@
             11
           ]
         },
-        "checked": "2026-11-04"
+        "checked": "2026-11-04",
+        "region": "international"
       },
       "source": "https://tica.org/breed/british-longhair/"
     },
@@ -1272,7 +1406,9 @@
       "species": "cat",
       "en": "Exotic",
       "ko": "엑조틱 쇼트헤어",
-      "aliases": [],
+      "aliases": [
+        "엑조틱 숏헤어"
+      ],
       "reference": null,
       "source": "https://cfa.org/breeds/"
     },
@@ -1318,9 +1454,27 @@
       "en": "Maine Coon",
       "ko": "메인쿤",
       "aliases": [],
-      "reference": null,
-      "source": "https://cfa.org/breeds/",
-      "reference_note": "공식 소개 안의 체중 범위가 서로 달라 수치 비교에서 제외했어요."
+      "reference": {
+        "source": "농촌진흥청 국립축산과학원",
+        "url": "https://www.nias.go.kr/companion/cat_stage.do?cmCode=M170718155143804&gubun=14",
+        "unit": "kg",
+        "kind": "성묘 품종 설명에 나온 범위",
+        "weights": {
+          "male": [
+            6.8,
+            11
+          ],
+          "female": [
+            4.5,
+            6.8
+          ]
+        },
+        "region": "KR",
+        "checked": "2026-12-02"
+      },
+      "source": "https://www.nias.go.kr/companion/cat_stage.do?cmCode=M170718155143804&gubun=14",
+      "frame": "large",
+      "frame_url": "https://www.nias.go.kr/companion/cat_stage.do?cmCode=M170718155143804&gubun=14"
     },
     {
       "key": "cat-manx",
@@ -1337,10 +1491,25 @@
       "en": "Norwegian Forest Cat",
       "ko": "노르웨이 숲 고양이",
       "aliases": [
-        "노르웨이숲"
+        "노르웨이숲",
+        "노르웨이숲 고양이",
+        "놀숲"
       ],
-      "reference": null,
-      "source": "https://cfa.org/breeds/"
+      "reference": {
+        "source": "농촌진흥청 국립축산과학원",
+        "url": "https://www.nias.go.kr/companion/cat_stage.do?cmCode=M170718155143804&gubun=16",
+        "unit": "kg",
+        "kind": "성묘 품종 설명에 나온 범위",
+        "weights": {
+          "male": [
+            6,
+            10
+          ]
+        },
+        "region": "KR",
+        "checked": "2026-12-02"
+      },
+      "source": "https://www.nias.go.kr/companion/cat_stage.do?cmCode=M170718155143804&gubun=16"
     },
     {
       "key": "cat-ocicat",
@@ -1365,52 +1534,95 @@
       "species": "cat",
       "en": "Persian",
       "ko": "페르시안",
-      "aliases": [],
+      "aliases": [
+        "페르시안 친칠라"
+      ],
       "reference": null,
-      "source": "https://cfa.org/breeds/"
+      "source": "https://cfa.org/breeds/",
+      "frame": "medium",
+      "frame_url": "https://www.nias.go.kr/companion/cat_stage.do?cmCode=M170718155143804&gubun=9"
     },
     {
       "key": "cat-ragdoll",
       "species": "cat",
       "en": "Ragdoll",
       "ko": "랙돌",
-      "aliases": [],
+      "aliases": [
+        "렉돌"
+      ],
       "reference": {
-        "source": "The International Cat Association",
-        "url": "https://tica.org/breed/ragdoll/",
-        "unit": "lb",
-        "kind": "성묘 품종 참고 범위 (개별 적정 체중 아님)",
+        "source": "농촌진흥청 국립축산과학원",
+        "url": "https://www.nias.go.kr/companion/cat_stage.do?cmCode=M170718155143804&gubun=15",
+        "unit": "kg",
+        "kind": "성묘 품종 설명에 나온 범위",
         "weights": {
           "male": [
-            15,
-            20
+            7,
+            9
           ],
           "female": [
-            10,
-            15
+            4.5,
+            7
           ]
         },
-        "checked": "2026-11-04"
+        "region": "KR",
+        "checked": "2026-12-02"
       },
-      "source": "https://cfa.org/breeds/"
+      "source": "https://www.nias.go.kr/companion/cat_stage.do?cmCode=M170718155143804&gubun=15",
+      "frame": "large",
+      "frame_url": "https://tica.org/breed/ragdoll/"
     },
     {
       "key": "cat-russian-blue",
       "species": "cat",
       "en": "Russian Blue",
       "ko": "러시안 블루",
-      "aliases": [],
-      "reference": null,
-      "source": "https://cfa.org/breeds/"
+      "aliases": [
+        "러시안블루"
+      ],
+      "reference": {
+        "source": "Cat Fanciers’ Association (미국)",
+        "url": "https://cfa.org/breed/russian-blue/",
+        "unit": "lb",
+        "kind": "성묘 품종 안내 범위",
+        "weights": {
+          "female": [
+            5,
+            8
+          ]
+        },
+        "region": "international",
+        "checked": "2026-12-02"
+      },
+      "source": "https://cfa.org/breed/russian-blue/",
+      "frame": "medium",
+      "frame_url": "https://cfa.org/breed/russian-blue/"
     },
     {
       "key": "cat-scottish-fold",
       "species": "cat",
       "en": "Scottish Fold",
       "ko": "스코티시 폴드",
-      "aliases": [],
-      "reference": null,
-      "source": "https://cfa.org/breeds/"
+      "aliases": [
+        "스코티쉬 폴드"
+      ],
+      "reference": {
+        "source": "The International Cat Association (TICA)",
+        "url": "https://tica.org/breed/scottish-fold/",
+        "unit": "lb",
+        "kind": "성묘 품종 안내 범위",
+        "weights": {
+          "all": [
+            7,
+            10
+          ]
+        },
+        "region": "international",
+        "checked": "2026-12-02"
+      },
+      "source": "https://tica.org/breed/scottish-fold/",
+      "frame": "medium",
+      "frame_url": "https://tica.org/breed/scottish-fold/"
     },
     {
       "key": "cat-selkirk-rex",
@@ -1427,8 +1639,25 @@
       "en": "Siamese",
       "ko": "샴",
       "aliases": [],
-      "reference": null,
-      "source": "https://cfa.org/breeds/"
+      "reference": {
+        "source": "The International Cat Association (TICA)",
+        "url": "https://tica.org/breed/siamese/",
+        "unit": "lb",
+        "kind": "성묘 품종 안내 범위",
+        "weights": {
+          "male": [
+            8,
+            12
+          ],
+          "female": [
+            5,
+            8
+          ]
+        },
+        "region": "international",
+        "checked": "2026-12-02"
+      },
+      "source": "https://tica.org/breed/siamese/"
     },
     {
       "key": "cat-siberian",
@@ -1463,8 +1692,27 @@
       "en": "Sphynx",
       "ko": "스핑크스",
       "aliases": [],
-      "reference": null,
-      "source": "https://cfa.org/breeds/"
+      "reference": {
+        "source": "The International Cat Association (TICA)",
+        "url": "https://tica.org/breed/sphynx/",
+        "unit": "lb",
+        "kind": "성묘 품종 안내 범위",
+        "weights": {
+          "male": [
+            8,
+            12
+          ],
+          "female": [
+            7,
+            10
+          ]
+        },
+        "region": "international",
+        "checked": "2026-12-02"
+      },
+      "source": "https://tica.org/breed/sphynx/",
+      "frame": "medium",
+      "frame_url": "https://tica.org/breed/sphynx/"
     },
     {
       "key": "cat-tonkinese",
@@ -1480,9 +1728,26 @@
       "species": "cat",
       "en": "Turkish Angora",
       "ko": "터키시 앙고라",
-      "aliases": [],
-      "reference": null,
-      "source": "https://cfa.org/breeds/"
+      "aliases": [
+        "터키쉬 앙고라"
+      ],
+      "reference": {
+        "source": "The International Cat Association (TICA)",
+        "url": "https://tica.org/breed/turkish-angora/",
+        "unit": "lb",
+        "kind": "성묘 품종 안내 범위",
+        "weights": {
+          "all": [
+            5,
+            10
+          ]
+        },
+        "region": "international",
+        "checked": "2026-12-02"
+      },
+      "source": "https://tica.org/breed/turkish-angora/",
+      "frame": "medium",
+      "frame_url": "https://tica.org/breed/turkish-angora/"
     },
     {
       "key": "cat-turkish-van",
@@ -1492,6 +1757,282 @@
       "aliases": [],
       "reference": null,
       "source": "https://cfa.org/breeds/"
+    },
+    {
+      "key": "dog-dachshund-standard",
+      "species": "dog",
+      "en": "Standard Dachshund",
+      "ko": "스탠더드 닥스훈트",
+      "aliases": [
+        "스탠다드 닥스훈트"
+      ],
+      "reference": {
+        "source": "농촌진흥청 국립축산과학원",
+        "url": "https://nias.go.kr/front/soboarddown.do?boardSeqNum=3403&cmCode=M090814150850297&fileSeqNum=2171#page=3",
+        "unit": "kg",
+        "kind": "2018년 성견 견종별 안내 범위",
+        "weights": {
+          "male": [
+            7,
+            10
+          ],
+          "female": [
+            6.5,
+            10
+          ]
+        },
+        "region": "KR",
+        "checked": "2026-12-02"
+      },
+      "source": "https://nias.go.kr/front/soboarddown.do?boardSeqNum=3403&cmCode=M090814150850297&fileSeqNum=2171#page=3"
+    },
+    {
+      "key": "dog-dachshund-miniature",
+      "species": "dog",
+      "en": "Miniature Dachshund",
+      "ko": "미니어처 닥스훈트",
+      "aliases": [
+        "미니 닥스훈트",
+        "미니어쳐 닥스훈트"
+      ],
+      "reference": null,
+      "source": "https://www.akc.org/dog-breeds/dachshund/"
+    },
+    {
+      "key": "dog-poodle",
+      "species": "dog",
+      "en": "Poodle (size unknown)",
+      "ko": "푸들 (크기 모름)",
+      "aliases": [
+        "푸들",
+        "Poodle"
+      ],
+      "reference": null,
+      "source": "https://www.nias.go.kr/companion/dog_stage.do?cmCode=M170718155128718&gubun=2"
+    },
+    {
+      "key": "dog-maltipoo",
+      "species": "dog",
+      "en": "Maltipoo",
+      "ko": "말티푸",
+      "aliases": [
+        "몰티푸",
+        "말티즈 푸들 믹스",
+        "말티즈 × 푸들"
+      ],
+      "reference": null,
+      "source": "https://kbthink.com/investment/deepdive/research/250629-2.html"
+    },
+    {
+      "key": "dog-cockapoo",
+      "species": "dog",
+      "en": "Cockapoo",
+      "ko": "코카푸",
+      "aliases": [
+        "코커푸",
+        "코커 스패니얼 푸들 믹스"
+      ],
+      "reference": null,
+      "source": "https://kbthink.com/investment/deepdive/research/250629-2.html"
+    },
+    {
+      "key": "dog-pomspitz",
+      "species": "dog",
+      "en": "Pomspitz",
+      "ko": "폼피츠",
+      "aliases": [
+        "포메 스피츠 믹스",
+        "포메라니안 스피츠 믹스"
+      ],
+      "reference": null,
+      "source": "https://kbthink.com/investment/deepdive/research/250629-2.html"
+    },
+    {
+      "key": "dog-sapsaree",
+      "species": "dog",
+      "en": "Sapsaree",
+      "ko": "삽살개",
+      "aliases": [
+        "삽사리",
+        "삽살견",
+        "Sapsali",
+        "Sapsalgae"
+      ],
+      "reference": null,
+      "source": "https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1363703680000&pageNo=1_1_1_1",
+      "observation": {
+        "statistic": "mean",
+        "value_kg": 23.49,
+        "n": 6,
+        "population": "국내 사료 소화율 연구에 참여한 2~7세 삽살개",
+        "region": "KR",
+        "source": "한국동물자원과학회지 (2026)",
+        "url": "https://www.ejast.org/archive/view_article?pid=jast-68-1-357",
+        "caveat": "한 소화율 연구에서 성견 그룹으로 선정한 여섯 마리의 체중이에요.",
+        "checked": "2026-12-02"
+      }
+    },
+    {
+      "key": "dog-donggyeongi",
+      "species": "dog",
+      "en": "Donggyeongi",
+      "ko": "경주개 동경이",
+      "aliases": [
+        "동경이",
+        "경주 동경이",
+        "Donggyeong dog"
+      ],
+      "reference": {
+        "source": "Scientific Reports (2017)",
+        "url": "https://www.nature.com/articles/s41598-017-10106-6",
+        "unit": "kg",
+        "kind": "국내 연구의 성견 품종 설명",
+        "weights": {
+          "male": [
+            16,
+            18
+          ],
+          "female": [
+            14,
+            16
+          ]
+        },
+        "region": "KR",
+        "checked": "2026-12-02"
+      },
+      "source": "https://www.nature.com/articles/s41598-017-10106-6"
+    },
+    {
+      "key": "cat-korean-shorthair",
+      "species": "cat",
+      "en": "Korean Domestic Shorthair",
+      "ko": "코리안 숏헤어",
+      "aliases": [
+        "코리안숏헤어",
+        "코리안 쇼트헤어",
+        "코숏",
+        "한국 집고양이",
+        "한국 단모종",
+        "한국 고양이",
+        "도메스틱 코리안 숏헤어",
+        "Korean Shorthair",
+        "DKSH"
+      ],
+      "reference": {
+        "source": "농촌진흥청 국립축산과학원",
+        "url": "https://www.nias.go.kr/companion/cat_stage.do?cmCode=M170718155143804&gubun=1",
+        "unit": "kg",
+        "kind": "성묘 품종 설명에 나온 범위",
+        "weights": {
+          "all": [
+            3.5,
+            5
+          ]
+        },
+        "region": "KR",
+        "checked": "2026-12-02"
+      },
+      "source": "https://www.nias.go.kr/companion/cat_stage.do?cmCode=M170718155143804&gubun=1",
+      "frame": "medium",
+      "frame_url": "https://www.nias.go.kr/companion/cat_stage.do?cmCode=M170718155143804&gubun=1",
+      "observation": {
+        "statistic": "mean",
+        "value_kg": 5.27,
+        "n": 15,
+        "population": "서울대학교 동물병원에서 CT를 촬영한 건강한 2~12세 고양이(수컷 8마리, 암컷 7마리)",
+        "region": "KR",
+        "source": "서울대학교 수의과대학 (2024)",
+        "url": "https://doi.org/10.1111/ahe.13111",
+        "caveat": "한 동물병원의 척추 영상 연구에 참여한 고양이들의 값이에요. 전국 집고양이를 대표하기에는 표본이 작아요.",
+        "checked": "2026-12-02"
+      }
+    },
+    {
+      "key": "cat-munchkin",
+      "species": "cat",
+      "en": "Munchkin",
+      "ko": "먼치킨",
+      "aliases": [
+        "먼치킨 고양이"
+      ],
+      "reference": {
+        "source": "The International Cat Association (TICA)",
+        "url": "https://tica.org/breed/munchkin/",
+        "unit": "lb",
+        "kind": "성묘 품종 안내 범위",
+        "weights": {
+          "male": [
+            7,
+            10
+          ],
+          "female": [
+            5,
+            7
+          ]
+        },
+        "region": "international",
+        "checked": "2026-12-02"
+      },
+      "source": "https://tica.org/breed/munchkin/",
+      "frame": "medium",
+      "frame_url": "https://tica.org/breed/munchkin/"
+    },
+    {
+      "key": "dog-american-akita",
+      "species": "dog",
+      "en": "American Akita",
+      "ko": "아메리칸 아키타",
+      "aliases": [
+        "미국 아키타"
+      ],
+      "reference": {
+        "source": "American Kennel Club (미국)",
+        "url": "https://www.akc.org/dog-breeds/akita/",
+        "unit": "lb",
+        "kind": "성견 품종 안내 범위",
+        "weights": {
+          "male": [
+            100,
+            130
+          ],
+          "female": [
+            70,
+            100
+          ]
+        },
+        "region": "international",
+        "checked": "2026-12-02"
+      },
+      "source": "https://www.akc.org/dog-breeds/akita/"
+    },
+    {
+      "key": "dog-japanese-akitainu",
+      "species": "dog",
+      "en": "Japanese Akitainu",
+      "ko": "아키타 이누",
+      "aliases": [
+        "일본 아키타",
+        "아키타견"
+      ],
+      "reference": {
+        "source": "American Kennel Club (미국)",
+        "url": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/",
+        "unit": "lb",
+        "kind": "성견 품종 안내 범위",
+        "weights": {
+          "male": [
+            65,
+            75
+          ],
+          "female": [
+            55,
+            65
+          ]
+        },
+        "region": "international",
+        "checked": "2026-12-02"
+      },
+      "source": "https://www.akc.org/expert-advice/nutrition/breed-weight-chart/"
     }
   ]
 }

@@ -35,50 +35,6 @@
   }
   setupBrowsing();document.addEventListener('taily:refresh',setupBrowsing);
 
-  // The native select remains a usable fallback when scripting is disabled.
-  const catalogue=parse('breed-catalog'),breed=$('#id_breed_key'),species=$('#id_species');
-  if(catalogue&&breed&&species){
-    const specials=[['','나중에 선택'],['mixed','믹스 / Mixed breed'],['unknown','품종 미상 / Unknown'],['custom','목록에 없음 · 직접 입력']];
-    const sex=$('#id_sex'),size=$('#id_size'),source=$('#id_size_origin'),free=$('#id_subspecies');
-    const picker=document.createElement('div');picker.className='breed-picker';
-    const input=document.createElement('input');input.type='text';input.id='breed-search';input.autocomplete='off';input.placeholder='한글·영문으로 품종 찾기';input.setAttribute('role','combobox');input.setAttribute('aria-autocomplete','list');input.setAttribute('aria-expanded','false');input.setAttribute('aria-controls','breed-results');
-    const results=document.createElement('div');results.id='breed-results';results.className='breed-results';results.setAttribute('role','listbox');results.setAttribute('aria-label','품종 검색 결과');results.hidden=true;
-    picker.append(input,results);breed.after(picker);breed.hidden=true;const label=$(`label[for="${breed.id}"]`);if(label)label.htmlFor=input.id;
-    const selected=document.createElement('p');selected.className='breed-selected';selected.setAttribute('aria-live','polite');picker.after(selected);
-    const hint=document.createElement('p');hint.className='breed-notice';hint.setAttribute('aria-live','polite');size?.after(hint);
-    let active=-1, sizePreference=source?.value||'auto';
-    const chosen=()=>catalogue.find(b=>b.key===breed.value);
-    const text=()=>chosen()?chosen().ko+' · '+chosen().en:(specials.find(p=>p[0]===breed.value)?.[1]||'나중에 선택');
-    function close(){results.hidden=true;input.setAttribute('aria-expanded','false');input.removeAttribute('aria-activedescendant');input.value=breed.value?text():'';}
-    function setSize(userChange=false){const isDog=species.value==='dog';size.closest('.field').hidden=!isDog;source.closest('.field').hidden=!isDog;
-      if(!isDog){size.value='';source.value='manual';hint.textContent='';return;}
-      source.value=sizePreference;
-      if(['mixed','unknown','custom',''].includes(breed.value)&&userChange)source.value=sizePreference='manual';
-      const suggested=chosen()?.sizes[sex?.value||'']||'';
-      if(source.value==='auto')size.value=suggested;
-      hint.textContent=source.value==='manual'?'직접 고른 체격을 사용해요. 모르면 비워 두어도 돼요.':suggested?'품종 자료를 바탕으로 체격을 선택했어요. 우리 반려동물과 다르면 직접 바꿔 주세요.':'이 품종은 체격을 하나로 정하기 어려워요. 직접 고르거나 비워 두세요.';
-    }
-    function updateSelection(){selected.textContent='선택: '+text();free.closest('.field').hidden=Boolean(chosen());setSize(true);breed.dispatchEvent(new Event('change',{bubbles:true}));close();}
-    function choose(key){breed.value=key;updateSelection();input.focus({preventScroll:true});close();}
-    function render(query=''){
-      const q=query.trim().toLocaleLowerCase('ko'),items=[...specials.map(([key,ko])=>({key,ko,en:''})),...catalogue.filter(b=>b.species===species.value)];
-      const found=items.filter(b=>[b.ko,b.en,...(b.aliases||[])].join(' ').toLocaleLowerCase('ko').includes(q));results.replaceChildren();active=-1;
-      found.forEach((b,i)=>{const option=document.createElement('button');option.type='button';option.className='breed-option';option.id='breed-option-'+i;option.tabIndex=-1;option.setAttribute('role','option');option.setAttribute('aria-selected',String(b.key===breed.value));option.dataset.breedKey=b.key;const ko=document.createElement('strong');ko.textContent=b.ko;option.append(ko);if(b.en){const en=document.createElement('small');en.textContent=b.en;option.append(en);}option.addEventListener('pointerdown',e=>e.preventDefault());option.addEventListener('click',()=>choose(b.key));results.append(option);});
-      if(!found.length){const p=document.createElement('p');p.className='breed-notice';p.textContent='일치하는 품종이 없어요. 검색을 지우고 ‘목록에 없음’을 선택할 수 있어요.';results.append(p);}
-      results.hidden=false;input.setAttribute('aria-expanded','true');
-    }
-    function syncSpecies(changed=false){const current=breed.value,b=chosen(),pet=['dog','cat'].includes(species.value);breed.closest('.field').hidden=!pet;
-      breed.replaceChildren();for(const [value,name] of specials)breed.add(new Option(name,value));catalogue.filter(b=>b.species===species.value).forEach(b=>breed.add(new Option(b.ko+' · '+b.en,b.key)));
-      breed.value=pet&&(!b||b.species===species.value)?current:'';if(!pet)breed.value='';
-      if(changed&&b&&b.species!==species.value)free.value='';
-      selected.textContent='선택: '+text();free.closest('.field').hidden=Boolean(chosen());setSize(false);close();
-    }
-    input.addEventListener('focus',()=>{render('');input.select();});input.addEventListener('input',()=>render(input.value));
-    input.addEventListener('keydown',e=>{const options=$$('.breed-option',results);if(['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();if(results.hidden)render('');const opts=$$('.breed-option',results);if(!opts.length)return;active=(active+(e.key==='ArrowDown'?1:-1)+opts.length)%opts.length;opts.forEach((o,i)=>o.setAttribute('aria-selected',String(i===active)));input.setAttribute('aria-activedescendant',opts[active].id);opts[active].scrollIntoView({block:'nearest'});}if(e.key==='Enter'&&!results.hidden){e.preventDefault();const option=options[active<0?0:active];if(option)choose(option.dataset.breedKey);}if(e.key==='Escape'){e.preventDefault();close();}});
-    document.addEventListener('pointerdown',e=>{if(!picker.contains(e.target))close();});input.addEventListener('blur',()=>setTimeout(()=>{if(!picker.contains(document.activeElement))close();},0));
-    species.addEventListener('change',()=>syncSpecies(true));sex?.addEventListener('change',()=>setSize());source?.addEventListener('change',()=>{sizePreference=source.value;setSize();});size?.addEventListener('change',()=>{source.value=sizePreference='manual';setSize();});syncSpecies();
-  }
-
   // Native details preserve keyboard operation; only an authorized owner's menus exist in HTML.
   document.addEventListener('toggle',e=>{const menu=e.target;if(!menu.matches?.('.member-menu')||!menu.open)return;$$('.member-menu[open]').filter(x=>x!==menu).forEach(x=>x.open=false);menu.removeAttribute('data-drop-up');const box=$('.member-menu-body',menu)?.getBoundingClientRect();if(box&&box.bottom>innerHeight-16)menu.dataset.dropUp='1';},true);
   document.addEventListener('click',e=>{if(!e.target.closest('.member-menu'))$$('.member-menu[open]').forEach(x=>x.open=false);});
