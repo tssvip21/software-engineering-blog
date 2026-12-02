@@ -122,5 +122,13 @@ h1,h2,h3,p{margin:0}
   .k-weight .fig span,.k-balance .fig span,.k-pattern .fig span{display:block;margin-top:2px}
   .card svg{height:44px}
 }
+@media (max-width:700px) and (max-height:700px){
+  .screen{padding:5px 8px}
+  .top,.ask{margin-bottom:4px}
+  .ask{padding-block:5px}
+  .g{row-gap:3px}
+  .A .card{padding-block:4px;row-gap:2px}
+  .card svg,.k-weight:has(.weight-period-median) svg{height:28px}
+}
 }
 .overview-module-disclosure>summary{cursor:pointer}.overview-module-disclosure>summary svg{width:16px;vertical-align:middle}.overview-module-disclosure[open]>summary svg{transform:rotate(180deg)}
