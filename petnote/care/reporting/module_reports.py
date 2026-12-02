@@ -8,7 +8,7 @@ import hashlib
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from statistics import median
 from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
@@ -25,8 +25,10 @@ from ..models import Activity
 from ..modules import MODULES, SELECTABLE_MODULES, compact
 from .comparisons import reference_geometry
 from .stats import bounds, union_seconds
+from .observations import completed_interval, measured_water_ml, value, walk_distance_km
 
 ZERO = Decimal(0)
+COMPARISON_MODULES = ('weight', 'walk', 'meal', 'treat', 'water', 'play', 'training', 'sleep', 'environment')
 MASS = {'g':Decimal(1),'kg':Decimal(1000),'oz':Decimal('28.349523125')}
 WEIGHT = {**MASS,'lb':Decimal('0.45359237')*1000}
 
@@ -41,12 +43,6 @@ class Definition:
     delta_mode: str = 'relative'
     basis: str = '값을 남긴 날의 기록일 평균'
     description: str = ''
-
-
-def value(raw,*,negative=False):
-    try:d=Decimal(str(raw))
-    except (InvalidOperation,TypeError,ValueError):return None
-    return d if d.is_finite() and (negative or d>=0) else None
 
 
 def weight_kg(row):
@@ -114,12 +110,14 @@ def sleep_series(rows,tz,lower,upper,now):
     intervals=defaultdict(list);ids=defaultdict(set);missing=[]
     for row in rows:
         if row.payload.get('_entry_kind')=='schedule':continue
-        minutes=value(row.payload.get('minutes'))
-        if minutes is None:
-            missing.append(str(row.pk));continue
-        begin=row.occurred_at.timestamp();finish=begin+float(minutes)*60
-        # Completed observation may not extend into the future; don't clip it into a false completion.
-        if finish>now.timestamp():missing.append(str(row.pk));continue
+        interval = completed_interval(row, now)
+        if interval is None:
+            # Unmeasured legacy rests have no known end. Keep their quality
+            # count while excluding them from dates, minutes and record IDs.
+            if value(row.payload.get('minutes')) != 0:
+                missing.append(str(row.pk))
+            continue
+        begin, finish = interval
         begin=max(begin,lower.timestamp());finish=min(finish,upper.timestamp())
         if finish<=begin:continue
         day=datetime.fromtimestamp(begin,tz).date()
@@ -200,12 +198,7 @@ def build_measurements(room,rows,enabled,start,end,days,now):
     if 'walk' in enabled:
         walk=by_module['walk']
         add(Definition('walk_minutes','walk','산책 시간','분',description='시간을 모두 적은 날의 산책 기록 합계예요. 하루 전체 활동량은 아니에요.'),daily_numeric(walk,lambda a:value(a.payload.get('minutes')),tz))
-        def distance(a):
-            if a.payload.get('_gps') and not a.payload['_gps'].get('complete'):
-                return None
-            d=value(a.payload.get('distance'));unit=a.payload.get('distance_unit')
-            return d/(1000 if unit=='m' else 1) if d is not None and unit in ('m','km') else None
-        add(Definition('walk_distance','walk','산책 거리','km',description='거리 미입력이나 GPS 중단이 있는 날은 완전한 거리 비교에서 제외해요.'),daily_numeric(walk,distance,tz))
+        add(Definition('walk_distance','walk','산책 거리','km',description='거리 미입력이나 GPS 중단이 있는 날은 완전한 거리 비교에서 제외해요.'),daily_numeric(walk,walk_distance_km,tz))
     for module in ('meal','treat'):
         if module not in enabled:continue
         data=by_module[module]
@@ -217,10 +210,7 @@ def build_measurements(room,rows,enabled,start,end,days,now):
                 add(Definition(module+'_'+key,module,name,unit,description='서로 같은 단위와 제공/섭취 기준만 사용해요. 실제 하루 전체 섭취를 모두 확인한 것은 아니에요.'),series)
     if 'water' in enabled:
         measured=[a for a in by_module['water'] if a.payload.get('kind')=='measured']
-        def water(a):
-            n=value(a.payload.get('amount'));u=a.payload.get('unit')
-            return n*(1000 if u=='l' else 1) if n is not None and u in ('ml','l') else None
-        add(Definition('water_measured','water','실제로 측정한 음수량','ml',description='물 교체·보충량은 포함하지 않아요. 측정해서 남긴 기록만 비교해요.'),daily_numeric(measured,water,tz))
+        add(Definition('water_measured','water','실제로 측정한 음수량','ml',description='물 교체·보충량은 포함하지 않아요. 측정해서 남긴 기록만 비교해요.'),daily_numeric(measured,measured_water_ml,tz))
     for module in ('play','training'):
         if module not in enabled:continue
         add(Definition(module+'_minutes',module,'기록한 활동 시간','분',description='종류별 기록을 함께 확인해 주세요. 기록 방식이나 활동 구성이 달라지면 단순 비교에 주의가 필요해요.'),daily_numeric(by_module[module],lambda a:value(a.payload.get('minutes')),tz))
@@ -365,6 +355,27 @@ def weight_benchmarks(room, measured, scored, start, end):
         'median_kg': float(center) if center is not None else None, 'median_text': text(center),
         'evidence_ids': [str(row.pk) for row, _ in daily.values()],
     }
+    recent = [
+        {"id": str(row.pk), "occurred_at": row.occurred_at.astimezone(zone).isoformat(),
+         "date": row_date(row, zone).isoformat(), "weight_kg": float(kg),
+         "in_period": start <= row_date(row, zone) <= end}
+        for row, kg in measured[-3:]
+    ]
+    recent_change = {"delta_kg": None, "interval_days": None, "three_day_direction": None}
+    if len(recent) >= 2:
+        previous, latest = measured[-2:]
+        recent_change["delta_kg"] = float(latest[1] - previous[1])
+        recent_change["interval_days"] = (row_date(latest[0], zone) - row_date(previous[0], zone)).days
+    if len(recent) == 3 and len({entry["date"] for entry in recent}) == 3:
+        first, middle, last = (kg for _, kg in measured[-3:])
+        if first < middle < last:
+            recent_change["three_day_direction"] = "increase"
+        elif first > middle > last:
+            recent_change["three_day_direction"] = "decrease"
+        elif first == middle == last:
+            recent_change["three_day_direction"] = "unchanged"
+        else:
+            recent_change["three_day_direction"] = "mixed"
     latest = None
     if measured:
         row, kg = measured[-1]
@@ -376,8 +387,17 @@ def weight_benchmarks(room, measured, scored, start, end):
     # The entire catalogue entry may contain other sexes or growth stages.
     external = {k: reference.get(k) for k in ('available', 'message', 'low_text', 'high_text',
                 'checked', 'kind', 'region_label', 'sex_label', 'frame_label', 'frame_origin_label', 'source', 'url')}
+    external['low_kg'] = float(reference['low']) if reference.get('available') else None
+    external['high_kg'] = float(reference['high']) if reference.get('available') else None
     external['frame_classification'] = reference.get('frame_classification')
     external['breed_name'] = (reference.get('breed') or {}).get('ko', '')
+    breed = breeds.catalogue().get(getattr(room, 'breed_key', '')) or {}
+    external['region'] = (breed.get('reference') or {}).get('region') if reference.get('available') else None
+    external['profile'] = {'species': room.species, 'breed_key': getattr(room, 'breed_key', ''),
+                           'maturity': room.maturity, 'sex': room.sex, 'size': room.size,
+                           'size_origin': getattr(room, 'size_origin', '')}
+    automatic_frame = bool(room.size and getattr(room, 'size_origin', '') == 'auto')
+    external['frame_source_url'] = (breed.get('frame_url') or (breed.get('reference') or {}).get('url')) if automatic_frame else None
     guide = reference.get('frame_guide')
     external['frame_guide'] = None if not guide else {
         **{key: guide.get(key) for key in ('group_label', 'source', 'url', 'checked')},
@@ -386,7 +406,7 @@ def weight_benchmarks(room, measured, scored, start, end):
     }
     obs = reference.get('observation')
     external['observation'] = None if not obs else {
-        **{k: obs.get(k) for k in ('statistic_label', 'n', 'population', 'source', 'url', 'caveat', 'observed_period')},
+        **{k: obs.get(k) for k in ('statistic', 'statistic_label', 'n', 'population', 'region', 'sex', 'source', 'url', 'caveat', 'checked', 'observed_period')},
         'value_kg': float(obs['value_kg']), 'value_text': compact(obs['value_kg']),
         'region_label': '국내 연구' if obs.get('region') == 'KR' else '해외 연구' if obs.get('region') else '',
     }
@@ -410,9 +430,10 @@ def weight_benchmarks(room, measured, scored, start, end):
                                                    adult_at_visit=row.payload.get('bcs_adult'))
                     if kg is not None and assessor == 'vet' and 6 <= score <= 8 else None)
         if assessed:
-            bcs['assessed_range'] = {'low_text': compact(assessed['low']), 'high_text': compact(assessed['high']),
+            bcs['assessed_range'] = {'low_kg': float(assessed['low']), 'high_kg': float(assessed['high']),
+                                     'low_text': compact(assessed['low']), 'high_text': compact(assessed['high']),
                                      'source': assessed['source'], 'url': assessed['url'], 'weight_text': compact(kg)}
-    return {'period': period, 'external': external, 'bcs': bcs}, reference
+    return {'period': period, 'recent_measurements': recent, 'recent_change': recent_change, 'external': external, 'bcs': bcs}, reference
 
 
 def latest_weight_context(room,rows,enabled,start,end):
@@ -452,7 +473,7 @@ def relationships(metrics,enabled,notes,inventory,weight):
     lookup={m['key']:m for m in metrics};result=[]
     def choose(keys):return next((lookup[k] for k in keys if k in lookup and lookup[k]['change']['available']),None)
     def ready(m):return m and m['change']['available'] and min(m['before']['observed_days'],m['recent']['observed_days'])>=3
-    def fact(m):return {'name':m['name'],'before':m['before']['text'],'recent':m['recent']['text'],'before_value':m['before']['value'],'recent_value':m['recent']['value'],'unit':m['unit'],'url':m['evidence_url'],'coverage':f"이전 {m['before']['observed_days']}일 · 최근 {m['recent']['observed_days']}일"}
+    def fact(m):return {'key':m['key'], 'module':m['module'], 'previous_observed_days':m['before']['observed_days'], 'current_observed_days':m['recent']['observed_days'], 'name':m['name'],'before':m['before']['text'],'recent':m['recent']['text'],'before_value':m['before']['value'],'recent_value':m['recent']['value'],'unit':m['unit'],'url':m['evidence_url'],'coverage':f"이전 {m['before']['observed_days']}일 · 최근 {m['recent']['observed_days']}일"}
     weight_metric=lookup.get('weight')
     food=choose(['meal_consumed_kcal','meal_provided_kcal','meal_provided_g']);treat=choose(['treat_consumed_kcal','treat_provided_kcal','treat_provided_g'])
     if 'weight' in enabled and ('meal' in enabled or 'treat' in enabled):
@@ -493,15 +514,23 @@ def relationships(metrics,enabled,notes,inventory,weight):
     return result
 
 
-def build_report(member,days=7,*,end=None,records=None,module=None,card_only=False,integrated_only=False,weight_start=None):
+def build_report(member,days=7,*,end=None,records=None,module=None,card_only=False,integrated_only=False,weight_start=None,period_start=None,module_index_only=False,now=None):
     # A detail page renders one comparison card. Weight keeps the full context
     # because its card includes previous measurements and intervening activity.
     weight_detail = module == 'weight' and card_only
     comparison_only = module is not None and logical_module(module) != 'weight'
-    member=services.read_member(member);room=member.room;now=timezone.now();today=services.local_date(room)
+    member = services.read_member(member)
+    room = member.room
+    now = now or timezone.now()
+    today = now.astimezone(ZoneInfo(room.timezone)).date()
     try:days=int(days)
     except (ValueError,TypeError):days=7
-    if weight_start is not None and weight_detail:
+    if period_start is not None:
+        start, end = period_start, end or today - timedelta(days=1)
+        days = (end - start).days + 1
+        if not 1 <= days <= 366 or end > today:
+            raise ValueError("Invalid statistics period")
+    elif weight_start is not None and weight_detail:
         # Custom date filters can include today. They only display the weight
         # context, so comparison metrics and evidence links are not needed.
         start, end = weight_start, min(end or today, today)
@@ -522,9 +551,13 @@ def build_report(member,days=7,*,end=None,records=None,module=None,card_only=Fal
             'id', 'room_id', 'module', 'payload', 'nutrition', 'note', 'status', 'voided',
             'occurred_at', 'created_at', 'ended_at',
         )
-        if comparison_only and module != 'sleep':
+        if comparison_only:
             lower, upper = bounds(room, start-timedelta(days=days), end)
-            query = query.filter(occurred_at__gte=lower, occurred_at__lt=upper)
+            if module == 'sleep':
+                from .history import sleep_comparison_candidates
+                query = query.filter(sleep_comparison_candidates(lower, upper, now))
+            else:
+                query = query.filter(occurred_at__gte=lower, occurred_at__lt=upper)
         # These calculations never display the author. Keep row data without
         # materializing a joined membership for every historical activity.
         if weight_detail and 'weight' not in enabled:
@@ -540,7 +573,8 @@ def build_report(member,days=7,*,end=None,records=None,module=None,card_only=Fal
     rows=filter_rows(member,eligible(records,room.pk,allowed,now))
     from .integrated import _integrate_visible_rows
     if integrated_only:
-        period = {'start': start, 'end': end, 'days': days, 'enabled': enabled}
+        period = {'start': start, 'end': end, 'days': days, 'enabled': enabled,
+                  'previous_start': start - timedelta(days=days), 'previous_end': start - timedelta(days=1)}
         return {**period, 'integrated': _integrate_visible_rows(member, period, rows, now)}
     # Scheduled automatic entries are not observations or completed care.
     # The integrated report presents their provision settings separately.
@@ -551,8 +585,7 @@ def build_report(member,days=7,*,end=None,records=None,module=None,card_only=Fal
     displayed = enabled & {'weight'} if weight_detail else enabled
     metrics,grouped=build_measurements(room,observed_rows,displayed,start,end,days,now)
     module_cards=[]
-    priority=['weight','walk','meal','treat','water','play','training','sleep','environment']
-    for key in priority:
+    for key in COMPARISON_MODULES:
         if key not in enabled:continue
         subset=[m for m in metrics if m['module']==key]
         if subset:module_cards.append({'key':key,'name':MODULES[key].name,'icon':MODULES[key].icon,'metrics':subset,
@@ -574,18 +607,19 @@ def build_report(member,days=7,*,end=None,records=None,module=None,card_only=Fal
     notes=context_notes(room,observed_rows,start,end) if 'observation' in enabled else []
     inventory=inventory_report(room,rows,start,end,days) if 'inventory' in enabled else {'items':[],'issues':[]}
     weight=latest_weight_context(room,observed_rows,enabled,start,end)
-    schedule=completion_summary(member,start,end,now=now)
     result={'days':days,'start':start,'end':end,'previous_start':start-timedelta(days=days),'previous_end':start-timedelta(days=1),
             'today':today,'module_cards':module_cards,'measurements':metrics,'notes':notes,
             'counts':counted_modules(room,observed_rows,enabled,start,end,days),'inventory':inventory,
             'expenses':expense_report(room,rows,start,end,days) if 'expense' in enabled else [],
             'training_rates':training_rates(observed_rows,start,end,days,room) if 'training' in enabled else [],
-            'schedule':schedule,'relations':relationships(metrics,enabled,notes,inventory,weight),
+            'relations':relationships(metrics,enabled,notes,inventory,weight),
             'periods':[{'days':n,'label':f'{n}일','url':'?days='+str(n),'selected':n==days} for n in (7,30,90)],
             'enabled':enabled,'selected_module_count':len(enabled),'comparison_module_count':len(module_cards),
             'record_count':sum(start<=row_date(a,ZoneInfo(room.timezone))<=end for a in rows),
             'today_observations':[{'date':a.occurred_at,'text':str(a.payload.get('detail') or a.note or '직접 남긴 변화 관찰'),'url':reverse('record_detail',args=[room.pk,a.pk])} for a in reversed(observed_rows) if a.module in ('observation','toilet') and a.payload.get('condition')=='different' and row_date(a,ZoneInfo(room.timezone))==today][:5],
             'profile_url':reverse('room_settings',args=[room.pk]),'can_edit_profile':member.can_manage,**weight}
-    result['integrated']=_integrate_visible_rows(member,result,rows,now,weight_benchmarks=result.get('weight_benchmarks'))
+    if not module_index_only:
+        result['schedule'] = completion_summary(member, start, end, now=now)
+        result['integrated'] = _integrate_visible_rows(member, result, rows, now, weight_benchmarks=result.get('weight_benchmarks'))
     from .display_values import decorate_report
     return decorate_report(result)

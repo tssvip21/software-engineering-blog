@@ -5,12 +5,12 @@ from copy import deepcopy
 from django import forms
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import F, Q
 from django.utils import timezone
 
 from care import services
 from care.forms import RecordForm
-from care.models import Product, RecordPreset
+from care.models import RecordPreset
 from care.modules import SELECTABLE_MODULES
 
 PRESET_MODULES = {'meal','treat','water','play','training','hygiene','cleaning','medication','veterinary','sleep'}
@@ -74,7 +74,7 @@ def save_preset(member,module,form,instance=None,*,_receipt=False):
     data=form.cleaned_data
     if instance is None and data.get('request_token') and not _receipt:
         from care.services.idempotency import once
-        return once(member,form,'preset.create',lambda:save_preset(member,module,form,_receipt=True))
+        return once(member,form,'preset.create',lambda:save_preset(member,module,form,_receipt=True),module=module)
     if instance:
         preset=RecordPreset.objects.select_for_update().get(pk=instance.pk,room=member.room,module=module)
         if preset.version!=data.get('version'):raise services.Conflict('다른 사람이 저장 설정을 바꿨어요. 최신 값을 확인해 주세요.')
@@ -96,7 +96,7 @@ def save_preset(member,module,form,instance=None,*,_receipt=False):
         preset.data['product']=str(product.pk)
         if module in ('meal','treat'):preset.data['food_name']=product.name
     if preset.is_default:
-        RecordPreset.objects.filter(room=member.room,module=module,is_default=True).exclude(pk=preset.pk).update(is_default=False)
+        RecordPreset.objects.filter(room=member.room,module=module,is_default=True).exclude(pk=preset.pk).update(is_default=False, version=F('version')+1, updated_at=timezone.now())
     preset.full_clean();preset.save()
     from care.services.automation import sync_preset_automation
     sync_preset_automation(preset, member)

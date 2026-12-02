@@ -1,12 +1,11 @@
 """Purpose-specific views for phase7; all mutations reuse room-scoped services."""
 import uuid
-from collections import defaultdict
 from datetime import date, timedelta
 from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import OperationalError, transaction
+from django.db import OperationalError
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -17,15 +16,15 @@ from care import services
 from care.forms import RecordForm, StatsFilterForm
 from care.json_inputs import InvalidJSON, load_json
 from care.models import Activity, Membership, RecordPreset
-from care.modules import MODULES, RETIRED_MODULES, SELECTABLE_MODULES, record_summary
+from care.modules import MODULES, RETIRED_MODULES, SELECTABLE_MODULES
 from care.presentation import forms as ui_forms
-from care.presentation.dashboard import board_records, today_tiles
+from care.presentation.dashboard import board_data, today_context
 from care.presentation.records import record_cards
 from care.reporting import module_reports
 from care.reporting.stats import get_statistics
 from care.services import cadences, organization, record_actions, schedule
 from care.services.presets import PRESET_MODULES, PresetForm, save_preset, visible_presets
-from care.views.workspace import schedule_context
+from care.presentation.dashboard import schedule_context
 
 
 @require_POST
@@ -48,71 +47,6 @@ def action(request,room_id):
         return JsonResponse({'ok':False,'message':'이 기록을 처리할 권한이 없어요.'},status=403)
     except OperationalError:
         return JsonResponse({'ok':False,'message':'지금은 저장할 수 없어요. 같은 요청으로 다시 시도해 주세요. 중복으로 저장하지 않아요.'},status=503)
-
-
-def board_data(member, *, module=None, enabled_only=False, pinned_only=False):
-    from care.reporting.display_values import decorate_tile
-
-    room = member.room
-    allowed = set(services.visible_modules(member))
-    if module is not None:
-        allowed = {key for key in allowed if schedule.logical_module(key) == schedule.logical_module(module)}
-    day = services.local_date(room)
-    all_settings = services.read_module_settings(room)
-    settings_rows = [
-        {
-            'spec': MODULES[setting.key], 'enabled': setting.enabled, 'pinned': setting.pinned,
-            'category': organization.CATEGORY_OF[setting.key],
-        }
-        for setting in all_settings
-        if setting.key in allowed and setting.key in SELECTABLE_MODULES
-        and (not (enabled_only or pinned_only) or setting.enabled)
-        and (not pinned_only or setting.pinned)
-    ]
-    presets_by_module = defaultdict(list)
-    presets = visible_presets(member).filter(active=True, module__in=[row['spec'].key for row in settings_rows]).select_related('product')
-    for preset in presets:
-        presets_by_module[preset.module].append(preset)
-
-    records = board_records(member, day, module=module, configured=[setting.key for setting in all_settings])
-    completed = defaultdict(list)
-    for record in records:
-        if record.status == 'done':
-            completed[schedule.logical_module(record.module)].append(record)
-
-    cards = today_tiles(member, settings_rows, records, day)
-    for card in cards:
-        key = card['spec'].key
-        history = completed[key]
-        latest = history[0] if history else None
-        card['latest'] = {'text': record_summary(latest.module, latest.payload), 'at': latest.occurred_at} if latest else None
-        tile = card['tile']
-        if key in ('hygiene', 'observation'):
-            count = sum(timezone.localdate(record.occurred_at) == day for record in history)
-            if count:
-                tile.update(value=str(count), _raw_value=count, unit='건', caption='오늘 남긴 기록 · 이전 통합 유형 포함', empty=False)
-        if tile['empty'] and key in ('toilet', 'shedding', 'hygiene', 'cleaning'):
-            tile.update(value='0', _raw_value=0, unit='건', caption='오늘 남긴 관찰·완료 기록 · 실제 발생 여부와 구분', empty=False)
-        decorate_tile(tile, key)
-
-        presets = presets_by_module[key]
-        default = next((preset for preset in presets if preset.is_default), None)
-        timer = key in record_actions.TIMERS
-        has_presets = key in PRESET_MODULES
-        label = '기록'
-        if timer:
-            label = '시작'
-        elif key == 'water' and default is None:
-            label = '물 교체'
-        elif key in ('toilet', 'shedding'):
-            label = '관찰 +1'
-        card.update(
-            presets=presets, default_preset=default, is_timer=timer, has_presets=has_presets,
-            instant=bool(default) or key in record_actions.QUICK_WITHOUT_PRESET or timer,
-            action_label=label, quick_url=reverse('record_entry', args=[room.pk, key]),
-            preset_url=reverse('record_presets', args=[room.pk, key]) if has_presets else None,
-        )
-    return cards, records
 
 
 @require_GET
@@ -138,30 +72,9 @@ def modules(request,room_id):
 
 
 @require_GET
-def today(request,room_id):
-    room,member=services.get_room(request,room_id);day=services.local_date(room);cards,records=board_data(member,pinned_only=True)
-    chosen=[c for c in cards if c['enabled'] and c['pinned']]
-    ongoing=record_cards((a for a in records if a.status=='active'), member)
-    agenda = schedule_context(member, day=day)
-    total = agenda['schedule_total']
-    done = len(agenda['schedule_completed'])
-    for row in agenda['schedule_pending']:
-        row['late'] = row['due'] and not row['skipped'] and not row['active']
-    overdue = [notice for notice in agenda['notices'] if notice['stage'] == 'overdue']
-    upcoming = [notice for notice in agenda['notices'] if notice['stage'] != 'overdue']
-    latest = next((record for record in records if record.status == 'done'), None)
-    return render(request, 'care/dashboard/today.html', {
-        **agenda,
-        'overdue_notices': overdue, 'upcoming_notices': upcoming,
-        'latest_record': record_cards([latest], member)[0] if latest else None,
-        'open_routines': agenda['schedule_remaining'],
-        'title': room.name + '의 오늘', 'active_tab': 'today', 'day': day,
-        'cards': chosen, 'ongoing': ongoing, 'live_page': True,
-        'recent': record_cards(records[:6], member),
-        'today_count': sum(record.status == 'done' and timezone.localdate(record.occurred_at) == day for record in records),
-        'routine_total': total, 'routine_done': done,
-        'routine_progress': round(done / total * 100, 2) if total else 0,
-    })
+def today(request, room_id):
+    _, member = services.get_room(request, room_id)
+    return render(request, "care/dashboard/today.html", today_context(member))
 
 
 @require_GET
@@ -309,16 +222,9 @@ def routines(request,room_id):
     entries=schedule.opportunities(member,day,day)
     relative=cadences.schedule(member,include_paused=True)
     for row in relative:row['timing']=schedule.relative_date(row['next_due'],day)
-    definitions=[]
-    allowed=set(services.visible_modules(member))
-    for r in room.routines.prefetch_related('items').all():
-        keys=[i.module for i in r.items.all() if i.active]
-        visible=[k for k in keys if k in allowed]
-        if not visible:continue
-        definitions.append({'routine':r,'name':r.name if set(keys)<=allowed else '공유된 루틴 활동',
-                            'modules':[MODULES[k].name for k in visible],'editable':member.can_manage,'note':r.note if set(keys)<=allowed else ''})
+    from care.services.routines import definitions
     return render(request,'care/routines/schedules.html',{'title':'루틴·반복 알림','active_tab':'routines','schedule_entries':entries,
-        'definitions':definitions,'cadences':relative,'day':day})
+        'definitions':definitions(member),'cadences':relative,'day':day})
 
 
 @require_POST
@@ -342,13 +248,8 @@ def member_panel(request,room_id,member_id):
             if action_=='profile':
                 if target.pk!=actor.pk:raise PermissionDenied()
                 name=request.POST.get('name','').strip()
-                if not name or len(name)>40:raise ValidationError('표시 이름을 1~40자로 입력해 주세요.')
-                with transaction.atomic():
-                    fresh=services.fresh_member(actor)
-                    enabled=request.POST.get('notices')=='on'
-                    if fresh.display_name!=name or fresh.notices_enabled!=enabled:
-                        fresh.display_name=name;fresh.notices_enabled=enabled;fresh.save(update_fields=['display_name','notices_enabled'])
-                        services.bump(room,fresh,'member.preferences.updated')
+                from care.services.memberships import update_personal
+                update_personal(actor, name, request.POST.get('notices') == 'on')
                 target.refresh_from_db();success='내 이름과 오늘 화면의 안내 표시를 저장했어요.'
             elif action_ in ('promote','demote','remove','role'):
                 if action_=='role':

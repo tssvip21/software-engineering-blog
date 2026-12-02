@@ -1,5 +1,5 @@
 from django.conf import settings
-from django.urls import path
+from django.urls import include, path
 
 from care.views import (
     auth,
@@ -19,6 +19,7 @@ from care.views import (
 from care.views import dashboard as care_views
 
 urlpatterns = [
+    path("api/v1/", include("care.api.urls")),
     path("internal/automatic-records/", scheduled.automatic_records, name="scheduled_automatic_records"),
     path("rooms/<uuid:room_id>/automatic-records/", automation.automation_settings, name="automation_settings"),
     path("rooms/<uuid:room_id>/automatic-records/items/<uuid:item_id>/", automation.automation_settings, name="automation_edit"),

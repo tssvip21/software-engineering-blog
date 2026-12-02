@@ -4,10 +4,10 @@ import importlib.util
 import io
 import json
 import os
-from pathlib import Path
 import sqlite3
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 SPEC = importlib.util.spec_from_file_location("petnote_backup", Path(__file__).resolve().parents[1] / "backup.py")
@@ -111,6 +111,86 @@ class BackupTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.invoke("--restore", str(saved), "--confirm-stopped")
         self.assertEqual(backup.digest(database), before)
+
+    def add_orphan(self, database):
+        with contextlib.closing(sqlite3.connect(database)) as connection, connection:
+            connection.execute("CREATE TABLE care_membership(id INTEGER PRIMARY KEY)")
+            connection.execute("CREATE TABLE care_activity(author_id INTEGER REFERENCES care_membership(id))")
+            connection.execute("INSERT INTO care_activity VALUES (42)")
+            self.assertEqual(connection.execute("PRAGMA integrity_check").fetchone(), ("ok",))
+            self.assertIsNotNone(connection.execute("PRAGMA foreign_key_check").fetchone())
+
+    def write_checksum_metadata(self, path):
+        path.with_suffix(".json").write_text(json.dumps({
+            "database": "care.sqlite3", "sha256": backup.digest(path)
+        }), encoding="utf-8")
+
+    def test_normal_backup_rejects_orphan_and_removes_its_output(self):
+        database = self.database()
+        self.add_orphan(database)
+        before = backup.digest(database)
+        with self.assertRaises(SystemExit):
+            self.invoke()
+        self.assertEqual(backup.digest(database), before)
+        self.assertEqual(list((self.root / "backups").iterdir()), [])
+
+    def test_restore_validates_the_standalone_file_before_touching_target(self):
+        target = self.database()
+        before = backup.digest(target)
+        source = self.database("archives/old.sqlite3")
+        self.add_orphan(source)
+        with contextlib.closing(sqlite3.connect(source)) as live:
+            # A database viewer has repaired the working copy, but only in its WAL.
+            live.execute("PRAGMA journal_mode=WAL")
+            live.execute("INSERT INTO care_membership VALUES (42)")
+            live.commit()
+            self.assertIsNone(live.execute("PRAGMA foreign_key_check").fetchone())
+            self.write_checksum_metadata(source)
+            with self.assertRaises(SystemExit):
+                self.invoke("--restore", str(source), "--confirm-stopped")
+        self.assertEqual(backup.digest(target), before)
+        self.assertFalse((self.root / "backups").exists())
+        self.assertEqual(list(target.parent.glob(".restore-*")), [])
+
+    def test_healthy_restore_preserves_a_broken_target_for_repair(self):
+        target = self.database()
+        self.invoke()
+        good = next((self.root / "backups").glob("*.sqlite3"))
+        self.add_orphan(target)
+        self.invoke("--restore", str(good), "--confirm-stopped")
+        preserved = next((self.root / "backups").glob("*.repair-only.sqlite3"))
+        info = json.loads(preserved.with_suffix(".json").read_text(encoding="utf-8"))
+        self.assertTrue(info["repair_only"])
+        self.assertEqual(info["sha256"], backup.digest(preserved))
+        with contextlib.closing(sqlite3.connect(preserved)) as original:
+            self.assertEqual(original.execute("SELECT author_id FROM care_activity").fetchall(), [(42,)])
+            self.assertIsNotNone(original.execute("PRAGMA foreign_key_check").fetchone())
+        self.assertEqual(self.value(target), "original")
+        healthy = backup.digest(target)
+        with self.assertRaises(SystemExit):
+            self.invoke("--restore", str(preserved), "--confirm-stopped")
+        self.assertEqual(backup.digest(target), healthy)
+
+    def test_failed_final_replace_keeps_original_and_leaves_only_valid_backups(self):
+        target = self.database()
+        self.invoke()
+        good = next((self.root / "backups").glob("*.sqlite3"))
+        with contextlib.closing(sqlite3.connect(target)) as live, live:
+            live.execute("UPDATE notes SET value='newer'")
+        before = backup.digest(target)
+        replace = os.replace
+        def interrupted(src, dest):
+            if Path(dest) == target:
+                raise OSError("synthetic interruption before replacement")
+            return replace(src, dest)
+        with patch.object(backup.os, "replace", side_effect=interrupted), self.assertRaises(SystemExit):
+            self.invoke("--restore", str(good), "--confirm-stopped")
+        self.assertEqual(backup.digest(target), before)
+        self.assertEqual(list(target.parent.glob(".restore-*")), [])
+        self.assertEqual(list(good.parent.glob(".backup-*")), [])
+        safety = next(good.parent.glob("*before-restore-*.sqlite3"))
+        self.assertEqual(self.value(safety), "newer")
+        self.assertEqual(backup.digest(safety), json.loads(safety.with_suffix(".json").read_text())["sha256"])
 
     def test_invalid_profile_and_postgres_do_not_create_a_backup(self):
         self.database()

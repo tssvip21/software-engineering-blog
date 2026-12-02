@@ -64,9 +64,22 @@ def choices():
     return list(SPECIAL) + [(b["key"], b["ko"] + " · " + b["en"]) for b in sorted(catalogue().values(), key=lambda b: (b["species"], b["ko"]))]
 
 
+@lru_cache(maxsize=1)
+def _picker_rows():
+    # Catalogue data ships with the process. Compute weight-based classifications once per release.
+    return tuple((b["key"], b["species"], b["ko"], b["en"], tuple(b.get("aliases", ())), tuple(b.get("former_ko", ())),
+                  tuple((sex, suggest_size(b, sex)) for sex in ("", "male", "female")))
+                 for b in catalogue().values())
+
+
 def picker_data():
-    return [{"key": b["key"], "species": b["species"], "ko": b["ko"], "en": b["en"], "aliases": b.get("aliases", []),
-             "sizes": {s: suggest_size(b,s) for s in ("", "male", "female")}} for b in catalogue().values()]
+    rows = []
+    for key, species, ko, en, aliases, former_ko, sizes in _picker_rows():
+        row = {"key": key, "species": species, "ko": ko, "en": en, "aliases": list(aliases), "sizes": dict(sizes)}
+        if former_ko:
+            row["former_ko"] = list(former_ko)
+        rows.append(row)
+    return rows
 
 
 def _cat_frame_guide(size):
@@ -113,8 +126,13 @@ def reference_for(room, latest_weight=None):
         weights = (breed.get("reference") or {}).get("weights", {})
         if result["frame_guide"] or result["frame_classification"]:
             return result
-        result["message"] = ("이 자료는 성별에 따라 체중 범위가 달라요. 프로필에서 성별을 선택하면 해당 범위를 볼 수 있어요."
-                             if sex not in ("male", "female") and weights else "이 품종과 성별에 맞는 성체 체중 범위 자료가 아직 없어요.")
+        if set(weights) in ({"male"}, {"female"}):
+            published_sex = "수컷" if "male" in weights else "암컷"
+            result["message"] = f"이 품종의 자료에는 {published_sex}의 성체 체중 범위만 실려 있어요."
+        elif sex not in ("male", "female") and weights:
+            result["message"] = "수컷과 암컷의 범위가 달라요. 프로필에서 성별을 선택하면 해당 범위를 볼 수 있어요."
+        else:
+            result["message"] = "이 품종과 성별에 맞는 성체 체중 범위 자료가 아직 없어요."
         return result
     ref = breed["reference"]
     groups = _weight_groups(ref["weights"], sex)

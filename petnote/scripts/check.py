@@ -34,7 +34,7 @@ def main(argv=None):
         ("tool-tests", [python, "-m", "unittest", "discover", "-s", "scripts/tests", "-v"], 120),
     ]
     commands.extend(("javascript-" + path.stem, ["node", "--check", str(path)], 30)
-                    for path in sorted((ROOT / "static" / "care").glob("*.js")))
+                    for path in sorted(p for p in (ROOT / "static" / "care").iterdir() if p.suffix in {".js", ".mjs"}))
     if args.browser:
         commands.append(("browser", [python, "scripts/qa/verify_maintenance.py", "--browsers", *args.browsers,
                                      "--output", str(output / "browser-results.json")], 600))

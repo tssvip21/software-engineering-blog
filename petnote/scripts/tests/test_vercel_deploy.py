@@ -50,6 +50,8 @@ def sources(root):
         "static/care/overview-board.css": CSS,
         "static/care/overview-a-source.js": JS,
         "static/care/integrated.js": JS,
+        "static/care/workspace.js": JS,
+        "static/care/api-client.mjs": JS,
         "static/care/fonts/Manrope-OFL.txt": b"license",
     }
     for name, content in entries.items():
@@ -60,13 +62,31 @@ def sources(root):
 
 
 def response(path):
+    headers = {"content-type": "application/json", "cache-control": "no-store, private"}
+    if path == "/api/v1/":
+        names = ("session", "today", "records", "routine-schedule", "stock", "statistics-module")
+        routes = [{"name": name, "methods": ["GET", "POST"], "parameters": [{"name": "room_id", "type": "uuid"}],
+                   "template": "rooms/{room_id}/" + name + "/"} for name in names]
+        return 200, headers, json.dumps({"api_version": 1, "data": {
+            "routes": routes, "base": "/api/v1/", "session": "/api/v1/session/"}}).encode()
+    if path == "/api/v1/session/":
+        return 200, headers, json.dumps({"api_version": 1, "data": {
+            "identity": "anonymous", "csrf_token": "synthetic",
+            "login_form": {"action": "/auth/google/start/", "method": "POST", "csrf_field": "csrfmiddlewaretoken",
+                           "available": True}}}).encode()
+    if path == "/api/v1/breeds/":
+        return 200, headers, json.dumps({"api_version": 1, "data": {
+            "breeds": [{"key": "cat-korean-shorthair", "species": "cat"},
+                       {"key": "dog-korean-jindo-dog", "species": "dog"}]}}).encode()
+    if path == "/api/v1/rooms/00000000-0000-0000-0000-000000000000/state/":
+        return 401, headers, b'{"api_version":1,"error":{"code":"authentication_required"}}'
     if path == "/health/":
         return 200, {"content-type": "application/json", "cache-control": "private, no-store"}, b'{"status":"ok"}'
     if path == "/":
         return 200, dict(HEADERS), HOME
     if path == "/internal/automatic-records/":
         return 405, {"allow": "POST"}, b""
-    if path.endswith(".js"):
+    if path.endswith((".js", ".mjs")):
         return 200, {"content-type": "text/javascript"}, JS
     return 200, {"content-type": "text/css"}, CSS
 
@@ -362,8 +382,13 @@ class ProbeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             sources(root)
-            self.assertEqual(len(deploy_vercel.smoke(response, root)), 7)
+            self.assertEqual(len(deploy_vercel.smoke(response, root)), 13)
             for route, result in (
+                ("/api/v1/", (200, {"content-type":"application/json", "cache-control":"no-store"}, b'{"api_version":1,"data":{}}')),
+                ("/api/v1/session/", (200, {"content-type":"application/json", "cache-control":"no-store"}, b'{"api_version":1,"data":{"identity":"account"}}')),
+                ("/api/v1/breeds/", (200, {"content-type":"application/json", "cache-control":"no-store"},
+                                      b'{"api_version":1,"data":{"breeds":[]}}')),
+                ("/api/v1/rooms/00000000-0000-0000-0000-000000000000/state/", (200, {}, b'')),
                 ("/health/", (503, {}, b"")),
                 ("/health/", (200, {"cache-control": "no-store"}, b'{"status":"error"}')),
                 ("/", (200, {**HEADERS, "x-frame-options": "SAMEORIGIN"}, HOME)),
@@ -472,6 +497,7 @@ class ReleaseTests(unittest.TestCase):
         self.domain = "petnote.duckdns.org"
         self.bad_health = False
         self.target = "production"
+        self.deployment_commit = None
         self.other_deployment = None
         self.rolled_back = False
         self.previous_url = PREVIOUS
@@ -491,7 +517,7 @@ class ReleaseTests(unittest.TestCase):
                 return json.dumps({"domains": [{"name": self.domain}]}).encode()
             if "/v13/deployments/" in arguments[1]:
                 return json.dumps({"projectId": "prj_example", "readyState": "READY", "target": self.target,
-                                   "meta": {"petnoteCommit": deploy_vercel.source_commit(self.root)}}).encode()
+                                   "meta": {"petnoteCommit": self.deployment_commit or deploy_vercel.source_commit(self.root)}}).encode()
             return json.dumps({"id": "prj_example", "accountId": self.owner, "name": self.project_name,
                                "paused": self.paused, "rootDirectory": None,
                                "targets": {"production": {"url": self.other_deployment or (STAGED if self.promoted else self.previous_url)}},
@@ -555,7 +581,15 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(result, 0)
         self.assertTrue(self.promoted)
         self.assertEqual(manifest["status"], "promoted")
-        self.assertEqual(len(manifest["public_checks"]), 7)
+        self.assertEqual(len(manifest["public_checks"]), 13)
+
+    def test_manual_release_rejects_a_different_deployed_commit_before_promotion(self):
+        sha = self.prepare_ci()
+        self.deployment_commit = "0" * 40
+        result, manifest = self.release("--promote", "--expected-commit", sha)
+        self.assertEqual(result, 1)
+        self.assertIn("source commit", manifest["error"])
+        self.assertFalse(any(call[0] in {"curl", "promote", "rollback"} for call in self.calls))
 
     def test_preview_never_uses_production_target_or_promotion(self):
         self.target = None

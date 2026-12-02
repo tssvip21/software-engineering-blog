@@ -49,7 +49,12 @@ def update_modules(member, enabled, order, version, pinned=None):
     require_manager(member)
     if member.room.settings_version != version:
         raise Conflict("기능 설정이 이미 바뀌었어요. 최신 설정을 확인한 뒤 다시 선택해 주세요.")
-    if not isinstance(order, list) or len(order) != len(MODULES) or set(order) != set(MODULES) or not set(enabled) <= set(MODULES):
+    lists = [order, enabled] if pinned is None else [order, enabled, pinned]
+    if any(not isinstance(keys, list) or len(keys) > len(MODULES)
+           or any(not isinstance(key, str) or key not in MODULES for key in keys)
+           or len(keys) != len(set(keys)) for keys in lists):
+        raise ValidationError("기능 목록과 순서를 확인해 주세요.")
+    if len(order) != len(MODULES):
         raise ValidationError("기능 목록과 순서를 확인해 주세요.")
     rows = {m.key: m for m in member.room.module_settings.all()}
     from care.modules import RETIRED_MODULES
@@ -59,13 +64,18 @@ def update_modules(member, enabled, order, version, pinned=None):
         raise ValidationError("통합된 이전 기능은 새로 켤 수 없어요. 위생·손질 또는 특이사항 메모에서 기록해 주세요.")
     if pinned is not None and (not isinstance(pinned, list) or not set(pinned) <= set(enabled)):
         raise ValidationError("오늘 화면에 표시할 기능은 사용 중인 기능에서 골라 주세요.")
+    changed = []
     for index, key in enumerate(order):
         if key in RETIRED_MODULES:
             continue  # Preserve old pins/order/availability for existing routine snapshots.
-        rows[key].position, rows[key].enabled = index, key in enabled
-        if pinned is not None:
-            rows[key].pinned = key in pinned
-    ModuleSetting.objects.bulk_update(list(rows.values()), ["position", "enabled", "pinned"])
+        row = rows[key]
+        values = (index, key in enabled, row.pinned if pinned is None else key in pinned)
+        if (row.position, row.enabled, row.pinned) != values:
+            row.position, row.enabled, row.pinned = values
+            changed.append(row)
+    if not changed:
+        return
+    ModuleSetting.objects.bulk_update(changed, ["position", "enabled", "pinned"])
     Room.objects.filter(pk=member.room_id).update(settings_version=F("settings_version") + 1)
     ModuleConfigVersion.objects.create(room=member.room, settings={"enabled": [k for k in order if rows[k].enabled], "order": order, "pinned": [k for k in order if rows[k].pinned]})
     bump(member.room, member, "modules.updated", {"enabled_count": len(enabled)})

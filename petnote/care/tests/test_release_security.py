@@ -132,6 +132,16 @@ class DiagnosticPrivacyContracts(SimpleTestCase):
             logger.warning("%s", message)
         return stream.getvalue()
 
+    def test_care_search_and_session_diagnostics_are_redacted(self):
+        from config.logfilter import redact_diagnostic
+        sample = secrets.token_urlsafe(32)
+        for message in (f"GET /records/?q={sample}&page=2", f"/join/#{sample}",
+                        f"X-CSRFToken: {sample}", f"Cookie: unrelated=1; synthetic={sample}",
+                        f"Set-Cookie: synthetic={sample}; HttpOnly"):
+            with self.subTest(kind=message.split(":")[0][:7]):
+                self.assertNotIn(sample, redact_diagnostic(message))
+        self.assertIn("page=2", redact_diagnostic(f"/records/?q={sample}&page=2"))
+
     def test_encoded_sensitive_query_keys_are_hidden_and_non_sensitive_fields_remain(self):
         private = secrets.token_urlsafe(18)
         query = (

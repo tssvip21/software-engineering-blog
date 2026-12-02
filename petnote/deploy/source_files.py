@@ -26,7 +26,7 @@ def application_files(root):
         "config": {".py"},
         "care": {".py"},
         "templates": {".html"},
-        "static": {".js", ".css", ".svg", ".woff2", ".png", ".jpg", ".webp", ".ico"},
+        "static": {".js", ".mjs", ".css", ".svg", ".woff2", ".png", ".jpg", ".webp", ".ico"},
     }
     extras = {
         Path("care/data/breeds.json"),

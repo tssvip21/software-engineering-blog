@@ -4,23 +4,40 @@ import json
 import time as clock
 import uuid
 from copy import deepcopy
-from datetime import datetime, time, timedelta, timezone as utc
+from datetime import time, timedelta
 from zoneinfo import ZoneInfo
 
 from django.core import signing
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import connection, transaction
+from django.db.models import F, OuterRef, Subquery
 from django.utils import timezone
 
 from care import services
 from care.forms import RecordForm
 from care.inventory.ledger import food_effect, product_binding
-from care.models import (Activity, ActivityRevision, AutomaticBulkEdit, AutomaticOccurrence,
-                         AutomaticRecordRule, AutomaticRuleVersion, RecordPreset, Room, RoutineItem, RoutineRun)
-from care.modules import MODULES
+from care.models import (
+    Activity,
+    ActivityRevision,
+    AutomaticBulkEdit,
+    AutomaticOccurrence,
+    AutomaticRecordRule,
+    AutomaticRuleVersion,
+    RecordPreset,
+    Room,
+    RoutineItem,
+    RoutineRun,
+)
+from care.modules import MODULES, record_summary
 from care.services.automatic_worker import RECHECK_INTERVAL
-from care.services.presets import input_for, snapshot as preset_snapshot
-from care.services.products import nutrition_values, product_snapshot, validate_inventory
+from care.services.common import scheduled_instant
+from care.services.presets import input_for
+from care.services.presets import snapshot as preset_snapshot
+from care.services.products import (
+    nutrition_values,
+    product_snapshot,
+    validate_inventory,
+)
 from care.services.records import activity_snapshot
 
 AUTOMATIC_FIELDS = {
@@ -31,6 +48,19 @@ AUTOMATIC_FIELDS = {
     "cleaning": ("product", "target", "task", "used_quantity", "used_unit"),
 }
 PREVIEW_SALT = "petnote.automatic-record-correction.v1"
+
+
+def settings_rows(member):
+    services.require_manager(member)
+    latest = AutomaticRuleVersion.objects.filter(rule_id=OuterRef("automatic_rule__pk")).order_by("-effective_at", "-number")
+    items = RoutineItem.objects.filter(routine__room=member.room, active=True, module__in=AUTOMATIC_FIELDS).select_related(
+        "routine", "preset", "automatic_rule").annotate(automatic_snapshot=Subquery(latest.values("snapshot")[:1]))
+    rows = []
+    for item in items:
+        snapshot = item.automatic_snapshot
+        rows.append({"item": item, "module_name": MODULES[item.module].name, "rule": getattr(item, "automatic_rule", None),
+                     "summary": record_summary(item.module, snapshot.get("payload", {})) if snapshot else "저장 설정을 선택해 주세요."})
+    return rows
 
 
 def _digest(value):
@@ -59,7 +89,7 @@ def _fixed_snapshot(member, item, preset, *, at):
         raise ValidationError("이 루틴에 맞는 사용 중인 저장 설정을 선택해 주세요.")
     data = input_for(member, item.module, preset, at=at)
     data["performer"] = ""
-    form = RecordForm(data, room=member.room, module=item.module, member=member, simple=True)
+    form = RecordForm(data, room=member.room, module=item.module, member=member, simple=True, catalogue_picker=False)
     if not form.is_valid():
         raise ValidationError(_errors(form))
     payload = form.cleaned_payload()
@@ -136,9 +166,8 @@ def _candidate(versions, day, now):
         if day.weekday() not in schedule["weekdays"]:
             continue
         zone = ZoneInfo(schedule["timezone"])
-        due = datetime.combine(day, time.fromisoformat(schedule["at"]), zone)
-        # A nonexistent DST wall-clock time is not silently shifted to another hour.
-        if due.astimezone(utc.utc).astimezone(zone).replace(tzinfo=None) != due.replace(tzinfo=None):
+        due = scheduled_instant(day, time.fromisoformat(schedule["at"]), zone)
+        if due is None:
             continue
         end = versions[index + 1].effective_at if index + 1 < len(versions) else None
         if due < version.effective_at or (end and due >= end) or due > now:
@@ -434,6 +463,8 @@ def confirm_occurrence(member, occurrence_id, *, expected_version, actual_at=Non
         raise PermissionDenied("이 기록을 확인할 권한이 없어요.")
     services.require_module(member, activity.module)
     if occurrence.state == "confirmed":
+        if actual_at is not None and actual_at != activity.occurred_at:
+            raise services.Conflict("이미 다른 실제 시각으로 확인했어요. 최신 기록을 확인해 주세요.")
         return activity
     if activity.version != expected_version:
         raise services.Conflict("기록이 바뀌었어요. 최신 내용을 확인해 주세요.")
@@ -446,7 +477,7 @@ def confirm_occurrence(member, occurrence_id, *, expected_version, actual_at=Non
     activity.payload = {**activity.payload, "_provenance": provenance}
     activity.occurred_at, activity.performer, activity.version = at, member, activity.version + 1
     activity.save(update_fields=["payload", "occurred_at", "performer", "version", "updated_at"])
-    validate_inventory(member.room)
+    validate_inventory(member.room, viewer=member)
     occurrence.state, occurrence.individually_edited = "confirmed", True
     occurrence.save(update_fields=["state", "individually_edited", "updated_at"])
     ActivityRevision.objects.create(activity=activity, actor=member, before=before, after=activity_snapshot(activity), reason="자동 기록의 실제 수행 확인")
@@ -464,7 +495,7 @@ def _updated_values(member, activity, changes):
             "occurred_at": activity.occurred_at.isoformat(), "status": activity.status,
             "note": activity.note, "performer": str(activity.performer_id or ""),
             "product": activity.payload.get("product_id") or "", **changes}
-    form = RecordForm(data, room=member.room, module=activity.module, member=member, instance=activity, simple=True)
+    form = RecordForm(data, room=member.room, module=activity.module, member=member, instance=activity, simple=True, catalogue_picker=False)
     if not form.is_valid():
         raise ValidationError(_errors(form))
     payload = form.cleaned_payload()
@@ -607,37 +638,59 @@ def apply_bulk(member, signed_preview, *, now=None):
         raise ValidationError("변경 미리보기를 다시 확인해 주세요.") from exc
     if signed.get("room") != str(member.room_id) or signed.get("actor") != str(member.pk):
         raise PermissionDenied("이 미리보기를 적용할 권한이 없어요.")
-    batch = AutomaticBulkEdit.objects.select_for_update(of=("self",)).select_related("rule__item").get(pk=signed.get("id"), room=member.room, actor=member)
+    batch = AutomaticBulkEdit.objects.select_for_update(of=("self",)).select_related("rule__item").filter(
+        pk=signed.get("id"), room=member.room, actor=member).first()
+    if not batch:
+        raise services.Conflict("이 미리보기를 찾을 수 없어요. 변경 내용을 다시 확인해 주세요.")
     if batch.request_hash != signed.get("hash"):
         raise services.Conflict("미리보기 내용이 달라졌어요.")
+    services.require_module(member, batch.rule.item.module)
     if batch.applied_at:
         return batch.result
-    services.require_module(member, batch.rule.item.module)
     rule = AutomaticRecordRule.objects.select_for_update().get(pk=batch.rule_id)
     preview = batch.preview
     if batch.expires_at < now or rule.version != preview["rule_version"] or member.room.revision != preview["room_revision"]:
         raise services.Conflict("미리보기 이후 기록이나 설정이 바뀌었어요. 변경 내용을 다시 확인해 주세요.")
-    changed = []
-    for row in preview["rows"]:
-        activity = Activity.objects.select_for_update().get(pk=row["id"], room=member.room)
-        occurrence = AutomaticOccurrence.objects.select_for_update().get(pk=row["occurrence_id"], rule=rule, activity=activity)
-        if activity.voided or activity.version != row["version"] or _digest(activity_snapshot(activity)) != row["digest"]:
+    rows = preview["rows"]
+    # All room writes share the room lock. Read and lock participants in batches
+    # so a long correction retains the same checked versions and revision history.
+    records = Activity.objects.select_for_update().filter(room=member.room).in_bulk(row["id"] for row in rows)
+    occurrences = AutomaticOccurrence.objects.select_for_update().filter(rule=rule).in_bulk(row["occurrence_id"] for row in rows)
+    activities, generated, revisions = [], [], []
+    write_fields = {"payload"}
+    changed_at = timezone.now()
+    for row in rows:
+        activity = records.get(uuid.UUID(row["id"]))
+        occurrence = occurrences.get(uuid.UUID(row["occurrence_id"]))
+        if not activity or not occurrence or occurrence.activity_id != activity.pk or activity.voided or activity.version != row["version"]:
+            raise services.Conflict("수정할 기록이 바뀌었어요. 다시 미리보기 해 주세요.")
+        before = activity_snapshot(activity)
+        if _digest(before) != row["digest"]:
             raise services.Conflict("수정할 기록이 바뀌었어요. 다시 미리보기 해 주세요.")
         if not services.can_edit_record(member, activity):
             raise PermissionDenied("수정할 수 없는 기록이 포함돼 있어요.")
-        before = activity_snapshot(activity)
         after = row["after"]
+        if activity.nutrition != after["nutrition"]:
+            write_fields.add("nutrition")
+        if activity.note != after["note"]:
+            write_fields.add("note")
         activity.payload, activity.nutrition, activity.note = deepcopy(after["payload"]), deepcopy(after["nutrition"]), after["note"]
         provenance = activity.payload.setdefault("_provenance", {})
         provenance["bulk_revision"] = {"id": str(batch.pk), "at": now.isoformat(), "actor": str(member.pk)}
         activity.version += 1
-        activity.save(update_fields=["payload", "nutrition", "note", "version", "updated_at"])
+        activity.updated_at = changed_at
+        activities.append(activity)
         if not row["modified"]:
-            occurrence.generated_activity_version = activity.version
-            occurrence.save(update_fields=["generated_activity_version", "updated_at"])
-        ActivityRevision.objects.create(activity=activity, actor=member, before=before,
-            after=activity_snapshot(activity), reason=preview["reason"][:300])
-        changed.append(str(activity.pk))
+            occurrence.generated_activity_version, occurrence.updated_at = activity.version, changed_at
+            generated.append(occurrence)
+        revisions.append(ActivityRevision(activity=activity, actor=member, before=before,
+                         after=activity_snapshot(activity), reason=preview["reason"][:300]))
+    Activity.objects.bulk_update(activities, sorted(write_fields), batch_size=100)
+    # All rows advance one version at the same instant, regardless of their prior versions.
+    Activity.objects.filter(pk__in=records).update(version=F("version") + 1, updated_at=changed_at)
+    AutomaticOccurrence.objects.bulk_update(generated, ["generated_activity_version", "updated_at"], batch_size=100)
+    ActivityRevision.objects.bulk_create(revisions, batch_size=100)
+    changed = [str(activity.pk) for activity in activities]
     # The ledger is derived from the original records. Validate the entire new history once.
     validate_inventory(member.room)
     if preview["future"] is not None:

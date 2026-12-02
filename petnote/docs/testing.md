@@ -15,6 +15,12 @@
 
 요약은 `tmp/checks/results.json`, 개별 로그는 같은 폴더에 저장합니다. 브라우저 검사 결과는 `browser-results.json`입니다. 실패·실행 오류·시간 초과는 명령의 실패 종료 코드로 전달됩니다. `--output tmp/<검사이름>`으로 다른 결과 위치를 지정할 수 있습니다.
 
+## 공개 주소에서 배포 확인
+
+`python scripts/qa/verify_public.py --output tmp/qa/public.json`은 로그인하지 않은 새 브라우저로 공개 첫 화면, 초대 진입, 모바일 선택, 접근 권한과 정적 파일을 점검한다. 브라우저별 첫 응답, 첫 콘텐츠, 가장 큰 콘텐츠가 나타난 시각과 레이아웃 이동량도 기록한다. 브라우저에서 제공하지 않는 값은 `null`이다.
+
+`--browsers chromium --mobile-4g`를 더하면 모바일 창에 지연 150 ms, 다운로드 1.6 Mbps, 업로드 0.75 Mbps, CPU 4배 감속을 적용한다. 같은 기기에서 조건을 고정한 재현 시험이며, 실제 이용자의 기기·통신사별 체감 속도를 집계한 값은 별도 측정이 필요하다.
+
 ## 업로드 전 로컬 자동 검사
 
 저장소 최상위의 `.githooks/pre-push`는 실제 전송 전에 현재 커밋의 전체 조상·현재 파일·비밀값·서버와 도구 테스트를 검사합니다. 검사할 커밋과 업로드할 커밋이 다르거나, 미커밋 변경·미추적 소스·축소된 Git 이력이 있으면 차단합니다. 검사 중 소스가 바뀌거나 도구가 없고 검사가 실패해도 전송하지 않습니다.
@@ -85,7 +91,7 @@ petnote\.venv\Scripts\python.exe .github/scripts/check_compose_runtime.py --proj
 | 코드·브라우저 | 선택한 HEAD의 전체 조상 및 현재 소스의 공개 적합성, 가져온 Git 이력의 Gitleaks 검사, 검사기 회귀 테스트, 고정된 의존성의 알려진 취약점, 전체 SQLite·도구·JavaScript·브라우저 검사 |
 | Docker·PostgreSQL | Compose 구성, 셸 문법, 이미지 빌드·상태 검사, 전체 PostgreSQL 테스트, HTTP·재시작·백업 복원 |
 
-워크플로 권한은 소스 읽기로 제한하고 사용 중인 Actions는 커밋 해시로 고정합니다. 이전 실행 취소, 작업 시간 제한, 결과 보관과 임시 환경 종료를 포함합니다. 서비스 배포나 저장소 push를 수행하는 단계는 없습니다.
+워크플로 권한은 소스 읽기로 제한하고 사용 중인 Actions는 커밋 해시로 고정합니다. 이전 실행 취소, 작업 시간 제한, 결과 보관과 임시 환경 종료를 포함합니다. 두 검사가 성공한 뒤 운영은 `main`의 push와 `PETNOTE_CD_ENABLED`, 분리된 Preview는 같은 저장소의 PR과 `PETNOTE_PREVIEW_CD_ENABLED` 조건을 확인합니다. 해당 변수가 `true`이고 환경별 배포 자격이 설정된 경우에만 배포 작업이 실행됩니다. 워크플로는 저장소에 코드를 push하지 않습니다.
 
 소스 공개 검사기는 비밀 설정·DB·개인 식별 정보와 공개하지 않을 표현을 검사하며, 실패 로그에는 분류와 파일 위치만 표시합니다. 저장소 최상위의 `python .github/scripts/check_privacy.py --working-tree`는 현재 파일, `--history <40자리 커밋 SHA>`는 그 커밋의 전체 조상, `--all`은 모든 로컬 refs를 검사합니다. 전체 이력 모드는 shallow clone을 거절합니다. 공개 저장소의 과거 PR refs·이미지·문서 내부 개인정보 점검은 현재 checkout의 자동 검사와 별도로 범위를 확인합니다.
 
