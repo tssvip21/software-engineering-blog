@@ -242,6 +242,31 @@ def browser_security(page, root, flows, passed):
     passed("빠른 기록 연속 클릭으로 중복 저장 방지")
 
 
+def check_large_text_reflow(page, root, flows):
+    page.set_viewport_size({"width": 320, "height": 700})
+    for layout in ("desktop", "mobile"):
+        for path in ("/rooms/new/", root + "modules/weight/statistics/"):
+            flows.go(page, path + "?layout=" + layout)
+            # Double each computed size once, including labels with a fixed pixel size.
+            page.evaluate("""() => {
+              const sizes = [...document.querySelectorAll('body, body *')]
+                .filter(element => element instanceof HTMLElement)
+                .map(element => [element, getComputedStyle(element).fontSize, getComputedStyle(element).lineHeight]);
+              for (const [element, font, line] of sizes) {
+                element.style.fontSize = (2 * parseFloat(font)) + 'px';
+                if (line.endsWith('px')) element.style.lineHeight = (2 * parseFloat(line)) + 'px';
+              }
+            }""")
+            if path == "/rooms/new/":
+                button = page.locator('form[data-pet-profile] button[type="submit"]')
+                button.focus()
+                bounds = button.bounding_box()
+                assert bounds and bounds["x"] >= 0 and bounds["x"] + bounds["width"] <= 321, (layout, bounds)
+            else:
+                expect(page.locator(".bcs-scale7")).to_be_visible()
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), (layout, path)
+
+
 def fallback_contexts(browser, root, cookie, flows, passed):
     plain = browser.new_context(java_script_enabled=False, locale="ko-KR")
     plain.add_cookies([cookie])
@@ -255,6 +280,8 @@ def fallback_contexts(browser, root, cookie, flows, passed):
         form.get_by_role("button", name="기록 저장").click()
         expect(page.locator(".record-note")).to_contain_text("스크립트 없는 기록")
         passed("자바스크립트 없이 직접 기록 저장과 조회")
+        check_large_text_reflow(page, root, flows)
+        passed("320px·글자 200%에서 등록 버튼과 체중 통계 본문 표시")
     finally:
         plain.close()
     restricted = browser.new_context(locale="ko-KR")
