@@ -518,8 +518,8 @@ class BackendAuthenticationRecoveryTests(CareCase):
                 exchange = Mock()
                 exchange.raise_for_status.return_value = None
                 exchange.json.return_value = body
-                with patch('care.views.auth.requests.post', return_value=exchange), \
-                        patch('care.views.auth.id_token.verify_oauth2_token') as verify:
+                with patch('care.services.google_identity.requests.post', return_value=exchange), \
+                        patch('care.services.google_identity.id_token.verify_oauth2_token') as verify:
                     response = client.get(reverse('google_callback'), {'code': 'isolated-code', 'state': attempt['state']})
                 self.assertEqual(response.status_code, 400)
                 verify.assert_not_called()
@@ -537,8 +537,8 @@ class BackendAuthenticationRecoveryTests(CareCase):
         claims = {'sub': 'isolated-recovery-subject', 'email_verified': True, 'name': '검수 보호자',
                   'nonce': attempt['nonce'], 'iss': 'https://accounts.google.com',
                   'iat': time.time() - 1, 'exp': time.time() + 600, 'azp': settings.GOOGLE_CLIENT_ID}
-        with patch('care.views.auth.requests.post', return_value=exchange), \
-                patch('care.views.auth.id_token.verify_oauth2_token', return_value=claims):
+        with patch('care.services.google_identity.requests.post', return_value=exchange), \
+                patch('care.services.google_identity.id_token.verify_oauth2_token', return_value=claims):
             response = client.get(reverse('google_callback'), {'code': 'isolated-fresh-code', 'state': attempt['state']})
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.url, reverse('home') + '#spaces')

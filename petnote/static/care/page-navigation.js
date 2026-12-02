@@ -19,6 +19,10 @@
   const assets = page => JSON.stringify([...page.head.querySelectorAll('script[src], link[rel="stylesheet"]')]
     .map(node => [node.tagName, node.getAttribute("src") || node.getAttribute("href")]));
   const initialAssets = assets(document);
+  // The overview has its own stylesheet and chart runtime. Crossing this
+  // boundary needs a new document, so skip the redundant HTML fetch.
+  const overviewPath = root + "overview/";
+  const overviewDocument = location.pathname === overviewPath;
   let epoch = 0, pending = null, restoringHistory = false;
   let currentIndex = Number.isInteger(history.state?.petnoteNavigation?.index)
     ? history.state.petnoteNavigation.index : 0;
@@ -49,6 +53,7 @@
       const url = new URL(value, location.href);
       if (url.origin !== location.origin || url.username || url.password || url.hash ||
           !url.pathname.startsWith(root) || !readPage.test(url.pathname.slice(root.length))) return null;
+      if ((url.pathname === overviewPath) !== overviewDocument) return null;
       const layout = url.searchParams.get("layout");
       if (layout && layout !== (body.dataset.layout || "desktop")) return null;
       return url;

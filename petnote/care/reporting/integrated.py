@@ -21,7 +21,7 @@ from care.models import Activity
 from care.modules import MODULES, SELECTABLE_MODULES, compact
 from care.services.schedule import logical_module
 
-from .module_reports import MASS, WEIGHT, chronology, mass_amount, value
+from .module_reports import MASS, WEIGHT, chronology, eligible, mass_amount, value
 from .stats import bounds, union_seconds
 
 ZERO = Decimal(0)
@@ -80,7 +80,8 @@ def clock_distance(a, b):
 
 def clock_center(values):
     # A circular medoid cannot turn 23:50 and 00:10 into noon.
-    pivot = min(values, key=lambda x: sum(abs(clock_distance(y, x)) for y in values))
+    # Identical candidate times have identical costs. Keep first-occurrence order for ties.
+    pivot = min(dict.fromkeys(values), key=lambda x: sum(abs(clock_distance(y, x)) for y in values))
     center = pivot + Decimal(str(median([clock_distance(x, pivot) for x in values])))
     return (center % 1440 + 1440) % 1440
 
@@ -101,6 +102,7 @@ class Context:
         self.now = now
         self.enabled = set(report["enabled"])
         self.rows = rows
+        self.local_dates = {id(row): row.occurred_at.astimezone(self.tz).date() for row in rows}
         self.actual = [a for a in rows if source(a) == "observed"]
         self.window = [a for a in rows if self.previous_start <= self.day(a) <= self.end]
         self.actual_window = [a for a in self.window if source(a) == "observed"]
@@ -111,7 +113,7 @@ class Context:
         self.advice = []
 
     def day(self, row):
-        return row.occurred_at.astimezone(self.tz).date()
+        return self.local_dates[id(row)]
 
     def url(self, modules=None, start=None, end=None):
         query = {"state": "done", "start": (start or self.previous_start).isoformat(),
@@ -875,29 +877,28 @@ def integrated_advice(ctx, cards):
     return selected
 
 
-def build_integrated(member, report, *, records=None, now=None, _authorized=False):
-    """Build afresh from authorized rows so edits affect both comparison periods.
-
-    _authorized is private to build_report, which has just refreshed permission
-    and filtered the rows. Standalone callers receive the same checks here.
-    """
+def build_integrated(member, report, *, records=None, now=None):
+    """Refresh membership and filter supplied or stored history before combining modules."""
     now = now or timezone.now()
-    if not _authorized:
-        member = services.read_member(member)
+    member = services.read_member(member)
     room = member.room
     allowed = set(services.visible_modules(member))
-    enabled = set(report["enabled"]) if _authorized else {s.key for s in services.read_module_settings(room) if s.enabled and s.key in allowed and s.key in SELECTABLE_MODULES}
-    enabled &= set(report["enabled"])
+    enabled = {setting.key for setting in services.read_module_settings(room)
+               if setting.enabled and setting.key in allowed and setting.key in SELECTABLE_MODULES}
     _, upper = bounds(room, report["start"], report["end"])
     if records is None:
         records = Activity.objects.filter(room=room, module__in=allowed, voided=False, status="done",
-                                          occurred_at__lt=upper, occurred_at__lte=now).order_by("occurred_at", "created_at", "id")
-    rows = sorted({str(a.pk): a for a in records if a.room_id == room.pk and a.module in allowed
-                   and logical_module(a.module) in enabled and not a.voided and a.status == "done"
-                   and a.occurred_at < upper and a.occurred_at <= now and (not a.ended_at or a.ended_at <= now)}.values(), key=chronology)
-    if not _authorized:
-        rows = filter_rows(member, rows)
-    ctx = Context(member, {**report, "enabled": enabled}, rows, now)
+                                          occurred_at__lt=upper, occurred_at__lte=now)
+    rows = filter_rows(member, eligible(records, room.pk, allowed, now))
+    return _integrate_visible_rows(member, {**report, "enabled": enabled.intersection(report["enabled"])}, rows, now)
+
+
+def _integrate_visible_rows(member, report, rows, now):
+    """Consume the same authorized, deduplicated, chronological rows as the full report."""
+    enabled = report["enabled"]
+    _, upper = bounds(member.room, report["start"], report["end"])
+    visible = [row for row in rows if logical_module(row.module) in enabled and row.occurred_at < upper]
+    ctx = Context(member, report, visible, now)
     quantitative_facts(ctx)
     weight = weight_card(ctx)
     balance = balance_card(ctx)
@@ -913,5 +914,5 @@ def build_integrated(member, report, *, records=None, now=None, _authorized=Fals
             "coverage": {"modules": sorted(enabled), "records": len(ctx.actual_window),
                          "automatic_records": sum(source(a) == "automatic" for a in ctx.window),
                          "observed_days": len({ctx.day(a) for a in ctx.actual_window if ctx.start <= ctx.day(a) <= ctx.end}),
-                         "basis": "기록된 범위 안의 비교", "room_revision": room.revision},
+                         "basis": "기록된 범위 안의 비교", "room_revision": member.room.revision},
             "evidence_ids": evidence_ids}

@@ -2,7 +2,7 @@
 body:has(.integrated-report) {--page:#fbfbfa;--page-glass:rgba(251,251,250,.94)}
 body:has(.integrated-report) .main {max-width:1420px;padding:24px 30px 96px}
 body:has(.integrated-report) .demo-banner {padding-top:4px;padding-bottom:4px;font-size:11px}
-.integrated-report {--report-ink:#263440;--report-muted:#75818a;--report-border:#e5e8e6;color:var(--report-ink);font-size:14px}
+.integrated-report {--report-ink:#263440;--report-muted:#626e77;--report-border:#e5e8e6;color:var(--report-ink);font-size:14px}
 .integrated-heading {display:flex;align-items:center;justify-content:space-between;gap:18px;min-height:52px;margin-bottom:9px}
 .integrated-title {display:flex;align-items:baseline;gap:13px}
 .integrated-title h1 {order:-1;font-size:27px;line-height:1.2;letter-spacing:-1px;font-weight:750}

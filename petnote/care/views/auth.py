@@ -5,7 +5,6 @@ import secrets
 import time
 from urllib.parse import urlencode
 
-import requests
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import get_user_model, login, logout
@@ -15,21 +14,12 @@ from django.http import Http404
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_GET, require_POST
-from google.auth.exceptions import GoogleAuthError
-from google.auth.transport.requests import Request as GoogleRequest
-from google.oauth2 import id_token
 
 from care.models import GoogleAccount
 from care.services import guest_identity, merge_guest_memberships, rate_limit
 
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
-TOKEN_URL = "https://oauth2.googleapis.com/token"
 
-
-class BoundedGoogleRequest(GoogleRequest):
-    def __call__(self, *args, **kwargs):
-        kwargs["timeout"] = min(float(kwargs.get("timeout", 10)), 10)
-        return super().__call__(*args, **kwargs)
 
 
 @require_POST
@@ -95,18 +85,9 @@ def google_callback(request):
     code = request.GET.get("code", "")
     if not code or len(code) > 4096:
         return render(request, "care/error.html", {"title": "로그인 결과를 확인하지 못했어요", "detail": "구글 로그인을 다시 시작해 주세요."}, status=400)
+    from care.services.google_identity import verified_claims
     try:
-        response = requests.post(TOKEN_URL, data={"code": code, "client_id": settings.GOOGLE_CLIENT_ID,
-                    "client_secret": settings.GOOGLE_CLIENT_SECRET, "redirect_uri": settings.GOOGLE_REDIRECT_URI,
-                    "grant_type": "authorization_code", "code_verifier": attempt["verifier"]}, timeout=(5, 15))
-        response.raise_for_status()
-        token_response = response.json()
-        if not isinstance(token_response, dict):
-            raise ValueError("Invalid token response")
-        encoded = token_response.get("id_token", "")
-        if not isinstance(encoded, str) or not encoded or len(encoded) > 30000:
-            raise ValueError("Missing identity token")
-        claims = id_token.verify_oauth2_token(encoded, BoundedGoogleRequest(), settings.GOOGLE_CLIENT_ID)
+        claims = verified_claims(code, attempt["verifier"])
         if not isinstance(claims, dict):
             raise ValueError("Invalid identity claims")
         if not hmac.compare_digest(str(claims.get("nonce", "")), attempt["nonce"]):
@@ -125,7 +106,7 @@ def google_callback(request):
         request.session.pop("guest_identity", None)
         messages.success(request, "로그인했어요. 연결한 반려동물의 기록을 이어서 볼 수 있어요.")
         return redirect(reverse("home") + "#spaces")
-    except (ValueError, requests.RequestException, GoogleAuthError, KeyError, TypeError):
+    except (ValueError, KeyError, TypeError):
         return render(request, "care/error.html", {"title": "로그인하지 못했어요", "detail": "연결 상태를 확인하고 다시 로그인해 주세요. 계속 안 되면 운영자에게 알려 주세요. 기존 기록은 바뀌지 않았어요."}, status=400)
 
 
