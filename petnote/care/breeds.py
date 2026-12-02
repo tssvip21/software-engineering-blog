@@ -43,9 +43,9 @@ def weight_range(breed, sex=""):
 
 
 def _dog_size(kg):
-    if kg <= 10:
+    if kg < 10:
         return "small"
-    return "medium" if kg <= 25 else "large"
+    return "medium" if kg < 25 else "large"
 
 
 def suggest_size(breed, sex=""):
@@ -80,16 +80,24 @@ def _cat_frame_guide(size):
 
 def reference_for(room, latest_weight=None):
     breed = catalogue().get(getattr(room, "breed_key", ""))
-    result = {"available": False, "observation": None, "frame_guide": None, "breed": None,
+    result = {"available": False, "observation": None, "frame_guide": None, "frame_classification": None, "breed": None,
               "message": "등록한 정보에 맞는 품종 체중 자료가 없어요. 내 기록 중앙값과 최근 측정값을 확인해 보세요."}
     frame = SIZE_LABELS.get(getattr(room, "size", ""))
     if room.species in ("dog", "cat") and frame:
         result.update(frame_label=frame, frame_origin_label="품종 자료에서 제안" if getattr(room, "size_origin", "") == "auto" else "직접 선택")
         result["message"] = f"등록한 {frame} 체격만으로 비교할 수 있는 체중 자료가 없어요. 내 기록 중앙값과 최근 측정값을 확인해 보세요."
-    if (room.species == "cat" and getattr(room, "maturity", "") == "adult" and frame
-            and (not breed or (breed["species"] == "cat" and not breed.get("reference")))):
-        result["frame_guide"] = _cat_frame_guide(room.size)
-        result["message"] = "품종별 자료가 없어 등록한 체격에 해당하는 국내 안내를 표시해요."
+    if (frame and getattr(room, "maturity", "") == "adult"
+            and (not breed or (breed["species"] == room.species and not breed.get("reference")))):
+        if room.species == "cat":
+            result["frame_guide"] = _cat_frame_guide(room.size)
+            result["message"] = "품종별 자료가 없어 등록한 체격에 해당하는 국내 안내를 표시해요."
+        elif room.species == "dog":
+            band = {"small": "10 kg 미만", "medium": "10 kg 이상 25 kg 미만", "large": "25 kg 이상"}[room.size]
+            result["frame_classification"] = {
+                "band": band, "source": "국립축산과학원 반려견 소개 · 미국수의학협회 자료",
+                "url": "https://www.nias.go.kr/companion/new_petBoard.do?cmCode=M170718155128718",
+            }
+            result["message"] = "이 체격에 해당하는 성견들의 실측 평균·중앙값은 확인된 자료가 없어요."
     if not breed or breed["species"] != room.species:
         return result
     result["breed"] = {field: breed[field] for field in ("key", "ko", "en", "species")}
@@ -103,7 +111,7 @@ def reference_for(room, latest_weight=None):
     interval = weight_range(breed, sex)
     if not interval:
         weights = (breed.get("reference") or {}).get("weights", {})
-        if result["frame_guide"]:
+        if result["frame_guide"] or result["frame_classification"]:
             return result
         result["message"] = ("이 자료는 성별에 따라 체중 범위가 달라요. 프로필에서 성별을 선택하면 해당 범위를 볼 수 있어요."
                              if sex not in ("male", "female") and weights else "이 품종과 성별에 맞는 성체 체중 범위 자료가 아직 없어요.")

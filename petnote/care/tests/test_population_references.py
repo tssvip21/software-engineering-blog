@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from django.test import SimpleTestCase
 
-from care.breeds import assessed_weight_reference, catalogue, reference_for, weight_range
+from care.breeds import assessed_weight_reference, catalogue, reference_for, suggest_size, weight_range
 from care.tests.test_functional import CareCase
 
 
@@ -39,6 +39,19 @@ class ReferenceTests(SimpleTestCase):
                              ("breed_key", "cat-korean-shorthair")):
             with self.subTest(field=field, value=value), patch.object(self.room, field, value):
                 self.assertIsNone(reference_for(self.room)["frame_guide"])
+
+    def test_adult_dog_frame_band_is_a_classification_without_a_target(self):
+        self.room.breed_key, self.room.size = "mixed", "medium"
+        ref = reference_for(self.room, {"value": 30, "date": date(2026, 11, 12)})
+        self.assertEqual(ref["frame_classification"]["band"], "10 kg 이상 25 kg 미만")
+        self.assertFalse(ref["available"])
+        self.assertNotIn("position", ref)
+        self.assertIsNone(ref["observation"])
+        for low, high, expected in ((9, 10, ""), (10, 18, "medium"), (24, 25, ""), (25, 28, "large")):
+            breed = {"species": "dog", "reference": {"unit": "kg", "weights": {"all": [low, high]}}}
+            self.assertEqual(suggest_size(breed), expected)
+        self.room.maturity = "growing"
+        self.assertIsNone(reference_for(self.room)["frame_classification"])
 
     def test_eligible_observation_without_range(self):
         breed = {"key": "sample", "ko": "검사용", "en": "Sample", "species": "dog", "reference": None,

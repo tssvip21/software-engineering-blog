@@ -60,10 +60,25 @@ class WeightBenchmarkTests(CareCase):
         self.assertEqual(card['breakdown'][0]['value'], '4')
         html = self.client.get(reverse('overview', args=[self.room.pk]), {'end': self.end})
         self.assertEqual(html.context['report']['weight_benchmarks'], facts)
-        self.assertContains(html, '8 kg · 2일')
+        self.assertContains(html, '8 kg · 2일 측정')
+        self.assertContains(html, '그래프 첫 측정 대비 -40 kg')
+        self.assertContains(html, 'class="weight-period-median"')
         full = self.client.get(reverse('statistics', args=[self.room.pk, 'weight']), {'start': self.start, 'end': self.end})
         self.assertEqual(full.context['report']['weight_benchmarks'], facts)
         self.assertContains(full, '측정한 날 2일')
+
+    def test_graph_first_measurement_is_the_value_plotted_on_its_first_date(self):
+        first_day = self.start - timedelta(days=1)
+        self.record(first_day, hour=8, weight=12, unit='kg')
+        self.record(first_day, hour=16, weight=5, unit='kg')
+        self.record(self.start, weight=8, unit='kg')
+        self.record(self.end, weight=9, unit='kg')
+        url = reverse('overview', args=[self.room.pk])
+        for layout in ('desktop', 'mobile'):
+            page = self.client.get(url, {'layout': layout, 'end': self.end})
+            self.assertContains(page, f'그래프 첫 측정 대비 +4 kg ({first_day:%m.%d})')
+            self.assertContains(page, 'class="weight-period-median"')
+        self.assertEqual(self.card()['change'], '+1 kg')
 
     def test_custom_period_can_include_today_and_only_its_measurement_days(self):
         self.record(self.start, weight='1', unit='kg')

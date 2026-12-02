@@ -17,6 +17,11 @@
       <p>{{ benchmarks.external.message }}</p>
       <p>{% if benchmarks.external.url %}<a href="{{ benchmarks.external.url }}" target="_blank" rel="noopener noreferrer">{{ benchmarks.external.source|default:'자료 원문' }}</a>{% endif %}{% if benchmarks.external.checked %} · 확인 {{ benchmarks.external.checked }}{% endif %}</p>
     {% elif benchmarks.external.message %}<p>{{ benchmarks.external.message }}</p>{% endif %}
+    {% with classification=benchmarks.external.frame_classification %}{% if classification %}
+      <p>성견 체격을 나누는 기준 · {{ benchmarks.external.frame_label }} <strong>{{ classification.band }}</strong></p>
+      <p>성견을 몸무게로 구분한 값이에요. 개별 체중을 판단할 때는 내 기록과 체형 점수를 함께 보세요.</p>
+      <a href="{{ classification.url }}" target="_blank" rel="noopener noreferrer">{{ classification.source }}</a>
+    {% endif %}{% endwith %}
     {% with guide=benchmarks.external.frame_guide %}
       {% if guide %}
         <p>국내 체격 안내 · {{ guide.group_label }} <strong>{{ guide.low_text }}–{{ guide.high_text }} kg</strong></p>

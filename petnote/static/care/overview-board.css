@@ -92,7 +92,10 @@ h1,h2,h3,p{margin:0}
   .card .fig b{grid-column:2;grid-row:1;text-align:right;font-size:22px;line-height:1.1;overflow-wrap:anywhere}
   .card .fig b small{font-size:12px}
   .card .fig span{grid-column:1/-1;grid-row:2;font-size:11px;line-height:1.25;margin:0;white-space:normal;overflow-wrap:anywhere}
-  .card .q,.card .foot,.card .leg,.weight-table{display:none}
+  .card .q,.card .foot,.card .leg,.weight-table h3,.weight-table dl>div:not(.weight-period-median){display:none}
+  .weight-table .weight-period-median{flex-wrap:wrap;gap:1px 5px;justify-content:flex-start;font-size:11px;line-height:1.25}
+  .weight-table dl>.weight-period-median:first-child{padding:0;border:0}
+  .k-weight:has(.weight-period-median) svg{height:40px}
   .split{display:block;min-width:0}
   .card [data-source-chart]{min-width:0;font-size:11px;line-height:1.4}
   .card svg{width:100%;height:56px}
