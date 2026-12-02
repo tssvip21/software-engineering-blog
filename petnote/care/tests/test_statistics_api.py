@@ -64,6 +64,33 @@ class StatisticsApiTests(CareCase):
             with self.subTest(query=query):
                 self.assertEqual(self.stats(**query).status_code, 422)
 
+    def test_current_day_cutoff_and_notice_follow_the_room_clock_across_drilldowns(self):
+        zone = ZoneInfo(self.room.timezone)
+        local_now = datetime.combine(self.end, time(0, 30), zone)
+        query = {"start": self.end, "end": self.end}
+        measured = self.create("weight", self.end, {"weight": 5, "unit": "kg"}, hour=0)
+        later = self.create("weight", self.end, {"weight": 6, "unit": "kg"}, hour=1)
+        with patch("django.utils.timezone.now", return_value=local_now.astimezone(ZoneInfo("UTC"))):
+            overview = self.stats(**query).json()["data"]
+            module = self.stats("weight", **query).json()["data"]
+            card = next(item for item in overview["cards"] if item["key"] == "weight")
+            endpoints = (overview["modules_url"], card["evidence_url"], module["comparisons"][0]["evidence_url"])
+            for url in endpoints:
+                self.assertEqual(self.client.get(url).json()["data"]["period"], overview["period"])
+            self.assertEqual(module["period"], overview["period"])
+            past = self.stats().json()["data"]["period"]
+
+        self.assertTrue(overview["period"]["includes_today"])
+        self.assertEqual(overview["period"]["as_of"], local_now.isoformat())
+        self.assertIn("이전 기간과의 차이", overview["period"]["partial_day_note"])
+        self.assertEqual(card["value"], 5)
+        self.assertIn(str(measured.pk), card["evidence_ids"])
+        self.assertNotIn(str(later.pk), card["evidence_ids"])
+        self.assertFalse(past["includes_today"])
+        self.assertIsNone(past["partial_day_note"])
+        self.assertEqual(past["end"], (self.end - timedelta(days=1)).isoformat())
+        self.assertEqual(past["as_of"], datetime.combine(self.end, time.min, zone).isoformat())
+
     def test_disabled_and_private_do_not_contribute_to_overview(self):
         withheld = self.create("medication", self.end, {"medicine": "비공개", "result": "given", "unit": "dose"})
         disabled = self.create("water", self.end, {"kind": "measured", "amount": 0, "unit": "ml"})

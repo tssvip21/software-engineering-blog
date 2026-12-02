@@ -1,5 +1,6 @@
 """Keep the first-run UI, permissions and room lifecycle usable from JSON alone."""
 import uuid
+from urllib.parse import parse_qs, urlsplit
 from datetime import timedelta
 
 from django.test import Client, override_settings
@@ -31,7 +32,9 @@ class WorkspaceApiTests(CareCase):
         self.assertIn("no-store", res["Cache-Control"])
         self.assertEqual(browser.head(url("session")).content, b"")
         self.assertEqual(browser.get(url("rooms")).json()["data"]["rooms"], [])
-        self.assertEqual(browser.get(url("room", self.room.pk)).json()["error"]["code"], "authentication_required")
+        private = browser.get(url("room", self.room.pk))
+        self.assertEqual(private.json()["error"]["code"], "authentication_required")
+        self.assertIn(private.json()["error"]["message"].encode("utf-8"), private.content)
         self.assertEqual(browser.get("/api/v1/unknown/").status_code, 404)
         self.assertEqual(browser.get(url("logout")).headers["Allow"], "POST")
         session = browser.get(url("session")).json()["data"]
@@ -46,6 +49,29 @@ class WorkspaceApiTests(CareCase):
         self.assertEqual(browser.post(path, {"whatever": 1}, HTTP_X_CSRFTOKEN=current["csrf_token"]).status_code, 415)
         self.assertEqual(browser.post(path, "[]", content_type="application/json",
                                      HTTP_X_CSRFTOKEN=current["csrf_token"]).status_code, 400)
+
+    @override_settings(GOOGLE_CONFIGURED=True, DEMO_MODE=False, GOOGLE_CLIENT_ID="synthetic-oauth-client",
+                       GOOGLE_REDIRECT_URI="https://testserver/auth/google/callback/")
+    def test_independent_login_form_bootstraps_oauth_and_handles_cancellation(self):
+        browser = Client(enforce_csrf_checks=True)
+        session = browser.get(url("session")).json()["data"]
+        form = session["login_form"]
+        self.assertTrue(form["available"])
+        self.assertEqual(form["method"], "POST")
+        self.assertEqual(form["action"], session["login_url"])
+        self.assertEqual(browser.get(form["action"]).status_code, 405)
+        self.assertEqual(browser.post(form["action"]).status_code, 403)
+        started = browser.post(form["action"], {form["csrf_field"]: session["csrf_token"]})
+        self.assertEqual(started.status_code, 302)
+        destination = urlsplit(started["Location"])
+        self.assertEqual(destination.hostname, "accounts.google.com")
+        fields = parse_qs(destination.query)
+        self.assertEqual(fields["code_challenge_method"], ["S256"])
+        cancelled = browser.get(reverse("google_callback"), {"error": "access_denied", "state": fields["state"][0]})
+        self.assertRedirects(cancelled, reverse("home"), fetch_redirect_response=False)
+        self.assertEqual(browser.get(url("session")).json()["data"]["identity"], "anonymous")
+        browser.force_login(self.owner_user)
+        self.assertFalse(browser.get(url("session")).json()["data"]["login_form"]["available"])
 
     def test_new_client_can_register_korean_breeds_and_reopen_profile_by_links(self):
         for species, breed in (("dog", "dog-korean-jindo-dog"), ("cat", "cat-korean-shorthair")):

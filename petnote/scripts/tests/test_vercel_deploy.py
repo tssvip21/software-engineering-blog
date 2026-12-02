@@ -487,6 +487,7 @@ class ReleaseTests(unittest.TestCase):
         self.domain = "petnote.duckdns.org"
         self.bad_health = False
         self.target = "production"
+        self.deployment_commit = None
         self.other_deployment = None
         self.rolled_back = False
         self.previous_url = PREVIOUS
@@ -506,7 +507,7 @@ class ReleaseTests(unittest.TestCase):
                 return json.dumps({"domains": [{"name": self.domain}]}).encode()
             if "/v13/deployments/" in arguments[1]:
                 return json.dumps({"projectId": "prj_example", "readyState": "READY", "target": self.target,
-                                   "meta": {"petnoteCommit": deploy_vercel.source_commit(self.root)}}).encode()
+                                   "meta": {"petnoteCommit": self.deployment_commit or deploy_vercel.source_commit(self.root)}}).encode()
             return json.dumps({"id": "prj_example", "accountId": self.owner, "name": self.project_name,
                                "paused": self.paused, "rootDirectory": None,
                                "targets": {"production": {"url": self.other_deployment or (STAGED if self.promoted else self.previous_url)}},
@@ -571,6 +572,14 @@ class ReleaseTests(unittest.TestCase):
         self.assertTrue(self.promoted)
         self.assertEqual(manifest["status"], "promoted")
         self.assertEqual(len(manifest["public_checks"]), 11)
+
+    def test_manual_release_rejects_a_different_deployed_commit_before_promotion(self):
+        sha = self.prepare_ci()
+        self.deployment_commit = "0" * 40
+        result, manifest = self.release("--promote", "--expected-commit", sha)
+        self.assertEqual(result, 1)
+        self.assertIn("source commit", manifest["error"])
+        self.assertFalse(any(call[0] in {"curl", "promote", "rollback"} for call in self.calls))
 
     def test_preview_never_uses_production_target_or_promotion(self):
         self.target = None

@@ -47,7 +47,7 @@ def source_digest(source):
     digest = hashlib.sha256()
     for directory in ("care", "config", "templates", "static/care"):
         for path in sorted((source / directory).rglob("*")):
-            if path.suffix not in (".py", ".html", ".css", ".js", ".json"):
+            if path.suffix not in (".py", ".html", ".css", ".js", ".mjs", ".json"):
                 continue
             if "__pycache__" in path.parts:
                 continue

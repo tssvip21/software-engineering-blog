@@ -245,3 +245,57 @@ class RecordWorkflowTests(CareCase):
         self.assertEqual(balance(), Decimal('1000'))
         self.assertEqual(self.data(self.client.get(stats_url, {'start': day, 'end': day}))['count'], 0)
         self.assertEqual(ActivityRevision.objects.filter(activity_id=created['id']).count(), 3)
+
+    def test_note_only_edit_preserves_entered_stock_unit_and_historical_product_binding(self):
+        product = self.product
+        product.stock_item, product.stock_unit = '원래 사료통', 'g'
+        product.save(update_fields=['stock_item', 'stock_unit'])
+        recorded = self.data(self.post(self.endpoint('records'), self.new(
+            'inventory', item=product.stock_item, movement='in', unit='kg', quantity='1', product=str(product.pk))), 201)['record']
+        ident = recorded['id']
+        old = Activity.objects.get(pk=ident)
+        expected_supply = old.payload['_supply']
+        product.name, product.stock_item, product.version = '이름이 바뀐 제품', '새 사료통', 2
+        product.save(update_fields=['name', 'stock_item', 'version'])
+        schema = self.data(self.client.get(recorded['edit_schema_url']))
+        initial = {field['name']: field['initial'] for field in schema['fields']}
+        self.assertEqual((initial['item'], initial['quantity'], initial['unit']), ('원래 사료통', '1', 'kg'))
+        edit = {'request_token': str(uuid.uuid4()), 'version': 1, 'fields': {'note': '메모 보완'}}
+        self.data(self.post(recorded['url'], edit))
+        self.assertTrue(self.data(self.post(recorded['url'], edit))['replayed'])
+        old.refresh_from_db()
+        self.assertEqual(old.payload['_supply'], expected_supply)
+        self.assertEqual((old.payload['item'], old.payload['quantity'], old.payload['unit']), ('원래 사료통', '1', 'kg'))
+        ledger = self.data(self.client.get(self.endpoint('stock')))['items']
+        self.assertEqual([(item['name'], Decimal(item['balance']), item['unit']) for item in ledger],
+                         [('원래 사료통', Decimal('1000'), 'g')])
+        # A disconnected or inactive product remains selectable for its existing
+        # record only, and a later correction still uses the stored stock name.
+        product.stock_item, product.stock_unit, product.active = '', '', False
+        product.save(update_fields=['stock_item', 'stock_unit', 'active'])
+        opts = self.data(self.client.get(self.endpoint('record-edit-options', ident), {'field': 'product'}))
+        choice = next(item for item in opts['choices'] if item['value'] == str(product.pk))
+        self.assertEqual((choice['stock_item'], choice['stock_unit']), ('원래 사료통', 'g'))
+        create_opts = self.data(self.client.get(self.endpoint('record-options', 'inventory'), {'field': 'product'}))
+        self.assertNotIn(str(product.pk), [item['value'] for item in create_opts['choices']])
+        self.data(self.post(recorded['url'], {'request_token': str(uuid.uuid4()), 'version': 2, 'fields': {'quantity': '2'}}))
+        final = self.data(self.client.get(self.endpoint('stock')))['items']
+        self.assertEqual(Decimal(final[0]['balance']), Decimal('2000'))
+
+    def test_schema_matches_visible_choices_and_boolean_input_types(self):
+        previous = self.make('reproduction', kind='growth', detail='성장 기록')
+        release = self.data(self.client.get(self.endpoint('record-edit-schema', previous.pk)))
+        kind = next(field for field in release['fields'] if field['name'] == 'kind')
+        self.assertFalse({'heat', 'egg'} & {option['value'] for option in kind['choices']})
+        weight = self.data(self.client.get(self.endpoint('record-schema', 'weight')))
+        fields = {field['name']: field for field in weight['fields']}
+        self.assertEqual((fields['weight']['section'], fields['bcs']['section']), ('primary', 'detail'))
+        self.assertEqual(fields['performer']['type'], 'select')
+        self.assertIn('options_url', fields['performer'])
+        wrong_note = self.new('weight', note=False)
+        self.assertEqual(self.post(self.endpoint('records'), wrong_note).status_code, 422)
+        product = self.product
+        rec = self.data(self.post(self.endpoint('records'), self.new('meal', product=str(product.pk))), 201)['record']
+        body = {'request_token': str(uuid.uuid4()), 'version': 1, 'fields': {'refresh_product': 'refresh it'}}
+        self.assertEqual(self.post(rec['url'], body).status_code, 422)
+        self.assertEqual(self.data(self.client.get(rec['url']))['record']['version'], 1)

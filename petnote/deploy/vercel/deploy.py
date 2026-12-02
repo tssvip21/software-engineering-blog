@@ -494,13 +494,12 @@ def main(argv=None):
             staged = deployment_url(urls[0].decode().strip())
             manifest.update(staged_deployment=staged, status="staged")
             manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-            if args.target == "preview" or args.ci:
-                info = api(cli, "/v13/deployments/" + quote(urlsplit(staged).hostname, safe=""), cli_scope, environment)
-                if (info.get("projectId") != project_id or info.get("readyState") != "READY"
-                        or (args.target == "preview" and info.get("target") not in (None, "preview"))
-                        or (args.target == "production" and info.get("target") != "production")
-                        or (args.expected_commit and info.get("meta", {}).get("petnoteCommit") != args.expected_commit)):
-                    raise DeploymentError("Vercel did not confirm the expected project, environment and source commit.")
+            info = api(cli, "/v13/deployments/" + quote(urlsplit(staged).hostname, safe=""), cli_scope, environment)
+            if (info.get("projectId") != project_id or info.get("readyState") != "READY"
+                    or (args.target == "preview" and info.get("target") not in (None, "preview"))
+                    or (args.target == "production" and info.get("target") != "production")
+                    or (args.expected_commit and info.get("meta", {}).get("petnoteCommit") != args.expected_commit)):
+                raise DeploymentError("Vercel did not confirm the expected project, environment and source commit.")
 
             def fetch_staged(path):
                 data = run_cli(cli, ["curl", path, "--deployment", staged,
