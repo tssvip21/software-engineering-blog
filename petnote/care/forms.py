@@ -79,7 +79,8 @@ class PetClassificationForm(forms.ModelForm):
             data["subspecies"] = breed["ko"]
         elif previous.created_at and data.get("subspecies") == previous.subspecies:
             previous_breed = catalogue().get(previous.breed_key)
-            if changed_species or (previous_breed and previous.subspecies == previous_breed["ko"]):
+            previous_labels = (previous_breed["ko"], *previous_breed.get("former_ko", ())) if previous_breed else ()
+            if changed_species or previous.subspecies in previous_labels:
                 data["subspecies"] = ""
 
         if species not in ("dog", "cat"):

@@ -1,5 +1,6 @@
 """Public statistics fields derived from authorized reports without HTML or ORM objects."""
 from decimal import Decimal, InvalidOperation
+from math import isfinite
 from urllib.parse import urlencode
 
 from django.urls import reverse
@@ -18,7 +19,8 @@ def numeric(value):
     try:
         decimal = Decimal(str(value))
         if decimal.is_finite():
-            return float(decimal)
+            number = float(decimal)
+            return number if isfinite(number) else None
     except (ValueError, InvalidOperation):
         pass
     return None

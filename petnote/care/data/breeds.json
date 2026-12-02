@@ -483,7 +483,10 @@
       "ko": "닥스훈트 (크기 모름)",
       "aliases": [],
       "reference": null,
-      "source": "https://www.akc.org/dog-breeds/dachshund/"
+      "source": "https://www.akc.org/dog-breeds/dachshund/",
+      "former_ko": [
+        "닥스훈트"
+      ]
     },
     {
       "key": "dog-beagle",
@@ -751,7 +754,10 @@
       "ko": "아키타 (유형 모름)",
       "aliases": [],
       "reference": null,
-      "source": "https://www.akc.org/dog-breeds/akita/"
+      "source": "https://www.akc.org/dog-breeds/akita/",
+      "former_ko": [
+        "아키타"
+      ]
     },
     {
       "key": "dog-rottweiler",
@@ -861,7 +867,10 @@
         "region": "international",
         "checked": "2026-12-02"
       },
-      "source": "https://www.akc.org/dog-breeds/cocker-spaniel/"
+      "source": "https://www.akc.org/dog-breeds/cocker-spaniel/",
+      "former_ko": [
+        "코커 스패니얼"
+      ]
     },
     {
       "key": "dog-english-cocker-spaniel",

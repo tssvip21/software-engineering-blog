@@ -10,6 +10,7 @@ from care.modules import SELECTABLE_MODULES
 from care.presentation.dashboard import board_data, today_context
 from care.presentation.records import record_cards
 from care.presentation.timeline import day_entries
+from care.reporting.statistics_data import numeric
 from care.services import record_actions, schedule
 from care.services.completion import NeedsInput
 from .common import ApiProblem, ok, room_endpoint
@@ -18,7 +19,10 @@ from .routines import schedule_entry
 
 def _measurement(tile):
     display = tile["display"]
-    return {"value": tile.get("_raw_value", tile.get("value")), "unit": tile.get("unit", ""),
+    raw = tile.get("_raw_value", tile.get("value"))
+    ratio = tile.get("ratio")
+    return {"value": raw, "numeric_value": numeric(raw), "ratio": {k: numeric(v) for k, v in ratio.items()} if ratio else None,
+            "unit": tile.get("unit", ""),
             "display_value": display.value, "display_unit": display.unit,
             "exact": display.exact, "rounded": display.rounded}
 

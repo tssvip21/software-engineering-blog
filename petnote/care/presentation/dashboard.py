@@ -130,7 +130,7 @@ def today_tiles(member, cards, records, day=None):
         all_rows = grouped[key]
         rows = [a for a in all_rows if a.status == 'done' and not is_automatic(a) and lower <= a.occurred_at < upper]
         tile = {'value':'—','unit':'','caption':'오늘 완료한 기록이 없어요','empty':True,'secondary':[]}
-        stats = get_statistics(member.room,key,day,day,all_records=all_rows,member=member)
+        stats = get_statistics(member.room,key,day,day,all_records=all_rows,member=member,for_tile=True)
         if stats['has_data']:
             tile.update(value=stats['primary'],_raw_value=stats.get('_primary_value',stats['primary']),unit='건' if stats['primary_unit']=='회' and key not in ('medication',) else stats['primary_unit'],caption='오늘 · '+stats['primary_label'],empty=False)
         if key == 'weight' and stats.get('measurement_date'):
@@ -157,7 +157,8 @@ def today_tiles(member, cards, records, day=None):
                 skills={a.payload.get('skill','') for a in tracked}
                 if len(skills)==1:
                     attempted=sum(decimal(a.payload['attempts']) for a in tracked);success=sum(decimal(a.payload['successes']) for a in tracked)
-                    tile['secondary'].append({'label':next(iter(skills))+' · 성공/시도','value':compact(success)+'/'+compact(attempted),'unit':'회'})
+                    tile['secondary'].append({'label':next(iter(skills))+' · 성공/시도','value':compact(success)+'/'+compact(attempted),
+                                              'unit':'회', 'ratio':{'numerator':success, 'denominator':attempted}})
         elif key=='water' and rows and stats['primary_unit']!='ml':
             tile['caption']='오늘 물 교체·보충 · 음수량과 별개'
         elif key=='medication' and rows:
