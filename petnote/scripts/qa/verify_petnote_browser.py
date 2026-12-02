@@ -456,6 +456,9 @@ def check_summary_viewport(page, root, passed, *, empty=False):
         expect(page.locator('[aria-label="종합 통계"] [data-focus]')).to_have_count(5)
         if not empty:
             expect(page.locator('[data-source-chart] svg')).to_have_count(5)
+        median_row = page.locator('[data-focus="weight"] .weight-period-median')
+        if median_row.count():
+            expect(median_row).to_be_visible()
         geometry = summary_bounds(page)
         assert geometry["overflow"] <= 1, geometry
         for item in geometry["items"]:

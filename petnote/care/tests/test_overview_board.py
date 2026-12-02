@@ -39,7 +39,7 @@ class OverviewBoardTests(CareCase):
         view = overview_focus(build_report(self.owner, 7, end=self.end))
         self.assertEqual(view["balance"]["unit"], "분")
         self.assertEqual(len(view["weight"]["graph"]["dots"]), 1)
-        self.assertIn(("내 기록 중앙값", "8.2 kg · 1일"), view["weight"]["rows"])
+        self.assertIn(("내 기록 중앙값", "8.2 kg · 1일 측정"), view["weight"]["rows"])
         self.assertEqual(view["care"]["date_count"], 0)
 
     def test_default_page_and_period_switch_render_all_five_views(self):

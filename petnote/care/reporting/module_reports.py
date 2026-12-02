@@ -376,6 +376,7 @@ def weight_benchmarks(room, measured, scored, start, end):
     # The entire catalogue entry may contain other sexes or growth stages.
     external = {k: reference.get(k) for k in ('available', 'message', 'low_text', 'high_text',
                 'checked', 'kind', 'region_label', 'sex_label', 'frame_label', 'frame_origin_label', 'source', 'url')}
+    external['frame_classification'] = reference.get('frame_classification')
     external['breed_name'] = (reference.get('breed') or {}).get('ko', '')
     guide = reference.get('frame_guide')
     external['frame_guide'] = None if not guide else {
