@@ -252,6 +252,14 @@ def check_browser_context(results, args, browser, name, mode):
             route.continue_()
     context.route("**/*", guard)
     page = context.new_page()
+    profile = "default"
+    if mobile and name == "chromium" and args.mobile_4g:
+        cdp = context.new_cdp_session(page)
+        cdp.send("Network.enable")
+        cdp.send("Network.emulateNetworkConditions", {"offline": False, "latency": 150,
+                 "downloadThroughput": 1_600_000 / 8, "uploadThroughput": 750_000 / 8})
+        cdp.send("Emulation.setCPUThrottlingRate", {"rate": 4})
+        profile = "simulated_150ms_1.6Mbps_cpu4x"
     capture_navigation_timings(page)
     console_errors, page_errors = [], []
     page.on("console", lambda message: console_errors.append(True) if message.type == "error" else None)
@@ -264,7 +272,7 @@ def check_browser_context(results, args, browser, name, mode):
         page.evaluate("document.fonts.ready.then(() => true)")
         timing = page.evaluate("() => petnoteReadOnlyTimings()")
         results["observations"].setdefault("anonymous_first_navigation", []).append({
-            "browser": name, "mode": mode, **timing})
+            "browser": name, "mode": mode, "profile": profile, **timing})
         observed_mode = page.locator("body").get_attribute("data-layout") or "desktop"
         add(results, "browser_layout_selection", observed_mode == mode or args.baseline,
             browser=name, mode=mode, observed=observed_mode)
@@ -323,6 +331,8 @@ def main(argv=None):
     parser.add_argument("--origin", type=valid_origin, default="https://petnote.duckdns.org")
     parser.add_argument("--output", type=Path, default=ROOT / "tmp" / "qa" / "public-results.json")
     parser.add_argument("--browsers", nargs="+", choices=("chromium", "firefox", "webkit"), default=["chromium", "firefox"])
+    parser.add_argument("--mobile-4g", action="store_true",
+                        help="In Chromium mobile only: simulate 150 ms latency, 1.6 Mbps down, 0.75 Mbps up and 4x CPU slowdown.")
     parser.add_argument("--http-only", action="store_true")
     parser.add_argument("--oauth-flow", action="store_true", help="Start/cancel one OAuth attempt; creates session/rate-limit metadata only.")
     parser.add_argument("--baseline", "--allow-legacy-health-head", dest="baseline", action="store_true",

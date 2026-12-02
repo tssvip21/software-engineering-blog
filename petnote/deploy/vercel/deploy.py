@@ -315,10 +315,22 @@ def api_smoke(fetch):
     session = read(bootstrap, 200).get("data")
     if not isinstance(session, dict) or session.get("identity") != "anonymous" or not session.get("csrf_token"):
         raise DeploymentError("Anonymous API bootstrap failed.")
+    login = session.get("login_form")
+    if (not isinstance(login, dict) or login.get("method") != "POST" or login.get("action") != "/auth/google/start/"
+            or login.get("csrf_field") != "csrfmiddlewaretoken" or not isinstance(login.get("available"), bool)):
+        raise DeploymentError("The browser cannot build the login form from its session.")
+    catalogue_path = root + "breeds/"
+    catalogue = read(catalogue_path, 200).get("data")
+    if not isinstance(catalogue, dict) or not isinstance(catalogue.get("breeds"), list):
+        raise DeploymentError("The registration breed catalogue is unavailable.")
+    breeds = {(row.get("species"), row.get("key")) for row in catalogue["breeds"] if isinstance(row, dict)}
+    if not {("dog", "dog-korean-jindo-dog"), ("cat", "cat-korean-shorthair")} <= breeds:
+        raise DeploymentError("The registration catalogue is missing supported Korean pets.")
     denied = read(restricted, 401).get("error")
     if not isinstance(denied, dict) or denied.get("code") != "authentication_required":
         raise DeploymentError("Private data API did not require a session.")
-    return [{"path": root, "status": 200}, {"path": bootstrap, "status": 200}, {"path": restricted, "status": 401}]
+    return [{"path": root, "status": 200}, {"path": bootstrap, "status": 200},
+            {"path": catalogue_path, "status": 200}, {"path": restricted, "status": 401}]
 
 
 def smoke(fetch, source):
