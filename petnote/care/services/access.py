@@ -40,6 +40,8 @@ def request_memberships(request):
     if request.method not in ("GET", "HEAD"):
         return list(my_memberships(request).order_by("room__name"))
     identity = ("user", request.user.pk) if request.user.is_authenticated else ("guest", guest_identity(request))
+    if identity == ("guest", None):
+        return []
     cached = getattr(request, "_care_memberships", None)
     if cached is None or cached[0] != identity:
         cached = (identity, list(my_memberships(request).order_by("room__name")))
@@ -148,7 +150,8 @@ def _lock_member(member):
 def rate_limit(request, scope, limit=30, seconds=60):
     ip = request.META.get("REMOTE_ADDR", "unknown")
     identity = request.session.session_key or "anonymous"
-    period = int(timezone.now().timestamp()) // seconds
+    timestamp = int(timezone.now().timestamp())
+    period = timestamp // seconds
     accepted = True
     for label, suffix, maximum in (("session", identity, limit), ("ip", "", limit * 4)):
         key = hmac.new(settings.SECRET_KEY.encode(), f"{scope}:{label}:{ip}:{suffix}".encode(), hashlib.sha256).hexdigest()
@@ -160,6 +163,8 @@ def rate_limit(request, scope, limit=30, seconds=60):
         bucket.count += 1
         bucket.save(update_fields=["period", "count"])
         accepted = accepted and bucket.count <= maximum
+    if not accepted:
+        request.care_retry_after = (period + 1) * seconds - timestamp
     return accepted
 
 

@@ -1,11 +1,12 @@
 /** Same-origin, cookie-authenticated data client for PetNote UI v1. */
 export class PetnoteApiError extends Error {
-  constructor(status, detail) {
+  constructor(status, detail, retryAfter = null) {
     super(detail.message);
     this.name = 'PetnoteApiError';
     this.status = status;
     this.code = detail.code;
     this.fields = detail.fields || {};
+    this.retryAfterSeconds = retryAfter && /^\d+$/.test(retryAfter) ? Number(retryAfter) : null;
   }
 }
 
@@ -31,7 +32,7 @@ export function createPetnoteClient(basePath = globalThis.document?.querySelecto
     if (body?.api_version !== 1 || !(response.ok ? 'data' in body : body.error?.code)) {
       throw new PetnoteApiError(response.status, {code: 'invalid_response', message: '서버 응답을 확인할 수 없어요.'});
     }
-    if (!response.ok) throw new PetnoteApiError(response.status, body.error);
+    if (!response.ok) throw new PetnoteApiError(response.status, body.error, response.headers.get('Retry-After'));
     return body.data;
   }
 

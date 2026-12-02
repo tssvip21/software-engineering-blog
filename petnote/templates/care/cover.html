@@ -1,5 +1,5 @@
 {% load static %}<!doctype html><html lang="ko"><head>
-  <meta name="petnote-api-base" content="{% url 'api_v1:index' %}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>펫노트</title>
+  <meta name="petnote-api-base" content="{% url 'home' %}api/v1/"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>펫노트</title>
 <link rel="stylesheet" href="{% static 'care/cover-a.css' %}?v=20261202">
 <script src="{% static 'care/cover-assembly.js' %}?v=20261202" defer></script></head><body data-layout="{% if petnote_layout == 'care/layout_mobile.html' %}mobile{% else %}desktop{% endif %}">
 

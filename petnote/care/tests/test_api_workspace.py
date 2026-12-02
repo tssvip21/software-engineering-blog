@@ -1,7 +1,8 @@
 """Keep the first-run UI, permissions and room lifecycle usable from JSON alone."""
 import uuid
 from urllib.parse import parse_qs, urlsplit
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone as datetime_timezone
+from unittest.mock import patch
 
 from django.test import Client, override_settings
 from django.urls import reverse
@@ -72,6 +73,22 @@ class WorkspaceApiTests(CareCase):
         self.assertEqual(browser.get(url("session")).json()["data"]["identity"], "anonymous")
         browser.force_login(self.owner_user)
         self.assertFalse(browser.get(url("session")).json()["data"]["login_form"]["available"])
+
+    def test_rate_limit_reports_the_actual_seconds_until_the_next_window(self):
+        browser = Client()
+        route = url("join-preview")
+        now = datetime(2030, 1, 1, 0, 0, 37, tzinfo=datetime_timezone.utc)
+        with patch("care.services.access.timezone.now", return_value=now):
+            for _ in range(30):
+                self.assertEqual(post(browser, route, {"token": ""}).status_code, 410)
+            limited = post(browser, route, {"token": ""})
+        self.assertEqual(limited.status_code, 429)
+        self.assertEqual(limited.headers["Retry-After"], "23")
+        self.assertEqual(limited.json()["error"]["code"], "rate_limited")
+        with patch("care.services.access.timezone.now", return_value=now + timedelta(seconds=23)):
+            allowed = post(browser, route, {"token": ""})
+        self.assertEqual(allowed.status_code, 410)
+        self.assertNotIn("Retry-After", allowed.headers)
 
     def test_new_client_can_register_korean_breeds_and_reopen_profile_by_links(self):
         for species, breed in (("dog", "dog-korean-jindo-dog"), ("cat", "cat-korean-shorthair")):

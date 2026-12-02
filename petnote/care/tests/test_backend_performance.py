@@ -5,8 +5,9 @@ from unittest.mock import patch
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import connection
 from django.http import Http404
-from django.test import RequestFactory
-from django.test.utils import CaptureQueriesContext
+from django.test import Client, RequestFactory
+from django.test.utils import CaptureQueriesContext, override_script_prefix
+from django.urls import reverse
 from django.utils import timezone
 
 from care import services
@@ -27,6 +28,31 @@ class RequestReadTests(CareCase):
         request.user = user or self.owner_user
         request.session = {}
         return request
+
+    def test_public_cover_and_guest_cookie_keep_distinct_memberships(self):
+        client = Client()
+        with patch("care.services.access.my_memberships", side_effect=AssertionError("anonymous membership query")):
+            response = client.get("/")
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.context["memberships"], [])
+            self.assertEqual(client.head("/").status_code, 200)
+        guest = self.client_for(self.guest)
+        response = guest.get("/")
+        self.assertFalse(response.wsgi_request.user.is_authenticated)
+        self.assertEqual([m.pk for m in response.context["memberships"]], [self.guest.pk])
+        room_url = reverse("today", args=[self.room.pk])
+        self.assertContains(response, f'href="{room_url}"')
+        self.assertEqual(guest.get(room_url).status_code, 200)
+
+    def test_public_cover_api_base_uses_the_canonical_mounted_home(self):
+        for prefix in ("/", "/try/", "/nested/petnote/", "//external.test/"):
+            with self.subTest(prefix=prefix), override_script_prefix(prefix):
+                response = Client().get("/", {"next": "//outside.example/a?b=1"}, SCRIPT_NAME=prefix.rstrip("/"))
+                base = reverse("api_v1:index")
+                self.assertContains(response, f'<meta name="petnote-api-base" content="{base}">')
+                self.assertFalse(base.startswith("//"))
+                self.assertNotIn("?", base)
+                self.assertNotContains(response, 'outside.example')
 
     def test_navigation_reuses_room_lookup_but_next_request_rechecks_membership(self):
         request = self.request()
