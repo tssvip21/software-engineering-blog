@@ -1,0 +1,43 @@
+{% if benchmarks %}
+<section class="reference7">
+  <h3>내 기록 중앙값</h3>
+  <p>{{ benchmarks.period.start }} ~ {{ benchmarks.period.end }} · 측정한 날 {{ benchmarks.period.measurement_days }}일</p>
+  {% if benchmarks.period.measurement_days %}
+    <p><strong>{{ benchmarks.period.median_text }} kg</strong> · 하루의 마지막 측정값만 사용해요.{% if benchmarks.period.measurement_days == 1 %} 하루만 측정해 그날의 값과 같아요.{% else %} 날짜별 값을 크기순으로 놓고 가운데 값을 구해요. 값이 짝수 개면 가운데 두 값의 평균이에요.{% endif %}</p>
+  {% else %}
+    <p>선택한 기간에 직접 측정한 체중이 없어요.</p>
+  {% endif %}
+  <details>
+    <summary>품종·체격 참고 자료{% if benchmarks.external.observation %} · 연구 표본 포함{% endif %}</summary>
+    <p>현재 등록 정보 기준{% if benchmarks.external.breed_name %} · {{ benchmarks.external.breed_name }}{% endif %}{% if benchmarks.external.sex_label %} · {{ benchmarks.external.sex_label }}{% endif %}</p>
+    {% if benchmarks.external.frame_label %}<p>등록한 체격 <strong>{{ benchmarks.external.frame_label }}</strong>{% if benchmarks.external.frame_origin_label %} · {{ benchmarks.external.frame_origin_label }}{% endif %}</p>{% endif %}
+    {% if benchmarks.external.available %}
+      <p>{% if benchmarks.external.region_label %}{{ benchmarks.external.region_label }} · {% endif %}성체 참고 범위 <strong>{{ benchmarks.external.low_text }}–{{ benchmarks.external.high_text }} kg</strong></p>
+      {% if geometry.value_text %}<svg viewBox="0 0 320 42" role="img" aria-label="품종 참고 범위와 최근 실측 {{ geometry.value_text }} kg의 위치"><rect x="20" y="16" width="280" height="10" rx="5" fill="currentColor" opacity=".12"/><rect x="{{ geometry.low_x }}" y="16" width="{{ geometry.band_width }}" height="10" rx="5" fill="currentColor" opacity=".4"/><path d="M {{ geometry.value_x }} 7 V 34" stroke="currentColor" stroke-width="3"/></svg>{% endif %}
+      <p>{{ benchmarks.external.message }}</p>
+      <p>{% if benchmarks.external.url %}<a href="{{ benchmarks.external.url }}" target="_blank" rel="noopener noreferrer">{{ benchmarks.external.source|default:'자료 원문' }}</a>{% endif %}{% if benchmarks.external.checked %} · 확인 {{ benchmarks.external.checked }}{% endif %}</p>
+    {% elif benchmarks.external.message %}<p>{{ benchmarks.external.message }}</p>{% endif %}
+    {% with classification=benchmarks.external.frame_classification %}{% if classification %}
+      <p>성견 체격을 나누는 기준 · {{ benchmarks.external.frame_label }} <strong>{{ classification.band }}</strong></p>
+      <p>성견을 몸무게로 구분한 값이에요. 개별 체중을 판단할 때는 내 기록과 체형 점수를 함께 보세요.</p>
+      <a href="{{ classification.url }}" target="_blank" rel="noopener noreferrer">{{ classification.source }}</a>
+    {% endif %}{% endwith %}
+    {% with guide=benchmarks.external.frame_guide %}
+      {% if guide %}
+        <p>국내 체격 안내 · {{ guide.group_label }} <strong>{{ guide.low_text }}–{{ guide.high_text }} kg</strong></p>
+        <p>체격을 설명하는 안내 범위예요. 이 자료에는 조사 개체 수와 평균·중앙값이 제시되어 있지 않아요.</p>
+        <p><a href="{{ guide.url }}" target="_blank" rel="noopener noreferrer">{{ guide.source }}</a>{% if guide.checked %} · 확인 {{ guide.checked }}{% endif %}</p>
+      {% endif %}
+    {% endwith %}
+    {% if benchmarks.external.available or benchmarks.external.observation or benchmarks.external.frame_guide %}<p>우리 아이의 적정 체중은 체형과 건강 상태를 함께 살펴 정해요.</p>{% endif %}
+    {% with obs=benchmarks.external.observation %}
+      {% if obs %}
+        <p>{% if obs.region_label %}{{ obs.region_label }} · {% endif %}<strong>조사 개체의 {{ obs.statistic_label }} {{ obs.value_text }} kg</strong></p>
+        <p>{{ obs.population }} · {{ obs.n }}마리{% if obs.observed_period %} · 조사 기간 {{ obs.observed_period }}{% endif %}</p>
+        <p>{{ obs.caveat }}</p>
+        {% if obs.url %}<a href="{{ obs.url }}" target="_blank" rel="noopener noreferrer">{{ obs.source }}</a>{% endif %}
+      {% endif %}
+    {% endwith %}
+  </details>
+</section>
+{% endif %}

@@ -9,6 +9,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
+from statistics import median
 from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
@@ -18,7 +19,7 @@ from django.utils import timezone
 from care.inventory.ledger import display_quantity, ledger, period_movement
 from care.services.schedule import completion_summary, logical_module
 
-from .. import services
+from .. import breeds, services
 from ..breeds import reference_for
 from ..models import Activity
 from ..modules import MODULES, SELECTABLE_MODULES, compact
@@ -332,28 +333,104 @@ def context_notes(room,rows,start,end):
              'url':reverse('record_detail',args=[room.pk,a.pk])} for a in reversed(rows) if a.module in ('observation','reproduction') and start<=row_date(a,tz)<=end][:20]
 
 
+def weight_observations(rows):
+    """Read independent weight and BCS values from chronological, observed rows."""
+    measured = []
+    latest_bcs = None
+    for row in rows:
+        if row.module != 'weight':
+            continue
+        kg = weight_kg(row)
+        if kg is not None:
+            measured.append((row, kg))
+        if row.payload.get('bcs') is None:
+            continue
+        score = body_condition_score(row)
+        if score is not None:
+            latest_bcs = (row, int(score), kg)
+    return measured, latest_bcs
+
+
+def weight_benchmarks(room, measured, scored, start, end):
+    """Use one measurement per local day. External values never enter personal trends."""
+    zone = ZoneInfo(room.timezone)
+    daily = {}
+    for row, kg in measured:
+        day = row_date(row, zone)
+        if start <= day <= end:
+            daily[day] = (row, kg)
+    center = median([kg for _, kg in daily.values()]) if daily else None
+    period = {
+        'start': start.isoformat(), 'end': end.isoformat(), 'measurement_days': len(daily),
+        'median_kg': float(center) if center is not None else None, 'median_text': text(center),
+        'evidence_ids': [str(row.pk) for row, _ in daily.values()],
+    }
+    latest = None
+    if measured:
+        row, kg = measured[-1]
+        latest = {'value': kg, 'date': row_date(row, zone)}
+    reference = reference_geometry(reference_for(room, latest))
+    if room.species not in ('dog', 'cat'):
+        reference['message'] = '이 동물종에 개·고양이의 체중 기준을 적용하지 않아요. 개인 측정 기록을 비교해요.'
+    # Only expose the selected profile's applicable ranges and study subgroup.
+    # The entire catalogue entry may contain other sexes or growth stages.
+    external = {k: reference.get(k) for k in ('available', 'message', 'low_text', 'high_text',
+                'checked', 'kind', 'region_label', 'sex_label', 'frame_label', 'frame_origin_label', 'source', 'url')}
+    external['frame_classification'] = reference.get('frame_classification')
+    external['breed_name'] = (reference.get('breed') or {}).get('ko', '')
+    guide = reference.get('frame_guide')
+    external['frame_guide'] = None if not guide else {
+        **{key: guide.get(key) for key in ('group_label', 'source', 'url', 'checked')},
+        'low_kg': float(guide['low_kg']), 'high_kg': float(guide['high_kg']),
+        'low_text': compact(guide['low_kg']), 'high_text': compact(guide['high_kg']),
+    }
+    obs = reference.get('observation')
+    external['observation'] = None if not obs else {
+        **{k: obs.get(k) for k in ('statistic_label', 'n', 'population', 'source', 'url', 'caveat', 'observed_period')},
+        'value_kg': float(obs['value_kg']), 'value_text': compact(obs['value_kg']),
+        'region_label': '국내 연구' if obs.get('region') == 'KR' else '해외 연구' if obs.get('region') else '',
+    }
+    bcs = None
+    if scored and room.species in ('dog', 'cat'):
+        row, score, kg = scored
+        day = row_date(row, zone)
+        assessor = row.payload.get('bcs_by')
+        low, high = (4, 5) if room.species == 'dog' else (5, 5)
+        bcs = {
+            'score': score, 'date': day.isoformat(), 'record_id': str(row.pk),
+            'assessor': {'vet': '수의사 평가', 'guardian': '보호자 관찰'}.get(assessor, '평가자 미기록')
+                         if isinstance(assessor, str) else '평가자 미기록',
+            'low': low, 'high': high, 'label': '자료상 참고 구간 안' if low <= score <= high
+                   else '자료상 참고 구간보다 낮음' if score < low else '자료상 참고 구간보다 높음',
+            'segments': [{'number': i, 'selected': i == score, 'reference': low <= i <= high} for i in range(1, 10)],
+            'source': 'WSAVA 체형 점수표', 'source_url': 'https://wsava.org/global-guidelines/global-nutrition-guidelines/',
+            'url': reverse('record_detail', args=[room.pk, row.pk]),
+        }
+        assessed = (breeds.assessed_weight_reference(room, kg, score, assessor, day, today=services.local_date(room),
+                                                   adult_at_visit=row.payload.get('bcs_adult'))
+                    if kg is not None and assessor == 'vet' and 6 <= score <= 8 else None)
+        if assessed:
+            bcs['assessed_range'] = {'low_text': compact(assessed['low']), 'high_text': compact(assessed['high']),
+                                     'source': assessed['source'], 'url': assessed['url'], 'weight_text': compact(kg)}
+    return {'period': period, 'external': external, 'bcs': bcs}, reference
+
+
 def latest_weight_context(room,rows,enabled,start,end):
     if 'weight' not in enabled:return {}
-    # A historical report must never pull a measurement (or BCS) from after
-    # its selected end date, even though the overview also loads older stock.
     upper=bounds(room,start,end)[1]
     rows=[a for a in rows if a.occurred_at<upper and (a.payload.get('_provenance') or {}).get('source')!='automatic']
-    weights=[]
-    for a in rows:
-        if a.module!='weight':continue
-        kg = weight_kg(a)
-        if kg is not None:weights.append((a,kg))
+    weights, scored = weight_observations(rows)
+    benchmarks, ref = weight_benchmarks(room, weights, scored, start, end)
+    output = {'weight_reference': ref, 'weight_enabled': True, 'weight_benchmarks': benchmarks}
+    if benchmarks['bcs']:
+        output['bcs_card'] = {**benchmarks['bcs'], 'date': scored[0].occurred_at}
     if not weights:
-        ref=reference_for(room,None)
-        if room.species not in ('dog','cat'):ref['message']='이 동물종에 개·고양이의 체중 기준을 적용하지 않아요. 개인 측정 기록을 비교해요.'
-        return {'weight_reference':ref,'weight_enabled':True}
+        return output
     latest,n=weights[-1];previous,old=weights[-2] if len(weights)>1 else (None,None)
     latest_day=row_date(latest,ZoneInfo(room.timezone))
-    ref=reference_geometry(reference_for(room,{'value':n,'date':latest_day}))
-    if room.species not in ('dog','cat'):ref['message']='이 동물종에 개·고양이의 체중 기준을 적용하지 않아요. 개인 측정 기록을 비교해요.'
-    output={'latest_weight':{'text':text(n),'date':latest.occurred_at,'url':reverse('record_detail',args=[room.pk,latest.pk])},
-            'previous_weight':{'text':text(old),'date':previous.occurred_at} if previous else None,
-            'latest_weight_change':differences(old,n),'weight_reference':ref,'weight_enabled':True}
+    output.update(latest_weight={'text':text(n),'date':latest.occurred_at,'url':reverse('record_detail',args=[room.pk,latest.pk])},
+                  previous_weight={'text':text(old),'date':previous.occurred_at} if previous else None,
+                  latest_weight_change=differences(old,n))
     if previous:
         interval=[a for a in rows if previous.occurred_at<a.occurred_at<=latest.occurred_at]
         facts=[]
@@ -366,18 +443,8 @@ def latest_weight_context(room,rows,enabled,start,end):
             facts.append({'module':module,'name':MODULES[module].name,'value':text(sum(known,ZERO)) if known else '—','_raw_value':sum(known,ZERO) if known else None,'unit':'g 제공' if module in ('meal','treat') else '분',
                           'records':len(selected),'missing':len(numbers)-len(known)})
         output['weight_interval']={'start':previous.occurred_at,'end':latest.occurred_at,'facts':facts,
-            'notes':context_notes(room,interval,previous.occurred_at.astimezone(ZoneInfo(room.timezone)).date(),latest_day),
+            'notes':context_notes(room,interval,previous.occurred_at.astimezone(ZoneInfo(room.timezone)).date(),latest_day) if 'observation' in enabled else [],
             'message':'두 실제 측정 사이에 남긴 기록을 함께 살펴봐요. 기록 밖의 급여·활동이나 변화 원인을 뜻하지 않아요.'}
-    if room.species in ('dog','cat'):
-        bcs=next((a for a in reversed(rows) if a.module=='weight' and str(a.payload.get('bcs','')) in {str(i) for i in range(1,10)}),None)
-        if bcs:
-            score=int(bcs.payload['bcs']);lo,hi=(4,5) if room.species=='dog' else (5,5)
-            output['bcs_card']={'score':score,'date':bcs.occurred_at,'low':lo,'high':hi,
-                'assessor':{'vet':'수의사 평가','guardian':'보호자 관찰'}.get(bcs.payload.get('bcs_by'),'평가자 미기록'),
-                'label':'자료상 참고 구간 안' if lo<=score<=hi else '자료상 참고 구간보다 낮음' if score<lo else '자료상 참고 구간보다 높음',
-                'segments':[{'number':i,'selected':i==score,'reference':lo<=i<=hi} for i in range(1,10)],
-                'source':'WSAVA BCS · 2025-06','source_url':'https://wsava.org/global-guidelines/global-nutrition-guidelines/',
-                'url':reverse('record_detail',args=[room.pk,bcs.pk])}
     return output
 
 
@@ -426,7 +493,7 @@ def relationships(metrics,enabled,notes,inventory,weight):
     return result
 
 
-def build_report(member,days=7,*,end=None,records=None,module=None,card_only=False,integrated_only=False):
+def build_report(member,days=7,*,end=None,records=None,module=None,card_only=False,integrated_only=False,weight_start=None):
     # A detail page renders one comparison card. Weight keeps the full context
     # because its card includes previous measurements and intervening activity.
     weight_detail = module == 'weight' and card_only
@@ -434,8 +501,14 @@ def build_report(member,days=7,*,end=None,records=None,module=None,card_only=Fal
     member=services.read_member(member);room=member.room;now=timezone.now();today=services.local_date(room)
     try:days=int(days)
     except (ValueError,TypeError):days=7
-    if days not in (7,30,90):days=7
-    end=min(end or today-timedelta(days=1),today-timedelta(days=1));start=end-timedelta(days=days-1)
+    if weight_start is not None and weight_detail:
+        # Custom date filters can include today. They only display the weight
+        # context, so comparison metrics and evidence links are not needed.
+        start, end = weight_start, min(end or today, today)
+        days = (end - start).days + 1
+    else:
+        if days not in (7,30,90):days=7
+        end=min(end or today-timedelta(days=1),today-timedelta(days=1));start=end-timedelta(days=days-1)
     allowed=set(services.visible_modules(member))
     enabled={setting.key for setting in services.read_module_settings(room) if setting.enabled and setting.key in allowed and setting.key in SELECTABLE_MODULES}
     enabled&=set(SELECTABLE_MODULES)
@@ -472,6 +545,9 @@ def build_report(member,days=7,*,end=None,records=None,module=None,card_only=Fal
     # Scheduled automatic entries are not observations or completed care.
     # The integrated report presents their provision settings separately.
     observed_rows=[a for a in rows if (a.payload.get('_provenance') or {}).get('source')!='automatic']
+    if weight_start is not None and weight_detail:
+        from .display_values import decorate_report
+        return decorate_report(latest_weight_context(room, observed_rows, enabled, start, end))
     displayed = enabled & {'weight'} if weight_detail else enabled
     metrics,grouped=build_measurements(room,observed_rows,displayed,start,end,days,now)
     module_cards=[]
@@ -510,6 +586,6 @@ def build_report(member,days=7,*,end=None,records=None,module=None,card_only=Fal
             'record_count':sum(start<=row_date(a,ZoneInfo(room.timezone))<=end for a in rows),
             'today_observations':[{'date':a.occurred_at,'text':str(a.payload.get('detail') or a.note or '직접 남긴 변화 관찰'),'url':reverse('record_detail',args=[room.pk,a.pk])} for a in reversed(observed_rows) if a.module in ('observation','toilet') and a.payload.get('condition')=='different' and row_date(a,ZoneInfo(room.timezone))==today][:5],
             'profile_url':reverse('room_settings',args=[room.pk]),'can_edit_profile':member.can_manage,**weight}
-    result['integrated']=_integrate_visible_rows(member,result,rows,now)
+    result['integrated']=_integrate_visible_rows(member,result,rows,now,weight_benchmarks=result.get('weight_benchmarks'))
     from .display_values import decorate_report
     return decorate_report(result)

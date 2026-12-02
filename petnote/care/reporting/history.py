@@ -73,7 +73,7 @@ def recover_legacy_measurements(rows, query, now, upper):
 def report_records(query, *, room, enabled, start, end, days, now, today, weight_detail=False, integrated_only=False):
     # Imports stay local because module_reports calls this loader after defining
     # the canonical unit conversions used to select valid measurements.
-    from .module_reports import WEIGHT, value
+    from .module_reports import WEIGHT, body_condition_score, weight_kg
 
     lower, upper = bounds(room, start-timedelta(days=days), end)
     query = query.filter(Q(ended_at__isnull=True) | Q(ended_at__lte=now))
@@ -93,26 +93,34 @@ def report_records(query, *, room, enabled, start, end, days, now, today, weight
 
         def is_measured(row):
             return ((row.payload.get("_provenance") or {}).get("source") != "automatic"
-                    and value(row.payload.get("weight")) and row.payload.get("unit") in WEIGHT)
+                    and weight_kg(row) is not None)
 
         measured = [row for row in weights if is_measured(row)]
-        # The full history contributes at most the last three real measurements
-        # and the most recent body-condition score. If either is still missing,
-        # retain the original fallback (including incomplete historic records).
-        has_scored_measurement = any(
-            str(row.payload.get("bcs")) in ("1", "2", "3", "4", "5", "6", "7", "8", "9")
-            and row.payload.get("bcs_by") in ("guardian", "vet") for row in measured
+        # A historic row contributes only if it supplies one of the last three
+        # measurements or the last independent BCS. Validate legacy payloads in
+        # date order without materializing a pet's entire measurement history.
+        need_scores = room.species in ("dog", "cat") and not any(
+            (row.payload.get("_provenance") or {}).get("source") != "automatic"
+            and body_condition_score(row) is not None for row in weights
         )
-        if len(measured) < 3 or (room.species in ("dog", "cat") and not has_scored_measurement):
-            older_query = weight_query.filter(occurred_at__lt=lower)
-            if len(measured) >= 3:
-                # Older rows can only supply a BCS now. Keep scores regardless
-                # of weight or assessor: the HTML and integrated cards differ here.
-                older_query = (older_query.filter(payload__has_key="bcs").exclude(payload__bcs=None)
-                               .exclude(payload__bcs__in=["", False]).exclude(payload__bcs=0))
-            older = list(older_query)
-            weights = older + weights
-            measured = [row for row in older if is_measured(row)] + measured
+        older = manual_weight_rows(weight_query.filter(occurred_at__lt=lower), now)
+        recovered = {}
+        if len(measured) < 3:
+            candidates = older.filter(payload__unit__in=list(WEIGHT), payload__has_key="weight")
+            for row in candidates.iterator(chunk_size=32):
+                if weight_kg(row) is not None:
+                    recovered[row.pk] = row
+                    measured.insert(0, row)
+                    if len(measured) == 3:
+                        break
+        if need_scores:
+            candidates = (older.filter(payload__has_key="bcs").exclude(payload__bcs=None)
+                          .exclude(payload__bcs__in=["", False]).exclude(payload__bcs=0))
+            for row in candidates.iterator(chunk_size=32):
+                if body_condition_score(row) is not None:
+                    recovered[row.pk] = row
+                    break
+        weights = list(recovered.values()) + weights
         if len(measured) < 2 and weight_detail:
             return weights
         if len(measured) >= 2:

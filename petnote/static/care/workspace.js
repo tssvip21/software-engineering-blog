@@ -54,45 +54,136 @@
   });
   function petForm(form) {
     if(form.dataset.petReady)return;form.dataset.petReady='1';
-    const data=form.querySelector('#pet-breeds-data');if(!data)return;
+    const data=form.querySelector('#pet-breeds-data, #breed-catalog');if(!data)return;
     let breeds;try{breeds=JSON.parse(data.textContent);}catch(_){return;}
     const get=name=>form.querySelector('[name="'+name+'"]');
     const species=get('species'),breed=get('breed_key'),sex=get('sex'),maturity=get('maturity'),size=get('size'),source=get('size_origin'),custom=get('subspecies');
     if(!species||!breed||!size||!source)return;
-    const hint=form.querySelector('[data-size-suggestion]');
+    const hint = form.querySelector('[data-size-suggestion]');
+    const applySize = form.querySelector('[data-apply-size]');
+    const sizeSpecies = get('size_species');
     const thumbnail = form.querySelector('[data-species-art]');
-    const field=input=>input?.closest('[data-field]');
-    const specials=[['','나중에 선택'],['mixed','믹스'],['unknown','품종 미상'],['custom','목록에 없음 · 직접 입력']];
-    const names={small:'소형',medium:'중형',large:'대형'};
-    function sizing(changed=false) {
-      const dog=species.value==='dog';if(field(size))field(size).hidden=!dog;
-      const chosen=breeds.find(x=>x.key===breed.value && x.species===species.value);
-      const suggestion=dog&&maturity?.value==='adult' ? chosen?.sizes[sex?.value||'']||'' : '';
-      if(!dog){size.value='';source.value='manual';}
-      else if(changed){if(suggestion){size.value=suggestion;source.value='auto';}else{source.value='manual';}}
-      if(hint){hint.textContent=!dog?'':suggestion ? (source.value==='auto'?'품종 자료로 '+names[suggestion]+'을 제안했어요. 직접 바꿀 수 있어요.':'품종 자료의 제안은 '+names[suggestion]+'이에요. 현재 선택한 값은 유지해요.') : maturity?.value==='growing'?'성장 중에는 직접 고르거나 모름으로 두세요.':'직접 고르거나 모름으로 두세요.';}
-      if(field(custom))field(custom).hidden=Boolean(chosen);
+    const field = input => input?.closest('.field');
+    const filter = form.querySelector('[data-breed-filter]');
+    const search = form.querySelector('[data-breed-query]');
+    const count = form.querySelector('[data-breed-count]');
+    const byKey = new Map(breeds.map(item => [item.key, item]));
+    const options = Array.from(breed.options, option => ({
+      key: option.value,
+      label: option.text,
+      breed: byKey.get(option.value),
+    }));
+    const normalize = name => name.normalize('NFKC').toLocaleLowerCase('ko').replace(/[\s·-]/g, '');
+    const names = {small: '소형', medium: '중형', large: '대형'};
+    if (hint) size.setAttribute('aria-describedby', [size.getAttribute('aria-describedby'), hint.id].filter(Boolean).join(' '));
+    const hasFrame = () => ['dog', 'cat'].includes(species.value);
+    let previousBreed = breed.value;
+    let manual = source.value === 'manual';
+
+    function renderOptions() {
+      const selected = breed.value;
+      const query = normalize(search?.value || '');
+      let matches = 0;
+      const visible = [];
+      for (const option of options) {
+        if (option.breed && option.breed.species !== species.value) continue;
+        const words = [option.label, ...(option.breed?.aliases || [])];
+        const matched = !query || words.some(word => normalize(word).includes(query));
+        if (matched) matches++;
+        // Searching does not replace the saved selection until a result is chosen.
+        if (matched || option.key === selected) visible.push(new Option(option.label, option.key));
+      }
+      breed.replaceChildren(...visible);
+      breed.value = selected;
+      if (count) count.textContent = !query ? '' : matches ? '검색 결과 ' + matches + '개. 품종 목록에서 선택해 주세요.' : '일치하는 품종이 없어요. 검색어를 지우면 전체 목록이 보여요.';
     }
-    function kinds(changed=false) {
+    function suggestedSize() {
+      const chosen = byKey.get(breed.value);
+      return hasFrame() && chosen?.species === species.value && maturity?.value === 'adult'
+        ? chosen.sizes[sex?.value || ''] || '' : '';
+    }
+    function sizing(changed = false) {
+      const supported = hasFrame();
+      const suggestion = suggestedSize();
+      field(size).hidden = !supported;
+      if (field(source)) field(source).hidden = !supported;
+      if (!supported) {
+        size.value = '';
+        source.value = 'manual';
+      } else if (!manual && changed) {
+        size.value = suggestion;
+        source.value = suggestion ? 'auto' : 'manual';
+      }
+      if (applySize) applySize.hidden = !suggestion || !manual;
+      if (hint) {
+        if (!supported || (size.disabled && !suggestion)) hint.textContent = '';
+        else if (size.disabled) hint.textContent = '품종 자료의 제안은 ' + names[suggestion] + '이에요.';
+        else if (suggestion) hint.textContent = source.value === 'auto'
+          ? '품종 자료에서 제안한 체격은 ' + names[suggestion] + '이에요. 직접 바꿀 수 있어요.'
+          : '품종 자료의 제안은 ' + names[suggestion] + '이에요.';
+        else hint.textContent = maturity?.value === 'adult'
+          ? '적용할 품종 제안이 없어요. 체격을 직접 고르거나 비워 두세요.'
+          : '지금 아는 체격을 직접 고르거나 비워 두세요.';
+      }
+      if (field(custom)) field(custom).hidden = byKey.has(breed.value);
+    }
+    function kinds(changed = false) {
       if (thumbnail) {
         thumbnail.hidden = !species.value || species.value === 'other';
         const use = thumbnail.querySelector('use');
         if (thumbnail.hidden) use.removeAttribute('href');
         else use.setAttribute('href', thumbnail.dataset.speciesArt + '#' + species.value);
       }
-      const old=breed.value,valid=breeds.find(x=>x.key===old);
-      const compatible=!valid||valid.species===species.value;
-      breed.replaceChildren(...specials.map(([v,t])=>new Option(t,v)),...breeds.filter(x=>x.species===species.value).map(x=>new Option(x.ko+' · '+x.en,x.key)));
-      breed.value=compatible ? old : '';
-      if(field(breed))field(breed).hidden=!['dog','cat'].includes(species.value);
-      if(!['dog','cat'].includes(species.value))breed.value='';
-      if(changed&&!compatible&&custom)custom.value='';
+      if (changed) {
+        breed.value = '';
+        size.value = '';
+        source.value = 'auto';
+        manual = false;
+        if (sizeSpecies) sizeSpecies.value = '';
+        if (custom) custom.value = '';
+        if (search) search.value = '';
+      }
+      renderOptions();
+      field(breed).hidden = !hasFrame();
+      if (filter) filter.hidden = !hasFrame();
+      previousBreed = breed.value;
       sizing(changed);
     }
-    species.addEventListener('change',()=>kinds(true));breed.addEventListener('change',()=>sizing(true));
-    sex?.addEventListener('change',()=>sizing(true));maturity?.addEventListener('change',()=>sizing(true));
-    size.addEventListener('change',()=>{source.value='manual';sizing(false);});
-    kinds(false);
+    species.addEventListener('change', () => kinds(true));
+    breed.addEventListener('change', () => {
+      if (custom && byKey.has(previousBreed)) custom.value = '';
+      previousBreed = breed.value;
+      if (search) search.value = '';
+      renderOptions();
+      sizing(true);
+    });
+    search?.addEventListener('input', renderOptions);
+    search?.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && !event.isComposing) {
+        event.preventDefault();
+        breed.focus();
+      }
+    });
+    sex?.addEventListener('change', () => sizing(true));
+    maturity?.addEventListener('change', () => sizing(true));
+    source.addEventListener('change', () => {
+      manual = source.value === 'manual';
+      sizing(true);
+    });
+    size.addEventListener('change', () => {
+      manual = true;
+      source.value = 'manual';
+      if (sizeSpecies) sizeSpecies.value = species.value;
+      sizing();
+    });
+    applySize?.addEventListener('click', () => {
+      manual = false;
+      if (sizeSpecies) sizeSpecies.value = '';
+      size.focus();
+      sizing(true);
+      size.dispatchEvent(new Event('input', {bubbles: true}));
+    });
+    kinds();
   }
   function suppliesForm(form) {
     if(form.dataset.supplyReady)return;form.dataset.supplyReady='1';
@@ -135,6 +226,7 @@
   }
   function forms(root=document) {
     root.querySelectorAll('[data-pet-profile]').forEach(petForm);
+    root.querySelectorAll('#breed-catalog').forEach(data => petForm(data.closest('form')));
     root.querySelectorAll('[data-supply-editor]').forEach(suppliesForm);
     root.querySelectorAll('select[data-supply-options]').forEach(recordProduct);
   }

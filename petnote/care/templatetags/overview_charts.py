@@ -31,7 +31,8 @@ def pair_text(row):
 
 def weight_view(card, balance, report):
     start, end = report["previous_start"], report["end"]
-    points = [p for p in card["series"] if start <= day(p["date"]) <= end]
+    # The overview chart plots the last valid measurement of each local day.
+    points = list({p["date"]: p for p in card["series"] if start <= day(p["date"]) <= end}.values())
     span = (end - start).days + 1
     px = lambda date: x_position(date, start, end, 6, 394)
     graph = {"start": stamp(start), "end": stamp(end), "ticks": [], "dots": [], "segments": [],
@@ -56,11 +57,11 @@ def weight_view(card, balance, report):
     # still retains the most recent measurement-to-measurement comparison.
     change_caption = ""
     observation = ""
-    if len(points) > 1 and day(points[0]["date"]) < report["start"] <= day(points[-1]["date"]):
+    if len(points) > 1:
         delta = round(points[-1]["value"] - points[0]["value"], 3)
         first, last = stamp(points[0]["date"]), stamp(points[-1]["date"])
-        change_caption = f"{first} 대비 {delta:+g} kg" if delta else f"{first}과 같은 체중"
-        if delta:
+        change_caption = f"그래프 첫 측정 대비 {delta:+g} kg ({first})" if delta else f"그래프 첫 측정 대비 변화 없음 ({first})"
+        if delta and day(points[0]["date"]) < report["start"] <= day(points[-1]["date"]):
             observation = f'{first}–{last} 실측 체중이 {display(abs(delta))} kg {"늘었어요" if delta > 0 else "줄었어요"}.'
     table = []
     related = []
@@ -85,14 +86,19 @@ def weight_view(card, balance, report):
                  "y": round(148-40*n/peak, 2), "title": f'{stamp(date)} · {name} {display(n)} {series["unit"]}'}
                 for date, n in sorted(daily.items())]
         graph["tracks"].append({"key": "intake" if intake else "activity", "label": name, "width": width, "bars": bars})
-    bcs = next((x for x in card["breakdown"] if x["unit"] == "/9"), None)
+    benchmarks = card.get("weight_benchmarks") or {}
+    period = benchmarks.get("period")
+    if period:
+        center = f"{period['median_text']} kg · {period['measurement_days']}일 측정" if period["measurement_days"] else "측정일 없음"
+        table.insert(0, ("내 기록 중앙값", center))
+    bcs = benchmarks.get("bcs")
     if bcs:
-        table.append(("체형 점수", bcs["value"] + " / 9"))
-    count = sum(report["start"] <= day(p["date"]) <= end for p in points)
-    table.append(("최근 기간 측정", f"{count}회"))
+        table.append(("체형 점수", f"{bcs['score']}/9 · {stamp(bcs['date'])} {bcs['assessor']}"))
     measured = stamp(card.get("measurement_date"))
-    note = f'{measured} 측정 · {card["change"]}' if measured else "측정 기록 없음"
-    return {"graph": graph, "rows": table, "note": change_caption or note,
+    if not change_caption and card["chart"]["comparisons"] and card["chart"]["comparisons"][0]["comparable"]:
+        change_caption = "직전 측정 대비 " + card["change"]
+    note = f'{measured} 측정 · {change_caption or card["change"]}' if measured else "측정 기록 없음"
+    return {"graph": graph, "rows": table, "note": note,
             "observation": (observation + " 같은 기간의 이전·최근 기록일 평균도 살펴보세요. " + " · ".join(related))
                            if observation and related else ""}
 
