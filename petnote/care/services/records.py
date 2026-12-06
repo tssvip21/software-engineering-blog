@@ -106,7 +106,7 @@ def _save_activity_locked(member, module, form, activity_id=None):
                 from care.inventory.supplies import require_record_access
                 require_record_access(member, duplicate)
                 return duplicate, False
-            raise Conflict("앞서 저장한 요청과 내용이 달라요. 새 입력창을 열어 기록해 주세요.")
+            raise Conflict("이미 저장한 내용과 달라요. 입력창을 새로 열어 기록해 주세요.")
     if module=='inventory' and payload.get('_package'):
         pack=payload['_package']
         from care.inventory.supplies import historical_package

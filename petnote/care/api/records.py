@@ -253,7 +253,7 @@ def write_info(body, operation):
     if operation != 'create' and (type(body.get('version')) is not int or body['version'] < 1):
         input_error('version', '확인한 기록 버전을 양의 정수로 보내 주세요.')
     if operation == 'create' and not isinstance(body.get('module'), str):
-        input_error('module', '기록할 모듈을 선택해 주세요.')
+        input_error('module', '기록할 기능을 선택해 주세요.')
     if operation == 'cancel':
         if not isinstance(body.get('reason'), str):
             input_error('reason', '취소 이유를 입력해 주세요.')
@@ -316,7 +316,7 @@ def write(request, member, operation, record_id=None):
             control_fields |= {'routine_item', 'routine_date'}
         for name, value in body['fields'].items():
             if name not in editor.fields or name in control_fields:
-                input_error(name, '이 모듈에서 수정할 수 없는 기록 항목이에요.')
+                input_error(name, '이 기능에서 수정할 수 없는 항목이에요.')
             field = editor.fields[name]
             if value is not None and not isinstance(value, str) and not isinstance(field, forms.BooleanField):
                 if isinstance(value, bool) or not isinstance(field, (forms.DecimalField, forms.IntegerField)):

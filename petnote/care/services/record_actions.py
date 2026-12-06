@@ -30,7 +30,7 @@ def response_for(member,record,*,created,changed=True,message=None):
     occurrence = getattr(record, 'automatic_occurrence', None) if automatic else None
     url = reverse('automation_confirm',args=[member.room_id,occurrence.pk]) if occurrence else reverse('record_detail',args=[member.room_id,record.pk])
     if automatic:
-        message = '자동으로 남긴 기록이 있어요. 실제 수행 여부와 시각을 확인해 주세요.'
+        message = '자동으로 남긴 기록이 있어요. 실제로 했는지 확인해 주세요.'
     return {'ok':True,'id':str(record.pk),'version':record.version,'module':record.module,
             'created':created,'changed':changed,'status':record.status,
             'message':message or (MODULES[record.module].name+' 시작을 기록했어요.' if record.status=='active' else MODULES[record.module].name+' 기록을 저장했어요.'),
@@ -47,7 +47,7 @@ def gps_metadata(data):
         raise ValidationError('위치 측정 건수나 중단 횟수가 올바르지 않아요.')
     return {'source':'browser-foreground','samples':count,'gaps':gaps,'screen_hidden':bool(data.get('screen_hidden')),
             'complete':bool(data.get('complete')) and gaps==0 and not data.get('screen_hidden') and count>=2,
-            'precision':'GPS 기반 추정 거리; 브라우저가 숨겨지면 누락될 수 있음'}
+            'precision':'GPS로 잰 거리예요. 화면이 꺼진 동안은 빠졌을 수 있어요.'}
 
 
 @transaction.atomic
@@ -56,7 +56,7 @@ def perform(member,request):
     if not isinstance(request,dict) or set(request)-{'token','operation','module','preset_id','preset_version','activity_id','version','fields','routine_item','date','gps'}:
         raise ValidationError('실행 요청 형식을 확인해 주세요.')
     try:token=uuid.UUID(str(request.get('token','')))
-    except (ValueError,TypeError,AttributeError):raise ValidationError('요청 식별값을 확인해 주세요.')
+    except (ValueError,TypeError,AttributeError):raise ValidationError('잘못된 요청이에요. 새로고침해 주세요.')
     operation=request.get('operation')
     if operation not in ('quick','start','finish','routine_done','routine_skip'):
         raise ValidationError('지원하지 않는 기록 동작이에요.')
@@ -67,14 +67,14 @@ def perform(member,request):
     old=ActionReceipt.objects.filter(room=member.room,token=token).select_related('activity').first()
     if old:
         if not old.matches(member, operation, fingerprint):
-            raise services.Conflict('같은 요청 번호로 다른 내용이 전달됐어요. 현재 기록을 확인한 뒤 새로 기록해 주세요.')
+            raise services.Conflict('이미 처리한 요청과 내용이 달라요. 기록을 확인한 뒤 새로 남겨 주세요.')
         if old.activity_id:
             services.require_module(member,old.activity.module)
             require_record_access(member, old.activity)
             if old.activity.voided and operation=='routine_done':
                 raise services.Conflict('앞서 저장한 완료 기록이 취소됐어요. 일정을 다시 확인해 주세요.')
         elif old.result.get('module'):services.require_module(member,old.result['module'])
-        result = {**old.result, 'replayed': True, 'changed': False, 'message': '이미 처리한 요청이에요. 중복으로 저장하지 않았어요.'}
+        result = {**old.result, 'replayed': True, 'changed': False, 'message': '이미 저장한 기록이에요.'}
         if 'routine_title' in result:
             from care.presentation.records import routine_reference
             from care.services.record_visibility import SHARED_TITLE
@@ -96,7 +96,7 @@ def perform(member,request):
     else:
         services.require_module(member,module,adding=True)
         if module not in SELECTABLE_MODULES and operation not in ('routine_done','routine_skip'):
-            raise ValidationError('이전 기능은 통합된 새 기능에서 기록해 주세요.')
+            raise ValidationError('합쳐진 새 기능에서 기록해 주세요.')
     if operation in ('routine_done','routine_skip'):
         try:
             day=date.fromisoformat(str(request.get('date','')))
@@ -113,7 +113,7 @@ def perform(member,request):
             if changed:
                 slot.skipped_at=at;slot.skip_note=str(fields.get('note',''))[:300];slot.save(update_fields=['skipped_at','skip_note'])
                 services.bump(member.room,member,'routine.skipped',{'item_id':str(item.pk),'date':day.isoformat()})
-            result={'ok':True,'module':module,'created':False,'changed':changed,'message':'이번 일정은 건너뛴 것으로 남겼어요. 완료 기록으로 계산하지 않아요.'}
+            result={'ok':True,'module':module,'created':False,'changed':changed,'message':'이번 일정은 건너뛰었어요.'}
             ActionReceipt.objects.create(room=member.room,actor=member,token=token,request_hash=fingerprint,operation=operation,result=result)
             return result
         if day!=services.local_date(member.room):
@@ -137,12 +137,12 @@ def perform(member,request):
         if module not in TIMERS:raise ValidationError('시간을 측정하는 활동만 시작할 수 있어요.')
         ongoing=Activity.objects.filter(room=member.room,module=module,author=member,status='active',voided=False).order_by('occurred_at').first()
         if ongoing:
-            result=response_for(member,ongoing,created=False,changed=False,message='이미 시작한 활동을 이어 보여드려요.')
+            result=response_for(member,ongoing,created=False,changed=False,message='이미 시작한 활동이 있어요.')
             ActionReceipt.objects.create(room=member.room,actor=member,token=token,request_hash=fingerprint,operation=operation,activity=ongoing,result=result)
             return result
     data=input_for(member,module,preset,at=at)
     editable={f.key for f in MODULES[module].fields}|{'note','product','routine_title','occurred_at','performer','used_quantity','used_unit'}
-    if set(fields)-editable:raise ValidationError('허용되지 않은 기록 입력 항목이 있어요.')
+    if set(fields)-editable:raise ValidationError('넣을 수 없는 항목이 있어요.')
     data.update(fields)
     data['client_key']=str(token)
     if item:
@@ -160,7 +160,7 @@ def perform(member,request):
                     occurred_at=record.occurred_at.isoformat(),ended_at=at.isoformat(),note=fields.get('note',record.note),
                     performer=fields.get('performer', str(record.performer_id) if record.performer_id else ''))
     if operation=='quick' and not preset and module not in QUICK_WITHOUT_PRESET and not fields:
-        raise ValidationError('처음에는 저장 설정을 만들거나 필요한 내용을 입력해 주세요.')
+        raise ValidationError('저장 설정을 만들거나 내용을 입력해 주세요.')
     form=RecordForm(data,room=member.room,module=module,member=member,instance=record,simple=True)
     if not form.is_valid():
         from care.services.completion import NeedsInput, errors_with_labels

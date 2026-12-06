@@ -21,7 +21,7 @@
       const response = await fetch(target, {method: body === undefined ? 'GET' : 'POST', credentials: 'same-origin', mode: 'same-origin', cache: 'no-store', signal: controller.signal,
         headers: {'X-CSRFToken': token(), 'Content-Type': 'application/json'}, ...(body === undefined ? {} : {body: JSON.stringify(body)})});
       if (!(response.headers.get('Content-Type') || '').includes('application/json')) {
-        throw Object.assign(new Error(response.status === 403 ? '이 설정을 바꿀 권한이 없어요. 참여 상태를 확인해 주세요.' : '설정을 불러오지 못했어요. 다시 시도해 주세요.'), {status: response.status});
+        throw Object.assign(new Error(response.status === 403 ? '이 설정을 바꿀 권한이 없어요.' : '설정을 불러오지 못했어요. 다시 시도해 주세요.'), {status: response.status});
       }
       const data = await response.json();
       if (!response.ok) throw Object.assign(new Error(data.message || '변경 내용을 확인해 주세요.'), {status: response.status});
@@ -43,7 +43,7 @@
       const text = document.createElement('span'), title = document.createElement('strong'), description = document.createElement('small');
       title.textContent = item.name; description.textContent = item.description; text.append(title, description); label.append(input, text); choices.append(label);
     });
-    $('button[type="submit"]', form).disabled = false; reload.hidden = true; message('선택한 기능만 이 분류에 적용해요.');
+    $('button[type="submit"]', form).disabled = false; reload.hidden = true; message('고른 기능만 이 분류에 보여요.');
   }
   async function open(button) {
     if (busy) return;
@@ -67,7 +67,7 @@
     const navigation = window.PetnoteNavigation?.snapshot();
     const url = location.href;
     const response = await fetch(url, {credentials: 'same-origin', cache: 'no-store'});
-    if (!response.ok) throw new Error('변경은 저장했지만 화면을 불러오지 못했어요. 새로고침해 주세요.');
+    if (!response.ok) throw new Error('저장했지만 화면을 새로 불러오지 못했어요. 새로고침해 주세요.');
     const html = await response.text();
     if (url !== location.href || (navigation && !window.PetnoteNavigation.isCurrent(navigation))) return;
     const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -105,7 +105,7 @@
       const rect = dialog.getBoundingClientRect();
       if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) close();
     });
-    choices.addEventListener('change', () => { dirty = state && !same(selected(), state.items.filter(i => i.selected).map(i => i.key)); message(dirty ? '적용을 누르면 변경돼요.' : '선택을 바꾸지 않았어요.'); });
+    choices.addEventListener('change', () => { dirty = state && !same(selected(), state.items.filter(i => i.selected).map(i => i.key)); message(dirty ? '적용을 누르면 변경돼요.' : '바뀐 선택이 없어요.'); });
     reload.addEventListener('click', async () => {
       if (busy || (dirty && !confirm('내 선택을 취소하고 최신 설정을 불러올까요?'))) return;
       const seq = generation, requested = endpoint;
@@ -125,10 +125,10 @@
           if (!saved) throw error;
         }
         dirty = false;
-        await refresh(); close(true); finishMessage('선택한 기능을 적용했어요. 이전 기록은 그대로예요.');
+        await refresh(); close(true); finishMessage('선택한 기능을 적용했어요.');
       } catch (error) {
         if (saved) { close(true); finishMessage(error.message); }
-        else { message(error.status === 409 ? error.message : error.name === 'AbortError' || error.message === 'Failed to fetch' ? '저장 여부를 확인하지 못했어요. 선택은 유지했으니 연결 후 다시 적용해 주세요.' : error.message, true); reload.hidden = false; }
+        else { message(error.status === 409 ? error.message : error.name === 'AbortError' || error.message === 'Failed to fetch' ? '저장됐는지 확인하지 못했어요. 연결을 확인한 뒤 다시 적용해 주세요.' : error.message, true); reload.hidden = false; }
       } finally { busy = false; choices.disabled = false; button.disabled = false; }
     });
   }

@@ -29,8 +29,8 @@
         headers: {'X-CSRFToken': csrf(), 'X-Taily-UI': '1', ...(asForm ? {} : {'Content-Type': 'application/json'})},
         body: asForm ? data : JSON.stringify(data)});
       let payload;
-      try { payload = await response.json(); } catch (_) { throw new Error('서버 응답을 확인하지 못했어요. 같은 요청으로 다시 확인해 주세요.'); }
-      if (!response.ok || !payload.ok) { const e = new Error(payload.message || '저장하지 못했어요. 입력을 유지했으니 다시 확인해 주세요.'); e.status = response.status; e.data=payload; throw e; }
+      try { payload = await response.json(); } catch (_) { throw new Error('응답을 받지 못했어요. 다시 확인해 주세요.'); }
+      if (!response.ok || !payload.ok) { const e = new Error(payload.message || '저장하지 못했어요. 입력을 확인한 뒤 다시 저장해 주세요.'); e.status = response.status; e.data=payload; throw e; }
       return payload;
     } finally { clearTimeout(timer); }
   }
@@ -60,7 +60,7 @@
   function replaceMain(html, previous = captureBrowse()) {
     const parsed = new DOMParser().parseFromString(html, 'text/html');
     const next = parsed.querySelector('#main'), current = document.querySelector('#main');
-    if (!next || !current) throw new Error('화면을 불러오지 못했어요. 저장된 기록은 원기록에서 확인해 주세요.');
+    if (!next || !current) throw new Error('화면을 불러오지 못했어요. 저장된 기록은 기록 목록에서 볼 수 있어요.');
     current.replaceWith(next); document.title = parsed.title;
     if (next.dataset.revision) body.dataset.revision = next.dataset.revision;
     document.dispatchEvent(new Event('taily:refresh'));
@@ -78,7 +78,7 @@
     const navigation = window.PetnoteNavigation?.snapshot();
     const url = location.href;
     const response = await fetch(url, {credentials:'same-origin',cache:'no-store'});
-    if (!response.ok) throw new Error('기록은 저장됐지만 화면 갱신에 실패했어요. 새로고침하거나 원기록을 확인해 주세요.');
+    if (!response.ok) throw new Error('저장했지만 화면을 새로 불러오지 못했어요. 새로고침해 주세요.');
     const html=await response.text();
     if (url !== location.href || (navigation && !window.PetnoteNavigation.isCurrent(navigation))) return;
     const updated=replaceMain(html);
@@ -137,8 +137,8 @@
         return;
       }
       // A response-lost retry retains exactly the same token and body.
-      feedback(button,e.name==='AbortError' ? '응답이 늦어요. 같은 버튼으로 결과를 다시 확인해 주세요.' : e.message,true);
-      announce(e.name==='AbortError' ? '응답이 늦어요. 다시 시도할 때 같은 요청 번호를 사용해요.' : e.message,{error:true});
+      feedback(button,e.name==='AbortError' ? '응답이 늦어지고 있어요. 같은 버튼을 다시 눌러 확인해 주세요.' : e.message,true);
+      announce(e.name==='AbortError' ? '응답이 늦어지고 있어요. 다시 눌러도 두 번 저장되지 않아요.' : e.message,{error:true});
       if ([400,403,404,409,422].includes(e.status)) {pending.delete(key);persist(key,null);}
     } finally {busy.delete(key);markButtons(key,false);}
   }
@@ -150,23 +150,23 @@
   function gpsNotice(id) {
     const state=gps.get(id),scope=document.querySelector('[data-timer-id="'+CSS.escape(id)+'"]');if(!state||!scope)return;
     const node=scope.querySelector('[data-gps-status7]'),input=scope.querySelector('[data-distance7]'),button=scope.querySelector('[data-gps-start7]');
-    if(node)node.textContent=(state.error || '기록된 GPS 거리 '+(state.metres/1000).toFixed(3)+' km · 위치 '+state.samples+'개') + (state.gaps||state.hidden||!state.wholeSession?' · 누락 가능성이 있어 부분 거리로 남겨요.':' · 브라우저가 보이는 동안의 추정값이에요.');
+    if(node)node.textContent=(state.error || '기록된 GPS 거리 '+(state.metres/1000).toFixed(3)+' km · 위치 '+state.samples+'개') + (state.gaps||state.hidden||!state.wholeSession?' · 일부 구간이 빠졌을 수 있어요.':' · 화면이 켜져 있던 동안 잰 거리예요.');
     if(input&&!state.manuallyEdited&&state.samples>=2)input.value=(state.metres/1000).toFixed(3);
-    if(button)button.textContent=state.watch!==null?'GPS 측정 멈추기':'이 화면에서 GPS 거리 측정';
+    if(button)button.textContent=state.watch!==null?'GPS 측정 멈추기':'GPS로 거리 재기';
   }
   function startGps(button) {
     const scope=button.closest('[data-timer-id]'),id=scope?.dataset.timerId;if(!id)return;
-    if(!navigator.geolocation){announce('이 브라우저는 위치 측정을 지원하지 않아요. 거리를 직접 입력할 수 있어요.',{error:true});return;}
+    if(!navigator.geolocation){announce('이 브라우저는 위치를 잴 수 없어요. 거리를 직접 입력해 주세요.',{error:true});return;}
     let state=gps.get(id);
     if(state?.watch!==null&&state?.watch!==undefined){navigator.geolocation.clearWatch(state.watch);state.watch=null;state.gaps++;gpsNotice(id);return;}
     if(!state){const recovered=stored('gps:'+id);state={metres:recovered?.metres||0,samples:recovered?.samples||0,gaps:recovered?recovered.gaps+1:0,hidden:Boolean(recovered?.hidden),last:null,watch:null,manuallyEdited:false,error:'',wholeSession:Date.now()-Date.parse(scope.dataset.startedAt)<60000};gps.set(id,state);}
     state.watch=navigator.geolocation.watchPosition(position=>{
       const point={lat:position.coords.latitude,lon:position.coords.longitude,at:position.timestamp,accuracy:position.coords.accuracy};
-      if(!Number.isFinite(point.accuracy)||point.accuracy>50){state.gaps++;state.last=null;state.error='위치 오차가 큰 구간은 거리에서 제외했어요.';gpsNotice(id);return;}
+      if(!Number.isFinite(point.accuracy)||point.accuracy>50){state.gaps++;state.last=null;state.error='위치가 부정확한 구간은 거리에서 뺐어요.';gpsNotice(id);return;}
       state.error='';state.samples++;
       if(state.last){const dt=(point.at-state.last.at)/1000,distance=haversine(state.last,point);if(dt>0&&dt<=120&&distance/dt<=15)state.metres+=distance;else{state.gaps++;}}
       state.last=point;persist('gps:'+id,{metres:state.metres,samples:state.samples,gaps:state.gaps,hidden:state.hidden});gpsNotice(id);
-    },error=>{state.error=error.code===1?'위치 권한이 거부됐어요. 거리를 직접 입력할 수 있어요.':'위치 신호를 받지 못했어요. 시간은 시작 시각으로 유지돼요.';state.gaps++;gpsNotice(id);},
+    },error=>{state.error=error.code===1?'위치 권한이 없어요. 거리를 직접 입력해 주세요.':'위치를 받지 못했어요. 시간은 계속 재고 있어요.';state.gaps++;gpsNotice(id);},
     {enableHighAccuracy:true,maximumAge:0,timeout:15000});gpsNotice(id);
   }
   function tick() {
@@ -186,15 +186,15 @@
     const timeout=setTimeout(()=>controller.abort(),15000);
     const content=memberDialog.querySelector('[data-member-content7]');content.innerHTML='<h2 id="member-panel-title7">구성원 정보</h2><p role="status">불러오는 중이에요.</p>';
     memberDialog.showModal();body.classList.add('has-member-panel7');memberDialog.querySelector('[data-member-close7]').focus();
-    try{const response=await fetch(anchor.href,{credentials:'same-origin',headers:{'X-Taily-Panel':'1'},signal:controller.signal});if(!response.ok)throw new Error('구성원 정보를 불러오지 못했어요. 권한과 연결을 확인해 주세요.');const html=await response.text();if(generation===memberGeneration&&memberDialog.open){content.innerHTML=html;memberDialog.dataset.initial=memberFormState()||'';delete memberDialog.dataset.dirty;}}
-    catch(e){if(generation!==memberGeneration||!memberDialog.open)return;content.innerHTML='';const h=document.createElement('h2');h.id='member-panel-title7';h.textContent='구성원 정보';const p=document.createElement('p');p.setAttribute('role','alert');p.textContent=e.name==='AbortError'?'응답이 늦어요. 다시 열어 주세요.':e.message;const retry=document.createElement('a');retry.href=anchor.href;retry.className='button secondary';retry.textContent='전체 화면으로 다시 열기';content.append(h,p,retry);}
+    try{const response=await fetch(anchor.href,{credentials:'same-origin',headers:{'X-Taily-Panel':'1'},signal:controller.signal});if(!response.ok)throw new Error('구성원 정보를 불러오지 못했어요.');const html=await response.text();if(generation===memberGeneration&&memberDialog.open){content.innerHTML=html;memberDialog.dataset.initial=memberFormState()||'';delete memberDialog.dataset.dirty;}}
+    catch(e){if(generation!==memberGeneration||!memberDialog.open)return;content.innerHTML='';const h=document.createElement('h2');h.id='member-panel-title7';h.textContent='구성원 정보';const p=document.createElement('p');p.setAttribute('role','alert');p.textContent=e.name==='AbortError'?'응답이 늦어지고 있어요. 다시 열어 주세요.':e.message;const retry=document.createElement('a');retry.href=anchor.href;retry.className='button secondary';retry.textContent='전체 화면으로 다시 열기';content.append(h,p,retry);}
     finally{clearTimeout(timeout);if(memberController===controller)memberController=null;}
   }
   function memberFormState(){
     const form=memberDialog?.querySelector('[data-member-form7]');
     return form?JSON.stringify([...new FormData(form).entries()].sort(([a],[b])=>a.localeCompare(b))):null;
   }
-  function mayCloseMember() { return !memberDialog?.dataset.dirty || window.confirm('저장하지 않은 입력이 있어요. 닫으시겠어요?'); }
+  function mayCloseMember() { return !memberDialog?.dataset.dirty || window.confirm('저장하지 않은 입력이 있어요. 닫을까요?'); }
   memberDialog?.addEventListener('cancel',event=>{if(!mayCloseMember())event.preventDefault();});
   memberDialog?.addEventListener('input',()=>{
     if(memberFormState()===memberDialog.dataset.initial)delete memberDialog.dataset.dirty;
@@ -237,7 +237,7 @@
       e.preventDefault();if(memberForm.dataset.saving==='1')return;memberForm.dataset.saving='1';const submitter=e.submitter;
       const data=new FormData(memberForm);if(submitter?.name)data.set(submitter.name,submitter.value);
       const buttons=[...memberForm.querySelectorAll('button')];buttons.forEach(b=>b.disabled=true);
-      try{const response=await fetch(memberForm.action,{method:'POST',credentials:'same-origin',body:data,headers:{'X-CSRFToken':csrf(),'X-Taily-Panel':'1'}});if(response.status>=500||response.status===403)throw new Error('설정을 저장하지 못했어요. 현재 입력은 유지돼요.');const html=await response.text();memberDialog.querySelector('[data-member-content7]').innerHTML=html;if(response.ok){memberDialog.dataset.initial=memberFormState()||'';delete memberDialog.dataset.dirty;announce('구성원 설정을 반영했어요.');await refreshSurface();const heading=memberDialog.querySelector('#member-panel-title7');if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});}}}
+      try{const response=await fetch(memberForm.action,{method:'POST',credentials:'same-origin',body:data,headers:{'X-CSRFToken':csrf(),'X-Taily-Panel':'1'}});if(response.status>=500||response.status===403)throw new Error('설정을 저장하지 못했어요. 다시 시도해 주세요.');const html=await response.text();memberDialog.querySelector('[data-member-content7]').innerHTML=html;if(response.ok){memberDialog.dataset.initial=memberFormState()||'';delete memberDialog.dataset.dirty;announce('설정을 저장했어요.');await refreshSurface();const heading=memberDialog.querySelector('#member-panel-title7');if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});}}}
       catch(err){announce(err.message,{error:true});buttons.forEach(b=>b.disabled=false);delete memberForm.dataset.saving;}
       return;
     }
@@ -246,7 +246,7 @@
       if(form.dataset.saving==='1'){e.preventDefault();return;}
       form.dataset.saving='1';
       const state=form.querySelector('[data-submit-state7]');
-      if(state){state.hidden=false;state.textContent='저장 중이에요. 같은 요청을 두 번 저장하지 않아요.';}
+      if(state){state.hidden=false;state.textContent='저장 중이에요.';}
       // Synchronous disabling of the submitter can cancel the browser's native form submission.
       // Let the current submit event commit first; subsequent submits are blocked above.
       setTimeout(()=>{if(form.isConnected)form.querySelectorAll('button[type=submit]').forEach(b=>{b.disabled=true;b.setAttribute('aria-busy','true');});},0);

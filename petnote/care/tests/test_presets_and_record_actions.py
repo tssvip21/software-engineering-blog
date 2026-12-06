@@ -69,7 +69,7 @@ class TypedComparisonTests(RecordActionCase):
         m=self.metric('play_minutes');self.assertEqual((m['before']['value'],m['recent']['value']),(20,30))
         self.assertEqual((m['before']['observed_days'],m['recent']['observed_days']),(1,1))
         self.assertEqual(m['change']['percent'],50)
-        self.assertIn('기록일이 적어',m['note'])
+        self.assertIn('기록한 날이 적어',m['note'])
 
     def test_weight_daily_last_measurement_not_weighted_by_count(self):
         self.make_at('weight',8,weight='8');a=self.make_at('weight',1,weight='9')
@@ -166,7 +166,7 @@ class TypedComparisonTests(RecordActionCase):
     def test_counts_are_logged_observations_not_fabricated_measurements(self):
         self.make_at('toilet',1,kind='observed',condition='unknown')
         c=next(c for c in self.report()['counts'] if c['module']=='toilet')
-        self.assertEqual((c['before'],c['recent']),(0,1));self.assertIn('실제 활동',c['note'])
+        self.assertEqual((c['before'],c['recent']),(0,1));self.assertIn('기록 횟수',c['note'])
 
     def test_sparse_weight_still_has_actual_measurement_interval_context(self):
         self.make_at('weight',40,weight='8');self.make_at('weight',1,weight='9');self.make_at('meal',20,quantity='100')

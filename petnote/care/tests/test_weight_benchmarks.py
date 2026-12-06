@@ -55,7 +55,7 @@ class WeightBenchmarkTests(CareCase):
         })
         self.assertEqual(card['value'], '10')
         self.assertEqual(facts['bcs']['record_id'], str(scored.pk))
-        self.assertEqual(facts['bcs']['assessor'], '평가자 미기록')
+        self.assertEqual(facts['bcs']['assessor'], '평가자 없음')
         self.assertEqual(facts['bcs']['date'], self.end.isoformat())
         self.assertEqual(card['breakdown'][0]['value'], '4')
         html = self.client.get(reverse('overview', args=[self.room.pk]), {'end': self.end})
@@ -193,7 +193,7 @@ class WeightBenchmarkTests(CareCase):
         self.assertEqual(facts['period']['median_kg'], 4.0)
         response = self.client.get(reverse('module', args=[self.room.pk, 'weight']))
         self.assertContains(response, '국내 체격 안내')
-        self.assertContains(response, '조사 개체 수와 평균·중앙값')
+        self.assertContains(response, '평균이나 중앙값은 나와 있지 않아요')
         self.assertNotContains(response, '품종 참고 범위와 최근 실측')
 
     def test_sparse_period_loads_bounded_historical_weight_and_standalone_score(self):

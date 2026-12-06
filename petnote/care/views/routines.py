@@ -42,7 +42,7 @@ def routine_edit(request, room_id, routine_id=None):
             status = 409 if isinstance(exc, services.Conflict) else 400
     elif request.method == "POST":
         status = 422
-    return ui_forms.render_input(request, "care/form.html", {"title": "루틴 수정" if instance else "새 루틴", "intro": "같은 시간에 확인할 활동을 묶어 주세요. 돌봄 기록을 남기면 완료로 표시해요.",
+    return ui_forms.render_input(request, "care/form.html", {"title": "루틴 수정" if instance else "새 루틴", "intro": "같은 시간에 할 활동을 묶어 주세요. 기록을 남기면 완료로 표시돼요.",
                   "form": form, "submit_label": "루틴 저장", "back_url": reverse("routines", args=[room.pk]), "active_tab": "routines", "routine_form": True}, status=status)
 
 
@@ -62,7 +62,7 @@ def routine_link(request, room_id, item_id):
         try:
             activity_id = uuid.UUID(request.POST.get("activity", ""))
             services.link_activity(member, item.pk, day, activity_id)
-            messages.success(request, "이미 남긴 기록을 연결했어요. 같은 기록을 새로 만들지는 않았어요.")
+            messages.success(request, "기존 기록을 연결했어요.")
             return redirect(reverse("routines", args=[room.pk]) + "?" + urlencode({"date": day.isoformat()}))
         except (ValueError, ValidationError) as exc:
             problem = " ".join(exc.messages) if isinstance(exc, ValidationError) else "연결할 기록을 선택해 주세요."

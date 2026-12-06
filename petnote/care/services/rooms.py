@@ -61,7 +61,7 @@ def update_modules(member, enabled, order, version, pinned=None):
     # Compatibility with earlier clients: an already active retired function may
     # continue its existing schedule; no new room can activate it through this API.
     if any(key in enabled and not rows[key].enabled for key in RETIRED_MODULES):
-        raise ValidationError("통합된 이전 기능은 새로 켤 수 없어요. 위생·손질 또는 특이사항 메모에서 기록해 주세요.")
+        raise ValidationError("합쳐진 예전 기능은 켤 수 없어요. 위생·손질이나 특이사항 메모를 써 주세요.")
     if pinned is not None and (not isinstance(pinned, list) or not set(pinned) <= set(enabled)):
         raise ValidationError("오늘 화면에 표시할 기능은 사용 중인 기능에서 골라 주세요.")
     changed = []

@@ -95,7 +95,7 @@ class CompleteModuleRecordsTests(CareCase):
         self.assertEqual(item['balance'], 940)
         self.assertTrue(item['estimated'])
         tile = today_tiles(self.owner,[{'spec':MODULES['meal']}],[food])[0]['tile']
-        self.assertEqual(tile['caption'],'자동 기록 · 수행 미확인')
+        self.assertEqual(tile['caption'],'자동 기록 · 확인 전')
         self.assertEqual(tile['unit'],'건')
         self.make('inventory', item='검증 사료', movement='set', quantity='900', unit='g',
                   occurred_at=(timezone.localtime()-timedelta(minutes=30)).isoformat())

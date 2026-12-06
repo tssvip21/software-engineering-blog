@@ -28,7 +28,7 @@ def config_state(room):
 
 def save_module_config(member, values):
     if not isinstance(values, dict) or type(values.get("version")) is not int or values["version"] < 1:
-        raise ValidationError("기능 설정 버전을 확인해 주세요.")
+        raise ValidationError("기능 설정이 바뀌었어요. 새로고침해 주세요.")
     enabled, pinned, order = (values.get(key) for key in ("enabled", "pinned", "order"))
     for keys in (enabled, pinned, order):
         if (not isinstance(keys, list) or len(keys) > len(MODULES)
@@ -36,7 +36,7 @@ def save_module_config(member, values):
                 or len(keys) != len(set(keys))):
             raise ValidationError("기능 목록과 순서를 확인해 주세요.")
     if set(order) != set(enabled) or not set(pinned) <= set(enabled):
-        raise ValidationError("사용 중인 기능으로 순서와 고정 목록을 구성해 주세요.")
+        raise ValidationError("사용 중인 기능 안에서 순서와 오늘 표시를 정해 주세요.")
     services.update_modules(member, enabled, order + [key for key in MODULES if key not in enabled],
                             values["version"], pinned)
 
@@ -64,7 +64,7 @@ def apply_category(member, category, values):
     if not isinstance(selected, list) or any(not isinstance(k, str) or k not in keys for k in selected) or len(set(selected)) != len(selected):
         raise ValidationError("이 분류에 있는 기능만 선택할 수 있어요.")
     if room.settings_version != values["version"]:
-        raise services.Conflict("다른 사람이 기능 설정을 바꿨어요. 내 선택은 그대로 두었으니 최신 설정을 확인해 주세요.")
+        raise services.Conflict("다른 사람이 기능 설정을 바꿨어요. 최신 설정을 확인해 주세요.")
     rows = list(room.module_settings.all())
     before = {row.key for row in rows if row.enabled and row.key in keys}
     if before != set(selected):

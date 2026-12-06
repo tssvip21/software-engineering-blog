@@ -64,7 +64,7 @@ def food_effect(payload, binding):
     elif target == "piece" and unit in MASS and grams_per_piece:
         value = quantity * MASS[unit] / grams_per_piece
     else:
-        raise ValidationError("급여 단위와 재고 단위를 바꿀 근거가 없어요. 같은 단위로 연결하거나 제품의 개당 무게를 등록해 주세요.")
+        raise ValidationError("급여 단위를 재고 단위로 바꿀 수 없어요. 같은 단위로 연결하거나 제품의 개당 무게를 등록해 주세요.")
     if target == "piece" and value % 1:
         raise ValidationError("개수 재고에는 정수 개수만 반영할 수 있어요. 나누어 쓰는 먹이는 무게 재고로 연결해 주세요.")
     return {**result, "quantity": str(value), "unknown": False}

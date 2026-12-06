@@ -94,7 +94,7 @@ def replay_if_saved(member, item_id, day, data, token, *, fingerprint=None):
     if str(data.get('routine_item', '')) != str(item_id) or str(data.get('routine_date', '')) != day.isoformat():
         raise ValidationError('완료 요청의 루틴과 날짜가 달라요. 원래 일정에서 다시 확인해 주세요.')
     if not receipt.matches(member, 'routine.form', fingerprint or payload_fingerprint(data)):
-        raise services.Conflict('이미 사용한 요청 번호의 내용과 달라요. 원래 기록을 확인해 주세요.')
+        raise services.Conflict('이미 처리한 요청과 내용이 달라요. 원래 기록을 확인해 주세요.')
     item = get_object_or_404(RoutineItem.objects.select_related('routine'), pk=item_id, routine__room=member.room)
     services.require_module(member, item.module)
     record = receipt.activity
@@ -132,7 +132,7 @@ def save_completion(member,item_id,day,form):
         raise ValidationError('루틴과 날짜가 달라요. 원래 일정에서 다시 열어 주세요.')
     item,snap,preset=request_context(member,item.pk,day)
     if form.cleaned_data['routine_version']!=item.routine.version:
-        raise services.Conflict('루틴 설정이 바뀌었어요. 입력은 유지했으니 최신 일정을 확인해 주세요.')
+        raise services.Conflict('루틴 설정이 바뀌었어요. 최신 일정을 확인해 주세요.')
     if form.cleaned_data['completion_preset']!=(str(preset.pk) if preset else '') or form.cleaned_data['preset_version']!=(preset.version if preset else 0):
         raise services.Conflict('연결된 저장 설정이 바뀌었어요. 최신 설정을 확인해 주세요.')
     from care.services.record_actions import response_for

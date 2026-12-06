@@ -32,7 +32,7 @@ def home(request):
 @require_http_methods(["GET", "POST"])
 def room_new(request):
     if settings.PUBLIC_DEMO:
-        raise PermissionDenied("공개 시연에서는 기존 세 공간만 이용할 수 있습니다.")
+        raise PermissionDenied("공개 시연에서는 준비된 세 공간만 쓸 수 있어요.")
     if not request.user.is_authenticated:
         messages.info(request, "반려동물을 등록하려면 구글 계정으로 로그인해 주세요.")
         return redirect("home")
@@ -44,7 +44,7 @@ def room_new(request):
         try:
             room = register_pet(request, form)
             if room is None:
-                return error(request, "잠시 후 다시 시도해 주세요", "등록 요청이 여러 번 이어졌어요. 잠시 후 다시 시도해 주세요.", 429)
+                return error(request, "잠시 후 다시 시도해 주세요", "요청이 많아요. 잠시 후 다시 시도해 주세요.", 429)
             messages.success(request, "반려동물을 등록했어요. 오늘의 돌봄을 남겨 보세요.")
             return redirect("today", room_id=room.pk)
         except ValidationError as exc:
@@ -66,7 +66,7 @@ def module_settings(request, room_id):
             order = load_json(request.POST.get("order", "[]"))
             version = int(request.POST.get("version", "0"))
             services.update_modules(member, enabled, order, version, request.POST.getlist("pinned") if "pin_config" in request.POST else None)
-            messages.success(request, "사용할 기능을 저장했어요. 사용하지 않는 기능의 기록도 그대로 남아 있어요.")
+            messages.success(request, "사용할 기능을 저장했어요.")
             return redirect("modules", room_id=room.pk)
         except (ValueError, TypeError, ValidationError) as exc:
             problem = " ".join(exc.messages) if isinstance(exc, ValidationError) else "선택한 기능을 다시 확인해 주세요."
@@ -91,7 +91,7 @@ def room_archive(request, room_id):
         services.archive_room(member, request.POST.get("confirmation", ""))
     except ValidationError as exc:
         return error(request, "이름을 확인해 주세요", " ".join(exc.messages), 400)
-    messages.success(request, "공간을 보관했어요. 목록에서 숨기고 새 참여를 막았으며, 기존 기록은 보관했어요.")
+    messages.success(request, "공간을 보관했어요.")
     return redirect("home")
 
 
@@ -102,5 +102,5 @@ def room_delete(request, room_id):
         services.delete_room(member, request.POST.get("confirmation", ""))
     except ValidationError as exc:
         return error(request, "삭제 확인 문구를 확인해 주세요", " ".join(exc.messages), 400)
-    messages.success(request, "이 공간과 기록을 삭제했어요. 다른 반려동물의 기록은 그대로예요.")
+    messages.success(request, "공간과 기록을 삭제했어요.")
     return redirect("home")

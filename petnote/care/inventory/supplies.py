@@ -188,7 +188,7 @@ def stock_names(member, search=""):
 
 
 class SupplyForm(ProductForm):
-    track_stock=forms.BooleanField(label='이 물품의 재고 관리',required=False,help_text='기록한 사용량과 켜 둔 자동 기록의 설정량을 차감해요. 자동 기록을 포함한 잔량은 추정값으로 표시해요.')
+    track_stock=forms.BooleanField(label='이 물품의 재고 관리',required=False,help_text='기록한 사용량과 자동 기록 양만큼 재고에서 빼요.')
     class Meta(ProductForm.Meta):
         fields=['name','brand','category','notes','package_label','package_amount','package_unit',*ProductForm.Meta.fields[3:]]
         labels={**ProductForm.Meta.labels,'name':'물품 이름','category':'물품 종류','notes':'물품 메모 (선택)','active':'기록에서 선택할 수 있게 하기'}
@@ -350,7 +350,7 @@ def install_record_fields(form):
                     if choice['id']==pack['product_id']:choice['package']=pack
                 form.fields['product'].widget.attrs['data-supply-options']=json.dumps(choices,ensure_ascii=False)
         form.initial['package_version']=pack['version'] if pack else None
-        form.fields['quantity'].help_text='포장 개수를 선택하면 등록한 용량으로 환산해 한 번만 재고에 반영해요. 개봉한 잔량은 무게·부피로 직접 적어 주세요.'
+        form.fields['quantity'].help_text='포장 개수로 적으면 등록한 용량으로 바꿔 재고에 반영해요. 뜯은 포장의 남은 양은 무게·부피로 적어 주세요.'
         form.fields['minimum'].help_text='위에서 고른 단위 기준이에요. 포장 개수라면 포장 수 기준으로 환산해요.'
         form.package_snapshot=pack
     if key in USES:
@@ -411,7 +411,7 @@ def clean_record(form,data):
         amount=data.get('used_quantity')
         if amount is not None and not product:form.add_error('product','사용량을 연결할 물품을 선택해 주세요.')
         if amount is not None and not data.get('used_unit'):form.add_error('used_unit','사용량 단위를 선택해 주세요.')
-        if key=='medication' and data.get('result')=='skipped' and amount is not None:form.add_error('used_quantity','실행하지 않은 기록에는 사용량을 넣지 않아요.')
+        if key=='medication' and data.get('result')=='skipped' and amount is not None:form.add_error('used_quantity','하지 않은 기록에는 사용량을 넣을 수 없어요.')
     return data
 
 

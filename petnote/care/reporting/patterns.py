@@ -15,7 +15,7 @@ MINIMUMS = {"weight": (3, 2)}
 SPECS = {
     "weight": ("체중", "kg", "weight", ("weight",), .03, .01),
     "food_actual": ("확인한 섭취 열량", "kcal/기록일", "food", ("meal", "treat"), .20, 1),
-    "food_offered": ("제공량 기준 예상 열량", "kcal/기록일", "food", ("meal", "treat"), .20, 1),
+    "food_offered": ("준 양 기준 예상 열량", "kcal/기록일", "food", ("meal", "treat"), .20, 1),
     "food_mass": ("기록한 제공량", "g/기록일", "food", ("meal", "treat"), .20, 1),
     "meal_gap": ("같은 날 기록한 식사 간격", "시간", "timing", ("meal",), .25, .25),
     "activity": ("기록한 활동 시간", "분/기록일", "activity", ("walk", "play", "training"), .25, 1),
@@ -154,10 +154,10 @@ def compare(key, data, as_of, partial=0, threshold_scale=1.0):
     # Mark individual excursions without turning one outlier into persistent change.
     excursions=[d for d,v in recent if baseline is not None and abs(v-baseline)>=limit]
     state="changed" if direction else "steady" if enough else "limited"
-    note="관측된 날짜만 비교해요. 빈 날짜를 0으로 넣지 않았어요."
-    if partial:note+=f" 의미·수치가 불완전한 {partial}일은 이 지표의 비교에서 제외했어요."
-    if enough and mad==0:note+=" 기준 구간의 변동이 없어 최소 차이와 반복 관측으로 확인했어요."
-    if excursions and not direction:note+=f" 최근 {len(excursions)}일의 개별 차이가 있으나 지속 변화 조건은 충족하지 않았어요."
+    note="기록한 날끼리 비교해요."
+    if partial:note+=f" 값이 온전하지 않은 {partial}일은 비교에서 뺐어요."
+    if enough and mad==0:note+=" 이전 기간 값이 일정해서, 일정 크기 이상의 차이가 여러 번 나왔는지로 판단했어요."
+    if excursions and not direction:note+=f" 최근 {len(excursions)}일은 평소와 달랐지만 계속된 변화는 아니에요."
     pct=100*delta/abs(baseline) if delta is not None and baseline else None
     return {"key":key,"label":label,"unit":unit,"family":family,"modules":modules,"state":state,"direction":direction,
             "baseline":rounded(baseline),"current":rounded(current),"delta":rounded(delta),"percent":rounded(pct),
@@ -198,11 +198,11 @@ def analyze(records, as_of, timezone_name="Asia/Seoul", threshold_scale=1.0):
         conflicting=(left=="food" and right=="weight" and a["direction"]!=b["direction"]) or (left=="activity" and right=="weight" and a["direction"]==b["direction"])
         directions=lambda m:"늘었어요" if m["direction"]>0 else "줄었어요"
         text=f"{a['label']}은 {directions(a)}. 같은 최근 구간의 {b['label']}도 {'증가' if b['direction']>0 else '감소'}했어요."
-        if conflicting:text+=" 한 방향의 변화로 묶지 않고 서로 다른 신호로 살펴봐요."
-        else:text+=" 같은 시기의 변화이며 서로의 원인이라는 뜻은 아니에요."
+        if conflicting:text+=" 서로 다른 변화로 따로 살펴보세요."
+        else:text+=" 같은 시기에 함께 나타난 변화예요."
         relations.append({"key":left+"-"+right,"title":title,"text":text,"kind":"mixed" if conflicting else "linked","metric_keys":[a["key"],b["key"]],"overlap_days":len(overlap),"modules":sorted(set(a["modules"]+b["modules"]))})
     if observations and changed:
-        relations.append({"key":"observed-change","title":"수치 변화와 직접 관찰","text":f"수치의 변화가 나타난 최근 구간에 평소와 다른 관찰도 {len(observations)}건 있어요. 날짜와 내용을 함께 확인해 주세요. 같은 원인이라고 단정하지 않아요.","kind":"observed","metric_keys":[m["key"] for m in changed],"overlap_days":None,"modules":sorted({r.module for r in observations}|{k for m in changed for k in m["modules"]})})
+        relations.append({"key":"observed-change","title":"수치 변화와 직접 관찰","text":f"수치의 변화가 나타난 최근 구간에 평소와 다른 관찰도 {len(observations)}건 있어요. 날짜와 내용을 함께 확인해 주세요.","kind":"observed","metric_keys":[m["key"] for m in changed],"overlap_days":None,"modules":sorted({r.module for r in observations}|{k for m in changed for k in m["modules"]})})
     mixed=any(r["kind"]=="mixed" for r in relations)
     if mixed:code,title="mixed","서로 다른 방향의 변화를 함께 살펴봐요"
     elif relations:code,title="linked","관련된 기록에서 변화가 함께 나타났어요"
@@ -213,22 +213,22 @@ def analyze(records, as_of, timezone_name="Asia/Seoul", threshold_scale=1.0):
     else:code,title="collecting","우리 반려동물의 평소 패턴을 모으고 있어요"
     if changed:
         names=" · ".join(m["label"] for m in changed)
-        explanation=f"{names}에서 이전 28일의 패턴과 다른 변화가 여러 관측일에 반복됐어요."
-    elif observations:explanation="직접 남긴 변화 관찰이 있어요. 수치 비교가 부족하더라도 이 기록은 별도로 확인할 수 있어요."
-    elif usable:explanation=f"{len(usable)}개 지표에서 지속적인 변화 조건은 확인되지 않았어요. 비교할 수 없었던 항목까지 평소와 같다는 뜻은 아니에요."
-    else:explanation="지금 남긴 기록과 최근 값은 확인할 수 있어요. 비교할 날짜가 모이면 같은 반려동물의 평소 패턴과 연결해요."
+        explanation=f"{names}에서 이전 28일과 다른 변화가 여러 날 반복됐어요."
+    elif observations:explanation="직접 남긴 변화 관찰이 있어요."
+    elif usable:explanation=f"{len(usable)}개 항목에서 계속된 변화는 없었어요."
+    else:explanation="기록이 더 쌓이면 평소와 비교해 드릴게요."
     active_families={m["family"] for m in usable}
     coverage="넓은 범위" if len(active_families)>=4 else "일부 범위" if usable else "비교 준비 중"
     changed_ids={m["key"] for m in changed}
     context=[]
-    if events:context.append(f"같은 기간에 생활 변화 기록 {len(events)}건이 있어요. 변화의 원인으로 자동 해석하지 않아요.")
+    if events:context.append(f"같은 기간에 생활 변화 기록 {len(events)}건이 있어요.")
     activity_sets=[]
     for lower,upper in ((as_of-timedelta(days=34),start-timedelta(days=1)),(start,as_of)):
         activity_sets.append({r.module for r in rows if lower<=r.occurred_at.astimezone(tz).date()<=upper and r.module in ("walk","play","training")})
-    if all(activity_sets) and activity_sets[0]!=activity_sets[1]:context.append("비교 기간 사이에 기록한 활동 종류가 달라요. 활동 시간 차이에 기록 방식의 변화가 포함될 수 있어요.")
+    if all(activity_sets) and activity_sets[0]!=activity_sets[1]:context.append("두 기간에 기록한 활동 종류가 달라요.")
     return {"version":VERSION,"as_of":as_of,"start":start,"baseline_start":as_of-timedelta(days=34),"baseline_end":start-timedelta(days=1),
             "code":code,"title":title,"explanation":explanation,"metrics":metrics,"relations":relations,"coverage":coverage,
             "comparable_count":len(usable),"changed_count":len(changed_ids),"observations":len(observations),"observation_ids":[str(r.pk) for r in observations],
             "context":context,"record_count":len(recent),"recorded_days":len({r.occurred_at.astimezone(tz).date() for r in recent}),
-            "condition_note":"이 결과는 기록의 패턴 분석이며 질병 진단이나 건강 보증이 아니에요.",
+            "condition_note":"기록을 바탕으로 한 분석이에요. 건강이 걱정되면 수의사와 상담해 주세요.",
             "selected_nutrition_basis":food_key,"latest_weight":next(({"value":v,"date":d} for d,v in sorted(series["weight"].items(),reverse=True)),None)}

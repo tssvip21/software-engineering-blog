@@ -41,7 +41,7 @@ class Definition:
     unit: str
     aggregation: str = 'mean'
     delta_mode: str = 'relative'
-    basis: str = '값을 남긴 날의 기록일 평균'
+    basis: str = '기록한 날의 평균'
     description: str = ''
 
 
@@ -150,9 +150,9 @@ def metric(definition,series,start,end,days,root):
         for p in (before,recent):p['text']=format(p['value'].quantize(Decimal(1).scaleb(-precision)),'f').rstrip('0').rstrip('.')
     low_sample=min(before['observed_days'],recent['observed_days'])<3
     note=definition.description
-    if definition.aggregation=='mean':note+=' 기록하지 않은 날은 0으로 채우지 않고 값이 유효한 날끼리 평균을 비교해요.'
-    if low_sample and change['available']:note+=' 기록일이 적어 한 번의 값에도 차이가 크게 달라질 수 있어요.'
-    if before['partial_days'] or recent['partial_days']:note+=' 수치가 빠진 기록일은 해당 평균에서 제외했어요.'
+    if definition.aggregation=='mean':note+=' 기록한 날끼리 평균을 내요.'
+    if low_sample and change['available']:note+=' 기록한 날이 적어 값 하나에도 차이가 크게 달라질 수 있어요.'
+    if before['partial_days'] or recent['partial_days']:note+=' 값이 없는 날은 평균에서 뺐어요.'
     difference_days=abs(before['observed_days']-recent['observed_days'])
     if difference_days>days/2:note+=' 두 기간의 기록일 수가 많이 달라요.'
     chosen=[p for p in series['points'] if previous_start<=p['date']<=end]
@@ -194,28 +194,28 @@ def build_measurements(room,rows,enabled,start,end,days,now):
     def add(defn,data):
         if defn.module in enabled:result.append(metric(defn,data,start,end,days,root))
     if 'weight' in enabled:
-        add(Definition('weight','weight','측정일 평균 체중','kg',description='하루 여러 번 측정한 경우 그날 마지막 유효 측정만 사용해요.'),daily_numeric(by_module['weight'],weight_kg,tz,reducer='last'))
+        add(Definition('weight','weight','측정일 평균 체중','kg',description='하루에 여러 번 쟀다면 마지막 값만 써요.'),daily_numeric(by_module['weight'],weight_kg,tz,reducer='last'))
     if 'walk' in enabled:
         walk=by_module['walk']
-        add(Definition('walk_minutes','walk','산책 시간','분',description='시간을 모두 적은 날의 산책 기록 합계예요. 하루 전체 활동량은 아니에요.'),daily_numeric(walk,lambda a:value(a.payload.get('minutes')),tz))
-        add(Definition('walk_distance','walk','산책 거리','km',description='거리 미입력이나 GPS 중단이 있는 날은 완전한 거리 비교에서 제외해요.'),daily_numeric(walk,walk_distance_km,tz))
+        add(Definition('walk_minutes','walk','산책 시간','분',description='시간을 적은 날의 산책 합계예요.'),daily_numeric(walk,lambda a:value(a.payload.get('minutes')),tz))
+        add(Definition('walk_distance','walk','산책 거리','km',description='거리가 빠졌거나 GPS가 끊긴 날은 거리 비교에서 빼요.'),daily_numeric(walk,walk_distance_km,tz))
     for module in ('meal','treat'):
         if module not in enabled:continue
         data=by_module[module]
         for key,name,unit,extract in [
             ('provided_g','제공량','g',lambda a:mass_amount(a)),('consumed_g','확인한 섭취량','g',lambda a:mass_amount(a,consumed=True)),
-            ('provided_kcal','제공량 기준 예상 열량','kcal',lambda a:food_energy(a)),('consumed_kcal','섭취량 확인분 열량','kcal',lambda a:food_energy(a,consumed=True))]:
+            ('provided_kcal','준 양 기준 예상 열량','kcal',lambda a:food_energy(a)),('consumed_kcal','먹은 양 기준 열량','kcal',lambda a:food_energy(a,consumed=True))]:
             series=daily_numeric(data,extract,tz)
             if series['points'] or key=='provided_g':
-                add(Definition(module+'_'+key,module,name,unit,description='서로 같은 단위와 제공/섭취 기준만 사용해요. 실제 하루 전체 섭취를 모두 확인한 것은 아니에요.'),series)
+                add(Definition(module+'_'+key,module,name,unit,description='같은 단위, 같은 기준의 기록만 써요.'),series)
     if 'water' in enabled:
         measured=[a for a in by_module['water'] if a.payload.get('kind')=='measured']
-        add(Definition('water_measured','water','실제로 측정한 음수량','ml',description='물 교체·보충량은 포함하지 않아요. 측정해서 남긴 기록만 비교해요.'),daily_numeric(measured,measured_water_ml,tz))
+        add(Definition('water_measured','water','실제로 측정한 음수량','ml',description='직접 잰 기록만 비교해요. 물 교체·보충은 빠져요.'),daily_numeric(measured,measured_water_ml,tz))
     for module in ('play','training'):
         if module not in enabled:continue
-        add(Definition(module+'_minutes',module,'기록한 활동 시간','분',description='종류별 기록을 함께 확인해 주세요. 기록 방식이나 활동 구성이 달라지면 단순 비교에 주의가 필요해요.'),daily_numeric(by_module[module],lambda a:value(a.payload.get('minutes')),tz))
+        add(Definition(module+'_minutes',module,'기록한 활동 시간','분',description='활동 종류가 바뀌면 시간만으로 비교하기 어려워요.'),daily_numeric(by_module[module],lambda a:value(a.payload.get('minutes')),tz))
     if 'sleep' in enabled:
-        add(Definition('sleep_observed','sleep','직접 관찰한 수면·휴식','분',description='겹친 구간은 한 번만, 자정은 날짜별로 나눠요. 알람 확인이나 계획한 시간은 제외해요.'),sleep_series([a for a in rows if a.module=='sleep'],tz,lower,upper,now))
+        add(Definition('sleep_observed','sleep','직접 관찰한 수면·휴식','분',description='겹친 시간은 한 번만 세고, 자정을 넘기면 날짜별로 나눠요.'),sleep_series([a for a in rows if a.module=='sleep'],tz,lower,upper,now))
     if 'environment' in enabled:
         grouped=defaultdict(list)
         for a in by_module['environment']:grouped[(a.payload.get('metric'),a.payload.get('location') or '생활공간')].append(a)
@@ -232,7 +232,7 @@ def build_measurements(room,rows,enabled,start,end,days,now):
             add(Definition('environment_'+id_,'environment',name+' · '+location,unit,
                 aggregation='latest' if kind=='ph' else 'mean',delta_mode='points' if kind=='humidity' else 'absolute',
                 basis='각 기간의 마지막 측정' if kind=='ph' else '측정일 평균 · 같은 위치',
-                description='pH는 백분율 증감이나 다른 위치의 평균으로 판정하지 않아요.' if kind=='ph' else '같은 위치·항목의 값만 비교해요. 종별 적정 환경을 자동 판정하지 않아요.'),series)
+                description='pH는 같은 위치의 값끼리만 비교해요.' if kind=='ph' else '같은 위치, 같은 항목의 값끼리 비교해요.'),series)
     return result,by_module
 
 
@@ -280,7 +280,7 @@ def counted_modules(room,rows,enabled,start,end,days):
                     'days':len({row_date(a,tz) for a in recent}),'breakdown':breakdown,'has_data':bool(items),
                     'last':max((a.occurred_at for a in items),default=None),
                     'url':reverse('records',args=[room.pk])+'?'+urlencode({'modules':','.join(k for k in MODULES if logical_module(k)==key),'state':'done','start':start.isoformat(),'end':end.isoformat()}),
-                    'note':'남긴 기록 횟수예요. 기록이 없다는 사실만으로 실제 활동·관찰이 없었다고 단정하지 않아요.'})
+                    'note':'남긴 기록 횟수예요.'})
     return out
 
 
@@ -382,7 +382,7 @@ def weight_benchmarks(room, measured, scored, start, end):
         latest = {'value': kg, 'date': row_date(row, zone)}
     reference = reference_geometry(reference_for(room, latest))
     if room.species not in ('dog', 'cat'):
-        reference['message'] = '이 동물종에 개·고양이의 체중 기준을 적용하지 않아요. 개인 측정 기록을 비교해요.'
+        reference['message'] = '이 동물은 내 측정 기록끼리 비교해요.'
     # Only expose the selected profile's applicable ranges and study subgroup.
     # The entire catalogue entry may contain other sexes or growth stages.
     external = {k: reference.get(k) for k in ('available', 'message', 'low_text', 'high_text',
@@ -418,10 +418,10 @@ def weight_benchmarks(room, measured, scored, start, end):
         low, high = (4, 5) if room.species == 'dog' else (5, 5)
         bcs = {
             'score': score, 'date': day.isoformat(), 'record_id': str(row.pk),
-            'assessor': {'vet': '수의사 평가', 'guardian': '보호자 관찰'}.get(assessor, '평가자 미기록')
-                         if isinstance(assessor, str) else '평가자 미기록',
-            'low': low, 'high': high, 'label': '자료상 참고 구간 안' if low <= score <= high
-                   else '자료상 참고 구간보다 낮음' if score < low else '자료상 참고 구간보다 높음',
+            'assessor': {'vet': '수의사 평가', 'guardian': '보호자 관찰'}.get(assessor, '평가자 없음')
+                         if isinstance(assessor, str) else '평가자 없음',
+            'low': low, 'high': high, 'label': '참고 범위 안' if low <= score <= high
+                   else '참고 범위보다 낮음' if score < low else '참고 범위보다 높음',
             'segments': [{'number': i, 'selected': i == score, 'reference': low <= i <= high} for i in range(1, 10)],
             'source': 'WSAVA 체형 점수표', 'source_url': 'https://wsava.org/global-guidelines/global-nutrition-guidelines/',
             'url': reverse('record_detail', args=[room.pk, row.pk]),
@@ -465,7 +465,7 @@ def latest_weight_context(room,rows,enabled,start,end):
                           'records':len(selected),'missing':len(numbers)-len(known)})
         output['weight_interval']={'start':previous.occurred_at,'end':latest.occurred_at,'facts':facts,
             'notes':context_notes(room,interval,previous.occurred_at.astimezone(ZoneInfo(room.timezone)).date(),latest_day) if 'observation' in enabled else [],
-            'message':'두 실제 측정 사이에 남긴 기록을 함께 살펴봐요. 기록 밖의 급여·활동이나 변화 원인을 뜻하지 않아요.'}
+            'message':'두 측정 사이에 남긴 기록이에요.'}
     return output
 
 
@@ -480,37 +480,37 @@ def relationships(metrics,enabled,notes,inventory,weight):
         candidates=[m for m in (weight_metric,food,treat) if m and m['change']['available']]
         sufficient=bool(ready(weight_metric) and (ready(food) or ready(treat)))
         result.append({'key':'food-weight','title':'체중과 급여 기록을 함께 보기','available':sufficient,'facts':[fact(m) for m in candidates],
-                       'message':'같은 두 기간의 수치예요. 먹이·간식의 제공량과 실제 먹은 양을 구별하고, 저장 설정이 바뀐 날짜도 함께 확인해 주세요.' if sufficient else '함께 비교할 관측일이 아직 적어요. 최근 두 실제 체중 측정 사이의 기록은 체중 영역에서 확인할 수 있어요.',
-                       'action':'급여 설정과 원기록을 확인해 주세요. 이 비교만으로 급여량을 늘리거나 줄이지 않아요.',
+                       'message':'같은 두 기간의 수치예요. 준 양과 먹은 양, 저장 설정이 바뀐 날을 함께 보세요.' if sufficient else '함께 비교할 기록이 아직 적어요. 최근 두 체중 측정 사이의 기록은 체중 항목에서 볼 수 있어요.',
+                       'action':'급여 설정과 기록을 함께 확인해 보세요.',
                        'source':'AAHA 2021 영양 평가: 체중·식이·활동 맥락을 함께 확인','source_url':'https://www.aaha.org/resources/2021-aaha-nutrition-and-weight-management-guidelines/screening-evaluation/'})
     activity=[lookup[k] for k in ('walk_minutes','play_minutes','training_minutes') if k in lookup and lookup[k]['change']['available']]
     if 'weight' in enabled and activity:
         candidates=([weight_metric] if weight_metric and weight_metric['change']['available'] else [])+activity
         result.append({'key':'activity-weight','title':'체중과 활동 기록','available':bool(ready(weight_metric) and any(ready(m) for m in activity)),
-                       'facts':[fact(m) for m in candidates],'message':'체중과 활동의 같은 기간을 나란히 보여줘요. 기록한 산책·놀이 시간이 전체 운동량이나 에너지 소비량은 아니에요.',
+                       'facts':[fact(m) for m in candidates],'message':'같은 기간의 체중과 활동을 나란히 보여 드려요.',
                        'action':'기록이 빠진 날이나 활동 종류가 바뀌었는지 확인해 주세요.'})
     rest=lookup.get('sleep_observed')
     if rest and activity:
         result.append({'key':'activity-rest','title':'활동과 관찰한 휴식','available':bool(ready(rest) and any(ready(m) for m in activity)),
                        'facts':[fact(m) for m in activity+([rest] if rest['change']['available'] else [])],
-                       'message':'직접 관찰한 수면·휴식만 보여줘요. 알람 시간이나 기록하지 않은 시간을 채우지 않아요.',
-                       'action':'관찰한 시간대가 달랐다면 총 수면이나 회복 상태의 변화로 해석하지 마세요.'})
+                       'message':'직접 확인한 수면·휴식만 보여 드려요.',
+                       'action':'관찰한 시간대가 다르면 수면량을 그대로 비교하기 어려워요.'})
     water=lookup.get('water_measured');env=[m for m in metrics if m['module']=='environment' and m['has_any']]
     if water and env:
         candidates=[m for m in [water]+env[:2] if m['change']['available']]
         sets=[{p['date'] for p in m['values']} for m in candidates]
         overlap=len(set.intersection(*sets)) if len(sets)>1 else 0
         result.append({'key':'water-environment','title':'실측 음수량과 환경 기록','available':overlap>=3 and all(ready(m) for m in candidates),
-                       'facts':[fact(m) for m in candidates],'message':f'함께 값이 있는 날짜는 {overlap}일이에요. 물 교체·보충은 이 음수량에 들어가지 않아요.',
-                       'action':'측정 위치·방법과 누락을 확인해 주세요. 환경이 음수량 변화의 원인이라고 단정하지 않아요.'})
+                       'facts':[fact(m) for m in candidates],'message':f'둘 다 기록한 날은 {overlap}일이에요.',
+                       'action':'측정 위치와 방법이 같았는지 확인해 보세요.'})
     if inventory.get('items') and any(m in enabled for m in ('meal','treat')):
         linked=[i for i in inventory['items'] if i['period']['linked_used'] or i['period']['unknown']]
         if linked:result.append({'key':'food-stock','title':'급여에서 연결된 재고 소비','available':True,'facts':[],
             'message':' · '.join(f"{i['name']}: 급여 연결 사용 {i['linked_used']} {i['display_unit']}" for i in linked[:4]),
-            'action':'꺼내 준 양만 한 번 차감해요. 급여 수정·취소와 실사 수량을 잔량에서 함께 확인할 수 있어요.'})
+            'action':'준 양만큼 재고에서 빠져요.'})
     if notes:result.append({'key':'note-context','title':'변화 시기의 특이사항','available':True,'facts':[],
-        'message':f'선택한 기간에 {len(notes)}개의 최근 메모를 함께 볼 수 있어요. 이전 생활 변화도 출처를 보존해 연결했어요.',
-        'action':'같은 시기의 사건이라는 뜻이며 원인이나 진단을 자동으로 정하지 않아요.'})
+        'message':f'이 기간에 남긴 메모 {len(notes)}개예요.',
+        'action':'같은 시기에 있었던 일이에요.'})
     return result
 
 

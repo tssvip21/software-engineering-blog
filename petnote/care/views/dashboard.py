@@ -46,7 +46,7 @@ def action(request,room_id):
     except PermissionDenied:
         return JsonResponse({'ok':False,'message':'이 기록을 처리할 권한이 없어요.'},status=403)
     except OperationalError:
-        return JsonResponse({'ok':False,'message':'지금은 저장할 수 없어요. 같은 요청으로 다시 시도해 주세요. 중복으로 저장하지 않아요.'},status=503)
+        return JsonResponse({'ok':False,'message':'지금은 저장할 수 없어요. 다시 시도해도 두 번 저장되지 않아요.'},status=503)
 
 
 @require_GET
@@ -87,7 +87,7 @@ def overview(request,room_id):
             if end.year < 1970 or end > services.local_date(room):
                 raise ValueError()
         except (ValueError, TypeError):
-            return render(request,'care/error.html',{'title':'기간을 확인해 주세요','detail':'1970년 이후부터 오늘까지의 종료일을 연-월-일 형식으로 입력해 주세요.'},status=400)
+            return render(request,'care/error.html',{'title':'기간을 확인해 주세요','detail':'종료일은 오늘까지의 날짜를 연-월-일 형식으로 입력해 주세요.'},status=400)
     json_output = request.GET.get('format') == 'json'
     report=module_reports.build_report(member,request.GET.get('days',7),end=end,integrated_only=json_output)
     if json_output:
@@ -180,10 +180,10 @@ def entry(request,room_id,module):
             record,created=services.save_activity(member,module,form)
             if ui_forms.in_dialog(request):
                 return ui_forms.saved(request,'기록을 저장했어요.' if created else '이미 저장된 기록이에요.',reverse('record_detail',args=[room.pk,record.pk]),id=str(record.pk),created=created)
-            messages.success(request,'기록을 저장했어요.' if created else '이미 저장된 기록이에요. 중복으로 추가하지 않았어요.')
+            messages.success(request,'기록을 저장했어요.' if created else '이미 저장된 기록이에요.')
             return redirect('record_detail',room_id=room.pk,activity_id=record.pk)
         except ValidationError as exc:form.add_error(None,' '.join(exc.messages));status=409 if isinstance(exc,services.Conflict) else 422
-        except OperationalError:form.add_error(None,'지금은 저장할 수 없어요. 입력을 유지했으니 같은 화면에서 다시 시도해 주세요.');status=503
+        except OperationalError:form.add_error(None,'지금은 저장할 수 없어요. 다시 시도해 주세요.');status=503
     return ui_forms.render_input(request,'care/records/entry.html',{'title':MODULES[module].name+' 기록','active_tab':'modules','spec':MODULES[module],
         'form':form,'preset':preset,'is_timer':module in record_actions.TIMERS,'back_url':reverse('modules',args=[room.pk])},status=status)
 
@@ -209,7 +209,7 @@ def preset_edit(request,room_id,module,preset_id=None):
             preset=save_preset(member,module,form,instance)
             if ui_forms.in_dialog(request):
                 return ui_forms.saved(request,'저장 설정을 반영했어요.',reverse('record_presets',args=[room.pk,module]),id=str(preset.pk))
-            messages.success(request,'저장 설정을 반영했어요. 이전 기록의 당시 설정은 바뀌지 않아요.')
+            messages.success(request,'저장 설정을 바꿨어요.')
             return redirect('record_presets',room_id=room.pk,module=module)
         except ValidationError as exc:form.add_error(None,' '.join(exc.messages));status=409 if isinstance(exc,services.Conflict) else 422
     return ui_forms.render_input(request,'care/records/entry.html',{'title':MODULES[module].name+' 저장 설정 '+('수정' if instance else '등록'),'form':form,
@@ -232,7 +232,7 @@ def dismiss_notice(request,room_id):
     room,member=services.get_room(request,room_id)
     try:
         data=load_json(request.body);changed=schedule.dismiss(member,str(data.get('key','')),str(data.get('stage','')))
-        return JsonResponse({'ok':True,'changed':changed,'message':'이 안내만 닫았어요. 일정 자체는 관리 목록에 그대로 있어요.'})
+        return JsonResponse({'ok':True,'changed':changed,'message':'안내를 닫았어요. 일정은 그대로 있어요.'})
     except (InvalidJSON,AttributeError):return JsonResponse({'ok':False,'message':'안내 요청을 확인해 주세요.'},status=400)
     except ValidationError as exc:return JsonResponse({'ok':False,'message':' '.join(exc.messages)},status=409)
     except OperationalError:return JsonResponse({'ok':False,'message':'지금은 안내를 닫을 수 없어요. 잠시 후 다시 시도해 주세요.'},status=503)
@@ -250,7 +250,7 @@ def member_panel(request,room_id,member_id):
                 name=request.POST.get('name','').strip()
                 from care.services.memberships import update_personal
                 update_personal(actor, name, request.POST.get('notices') == 'on')
-                target.refresh_from_db();success='내 이름과 오늘 화면의 안내 표시를 저장했어요.'
+                target.refresh_from_db();success='내 설정을 저장했어요.'
             elif action_ in ('promote','demote','remove','role'):
                 if action_=='role':
                     services.require_owner(actor)
@@ -258,7 +258,7 @@ def member_panel(request,room_id,member_id):
                     if role not in ('admin','guest'):raise ValidationError('변경할 역할을 선택해 주세요.')
                     action_='promote' if role=='admin' else 'demote'
                 services.change_member(actor,target.pk,action_,revoke_links=request.POST.get('revoke_links')=='1')
-                success='구성원 설정을 반영했어요.';target.refresh_from_db()
+                success='설정을 저장했어요.';target.refresh_from_db()
             elif action_=='leave':
                 if target.pk!=actor.pk:raise PermissionDenied()
                 services.leave_room(actor)
@@ -267,7 +267,7 @@ def member_panel(request,room_id,member_id):
         except ValidationError as exc:problem=' '.join(exc.messages);status=422
     roles={'owner':'기능·일정 설정, 기록 관리, 초대와 구성원 권한을 관리해요.',
            'admin':'기능·일정과 허용된 기록을 관리해요. 권한 변경과 내보내기는 방장만 할 수 있어요.',
-           'guest':'허용된 돌봄을 기록하고 내 기록을 수정할 수 있어요. 민감한 기록은 방 설정에 따라 제한돼요.'}
+           'guest':'돌봄을 기록하고 내 기록을 고칠 수 있어요. 투약·병원·지출은 공간 설정에 따라 가려질 수 있어요.'}
     template='care/space/_member_panel.html' if request.headers.get('X-Taily-Panel')=='1' else 'care/space/member.html'
     return render(request,template,{'title':target.display_name+' · 구성원','active_tab':'members','target_member':target,
         'is_self':target.pk==actor.pk,'role_description':roles[target.role],'problem':problem,'success':success,
@@ -289,10 +289,10 @@ def evidence(request,room_id):
     metric_key = request.GET.get('metric', '')
     module = metric_key.partition('_')[0]
     if module not in SELECTABLE_MODULES:
-        raise Http404('현재 볼 수 있는 비교 지표가 아니에요.')
+        raise Http404('볼 수 없는 비교 항목이에요.')
     report=module_reports.build_report(member,request.GET.get('days',7),end=until,module=module,card_only=True)
     selected=next((m for m in report['measurements'] if m['key']==metric_key),None)
-    if selected is None:raise Http404('현재 볼 수 있는 비교 지표가 아니에요.')
+    if selected is None:raise Http404('볼 수 없는 비교 항목이에요.')
     side=request.GET.get('period','all')
     if side not in ('all','before','recent'):raise Http404()
     ids=list(dict.fromkeys(i for k in ('before','recent') if side=='all' or side==k for i in selected[k]['ids']))

@@ -24,7 +24,7 @@ class AutomationRuleForm(forms.Form):
                        preset=latest.snapshot.get("preset", {}).get("id") if latest else item.preset_id)
         super().__init__(*args, **kwargs)
         self.fields["preset"].queryset = visible_presets(member).filter(module=item.module, active=True)
-        self.fields["preset"].help_text = "저장한 양과 종류를 반복해요. 실제 섭취나 수행을 확인한 기록과 구분돼요."
+        self.fields["preset"].help_text = "저장한 양과 종류로 매번 기록해요. 자동 기록은 직접 남긴 기록과 따로 표시돼요."
 
     def clean(self):
         cleaned = super().clean()
@@ -38,10 +38,10 @@ class AutomaticBulkCorrectionForm(forms.Form):
     end = forms.DateField(label="종료일", widget=forms.DateInput(attrs={"type": "date"}))
     field = forms.ChoiceField(widget=forms.HiddenInput)
     new_value = forms.CharField(label="바꿀 값")
-    include_modified = forms.BooleanField(label="이미 개별 수정하거나 직접 확인한 회차도 포함", required=False)
-    update_future = forms.BooleanField(label="이 자동 기록의 앞으로 사용할 값도 함께 변경", required=False,
-                                      help_text="다른 루틴에서 쓰는 저장 설정에는 영향을 주지 않아요.")
-    reason = forms.CharField(label="수정 이유", max_length=300, initial="자동 기록 설정 오류 정정")
+    include_modified = forms.BooleanField(label="이미 따로 고쳤거나 직접 확인한 기록도 포함", required=False)
+    update_future = forms.BooleanField(label="앞으로 남길 자동 기록도 이 값으로 바꾸기", required=False,
+                                      help_text="다른 루틴의 저장 설정은 바뀌지 않아요.")
+    reason = forms.CharField(label="수정 이유", max_length=300, initial="자동 기록 값 바로잡기")
     request_token = forms.UUIDField(widget=forms.HiddenInput, initial=uuid.uuid4)
 
     def __init__(self, *args, member, rule, selected_field=None, **kwargs):
@@ -66,7 +66,7 @@ class AutomaticBulkCorrectionForm(forms.Form):
 
 
 class ConfirmAutomaticForm(forms.Form):
-    actual_at = forms.DateTimeField(label="직접 수행한 실제 시각", widget=forms.DateTimeInput(attrs={"type": "datetime-local"}))
+    actual_at = forms.DateTimeField(label="실제로 한 시각", widget=forms.DateTimeInput(attrs={"type": "datetime-local"}))
     version = forms.IntegerField(widget=forms.HiddenInput)
 
     @classmethod
@@ -81,7 +81,7 @@ class ConfirmAutomaticForm(forms.Form):
             initial["actual_at"] = at.strftime("%Y-%m-%dT%H:%M:%S")
         form = cls(data, initial=initial)
         form.zone, form.initial_instant = zone, at
-        form.fields["actual_at"].help_text = f"이 회차의 시간대는 {zone}예요."
+        form.fields["actual_at"].help_text = f"이 기록의 시간대는 {zone}예요."
         return form
 
     def full_clean(self):

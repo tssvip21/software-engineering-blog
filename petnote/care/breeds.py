@@ -103,19 +103,19 @@ def reference_for(room, latest_weight=None):
             and (not breed or (breed["species"] == room.species and not breed.get("reference")))):
         if room.species == "cat":
             result["frame_guide"] = _cat_frame_guide(room.size)
-            result["message"] = "품종별 자료가 없어 등록한 체격에 해당하는 국내 안내를 표시해요."
+            result["message"] = "품종 자료가 없어 체격 기준 국내 안내를 보여 드려요."
         elif room.species == "dog":
             band = {"small": "10 kg 미만", "medium": "10 kg 이상 25 kg 미만", "large": "25 kg 이상"}[room.size]
             result["frame_classification"] = {
                 "band": band, "source": "국립축산과학원 반려견 소개 · 미국수의학협회 자료",
                 "url": "https://www.nias.go.kr/companion/new_petBoard.do?cmCode=M170718155128718",
             }
-            result["message"] = "이 체격에 해당하는 성견들의 실측 평균·중앙값은 확인된 자료가 없어요."
+            result["message"] = "이 체격의 평균·중앙값 자료는 아직 없어요."
     if not breed or breed["species"] != room.species:
         return result
     result["breed"] = {field: breed[field] for field in ("key", "ko", "en", "species")}
     if getattr(room, "maturity", "") != "adult":
-        result["message"] = "이 자료는 성체 기준이에요. 성장 중이거나 성장 상태를 모르면 내 체중 기록의 변화를 확인해 주세요."
+        result["message"] = "성체 기준 자료예요. 아직 자라는 중이면 체중 기록의 변화를 봐 주세요."
         return result
     sex = getattr(room, "sex", "")
     observation = breed.get("observation")
@@ -142,7 +142,7 @@ def reference_for(room, latest_weight=None):
                   region_label="국내 자료" if ref.get("region") == "KR" else "해외 자료",
                   low=round(low, 3), high=round(high, 3),
                   sex_label=labels[groups[0]] if len(groups) == 1 else "성별 미상 · 암수 자료를 합친 범위",
-                  message="품종 안내에 실린 범위예요. 연구에서 측정한 평균이나 중앙값은 표본 수와 함께 따로 표시해요.")
+                  message="품종 안내에 실린 범위예요.")
     if latest_weight:
         kg = Decimal(str(latest_weight["value"]))
         result.update(value=round(kg, 3), date=latest_weight["date"],

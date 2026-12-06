@@ -48,7 +48,7 @@ class CadenceForm(forms.Form):
     title = forms.CharField(label="알림 이름 (선택)", max_length=80, required=False)
     interval = forms.IntegerField(label="반복 간격", min_value=1, max_value=366, widget=forms.NumberInput(attrs={"inputmode": "numeric", "placeholder": "직접 정해 주세요"}))
     unit = forms.ChoiceField(label="간격 단위", choices=[("days", "일"), ("weeks", "주"), ("months", "개월")])
-    first_due = forms.DateField(label="다음에 알려줄 날짜", widget=DateInput())
+    first_due = forms.DateField(label="다음 알림 날짜", widget=DateInput())
     active = forms.BooleanField(label="반복 알림 사용", required=False, initial=True)
     version = forms.IntegerField(widget=forms.HiddenInput, required=False, min_value=1)
 
@@ -71,7 +71,7 @@ class CadenceForm(forms.Form):
         super().__init__(*args, **kwargs)
         self.fields["activity"].choices = [("", "활동을 선택해 주세요")] + [(k, v[3]) for k, v in self.options.items()]
         self.fields["first_due"].help_text = "날짜나 간격을 바꾸면 여기서 정한 날짜부터 다시 알려드려요."
-        self.fields["interval"].help_text = "원하는 간격을 직접 정해 주세요. 완료한 날부터 다음 날짜를 잡아요. 의료적 권장 주기는 아니에요."
+        self.fields["interval"].help_text = "원하는 간격을 정해 주세요. 완료한 날부터 다음 날짜를 잡아요."
 
     def clean(self):
         data = super().clean()
@@ -195,7 +195,7 @@ def save(member, form, cadence_id=None):
     if cadence_id:
         same = same.exclude(pk=cadence_id)
     if same.exists():
-        raise ValidationError("이 활동의 반복 알림이 이미 있어요. 새로 만들지 말고 기존 알림을 바꿔 주세요.")
+        raise ValidationError("이 활동의 반복 알림이 이미 있어요. 기존 알림을 고쳐 주세요.")
     old_due = state(current, member.room)["next_due"] if cadence_id else None
     reset = not cadence_id or (key, field, value, data["interval"], data["unit"], data["first_due"]) != (
         current.module, current.variant_field, current.variant_value, current.interval, current.unit, old_due)
@@ -224,7 +224,7 @@ def snooze(member, cadence_id, version, until):
     if not today < until <= today + timedelta(days=366):
         raise ValidationError("내일부터 1년 안의 날짜를 선택해 주세요.")
     if not current.active or not member.room.module_settings.filter(key=current.module, enabled=True).exists():
-        raise ValidationError("이 기능이나 반복 알림을 사용하지 않는 상태예요. 사용하도록 바꾼 뒤 미뤄 주세요.")
+        raise ValidationError("꺼 둔 기능이나 알림이에요. 켠 뒤에 미뤄 주세요.")
     current.snoozed_until, current.snoozed_at = until, timezone.now()
     current.version += 1
     current.save(update_fields=["snoozed_until", "snoozed_at", "version"])

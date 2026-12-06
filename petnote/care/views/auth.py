@@ -27,7 +27,7 @@ def google_start(request):
     if request.user.is_authenticated:
         return redirect(reverse("home") + "#spaces")
     if settings.DEMO_MODE or not settings.GOOGLE_CONFIGURED:
-        messages.error(request, "구글 로그인 연결이 아직 준비되지 않았어요. 운영자의 설정이 필요해요.")
+        messages.error(request, "지금은 구글 로그인을 쓸 수 없어요.")
         return redirect("home")
     if not rate_limit(request, "google-start", 12, 60):
         return render(request, "care/error.html", {"title": "잠시 후 다시 시도해 주세요", "detail": "로그인 시도가 여러 번 이어졌어요. 잠시 후 다시 시도해 주세요."}, status=429)
@@ -80,7 +80,7 @@ def google_callback(request):
     if time.time() - attempt.get("created", 0) > 600 or not settings.GOOGLE_CONFIGURED:
         return render(request, "care/error.html", {"title": "로그인할 수 있는 시간이 지났어요", "detail": "처음 화면으로 돌아가 구글 로그인을 다시 눌러 주세요."}, status=400)
     if request.GET.get("error"):
-        messages.info(request, "로그인을 취소했어요. 게스트로 남긴 기록은 그대로예요.")
+        messages.info(request, "로그인을 취소했어요.")
         return redirect("home")
     code = request.GET.get("code", "")
     if not code or len(code) > 4096:
@@ -104,16 +104,16 @@ def google_callback(request):
             merge_guest_memberships(previous_guest, user)
         login(request, user, backend="django.contrib.auth.backends.ModelBackend")
         request.session.pop("guest_identity", None)
-        messages.success(request, "로그인했어요. 연결한 반려동물의 기록을 이어서 볼 수 있어요.")
+        messages.success(request, "로그인했어요.")
         return redirect(reverse("home") + "#spaces")
     except (ValueError, KeyError, TypeError):
-        return render(request, "care/error.html", {"title": "로그인하지 못했어요", "detail": "연결 상태를 확인하고 다시 로그인해 주세요. 계속 안 되면 운영자에게 알려 주세요. 기존 기록은 바뀌지 않았어요."}, status=400)
+        return render(request, "care/error.html", {"title": "로그인하지 못했어요", "detail": "연결을 확인하고 다시 로그인해 주세요. 계속 안 되면 운영자에게 알려 주세요."}, status=400)
 
 
 @require_POST
 def logout_view(request):
     logout(request)
-    messages.info(request, "로그아웃했어요. 게스트 기록을 계정에 연결했다면 그 계정으로 다시 로그인해 주세요.")
+    messages.info(request, "로그아웃했어요.")
     return redirect("home")
 
 
@@ -130,5 +130,5 @@ def demo_login(request):
         return render(request, "care/error.html", {"title": "시연 데이터를 준비해 주세요", "detail": "로컬 실행 스크립트를 --demo 옵션으로 다시 실행해 주세요."}, status=503)
     logout(request)
     login(request, user, backend="django.contrib.auth.backends.ModelBackend")
-    messages.info(request, "시연 계정으로 접속했어요. 실제 구글 인증을 거친 계정은 아니에요.")
+    messages.info(request, "시연 계정으로 들어왔어요.")
     return redirect(reverse("home") + "#spaces")

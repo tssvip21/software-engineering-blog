@@ -72,7 +72,7 @@
     const payload = new FormData(form);
     if (event.submitter?.name) payload.append(event.submitter.name, event.submitter.value);
     const status = form.querySelector(".save-status");
-    if (status) status.textContent = "저장 요청 중…";
+    if (status) status.textContent = "저장 중…";
     setBusy(form, true);
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 30000);
@@ -110,7 +110,7 @@
       dirtyForms.delete(form);
       initialize(document.getElementById("main"));
     } catch (_error) {
-      if (status) status.textContent = "저장 여부를 확인하지 못했어요. 입력은 남아 있으니 같은 화면에서 다시 저장해 주세요.";
+      if (status) status.textContent = "저장됐는지 확인하지 못했어요. 입력은 그대로 있으니 다시 저장해 주세요.";
       setBusy(form, false);
     } finally {
       clearTimeout(timeout);

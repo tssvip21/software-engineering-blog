@@ -54,4 +54,4 @@ def context_for(member, end_date=None):
     return {"insight":current,"snapshots":snapshots,"focus_metrics":focus,"analysis_metrics":metrics,
             "breed_reference":auxiliary,"body_reference":weight_stats.get("reference"),
             "analysis_method_version":current["version"],"dates":endpoints,"today":today,
-            "scope_note":"현재 참여 권한으로 볼 수 있는 완료 기록만 분석해요."}
+            "scope_note":"내가 볼 수 있는 완료 기록만 분석해요."}

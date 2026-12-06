@@ -34,14 +34,14 @@ def category_config(request, room_id, category):
         return JsonResponse(category_state(room, category))
     try:
         result = apply_category(member, category, load_json(request.body))
-        result["message"] = "선택한 기능을 적용했어요. 이전 기록은 그대로 남아 있어요."
+        result["message"] = "선택한 기능을 적용했어요."
         return JsonResponse(result)
     except services.Conflict as exc:
         return JsonResponse({"ok": False, "message": " ".join(exc.messages)}, status=409)
     except (ValueError, TypeError, ValidationError) as exc:
-        return JsonResponse({"ok": False, "message": " ".join(exc.messages) if isinstance(exc, ValidationError) else "선택 내용을 읽지 못했어요. 다시 확인해 주세요."}, status=400)
+        return JsonResponse({"ok": False, "message": " ".join(exc.messages) if isinstance(exc, ValidationError) else "선택을 읽지 못했어요. 다시 시도해 주세요."}, status=400)
     except OperationalError:
-        return JsonResponse({"ok": False, "message": "지금은 저장할 수 없어요. 선택은 유지했으니 잠시 후 다시 적용해 주세요."}, status=503)
+        return JsonResponse({"ok": False, "message": "지금은 저장할 수 없어요. 잠시 후 다시 적용해 주세요."}, status=503)
 
 
 @require_GET

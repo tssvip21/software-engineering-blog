@@ -383,11 +383,11 @@ def quantitative_facts(ctx):
     for a in ctx.actual_window:
         p = a.payload
         if a.module == "play":
-            responses[("reaction", str(p.get("kind") or "종류 미기록"))].append(a)
+            responses[("reaction", str(p.get("kind") or "종류 없음"))].append(a)
         elif a.module == "training" and str(p.get("skill") or "").strip():
             responses[("training", str(p["skill"]).strip())].append(a)
         elif a.module == "environment":
-            environments[(p.get("metric"), str(p.get("location") or "위치 미기록"))].append(a)
+            environments[(p.get("metric"), str(p.get("location") or "위치 없음"))].append(a)
     for (family, task), rows in sorted(responses.items()):
         days = defaultdict(list)
         missing = 0
@@ -469,12 +469,12 @@ def balance_card(ctx):
         state, change = "ready", "구성 변화"
     elif changed:
         pieces = [f["label"] + (" 증가" if f["direction"] == "increase" else " 감소") for f in changed[:2]]
-        summary = " · ".join(pieces) + ". 같은 단위와 기록일 기준의 비교예요."
+        summary = " · ".join(pieces) + "."
         state, change = ("ready" if all(f["sufficient"] for f in changed) else "partial"), "양의 변화"
     elif any(f["comparable"] for f in facts):
         summary, state, change = "비교 가능한 기록의 양은 이전과 같아요.", "unchanged", "변화 없음"
     elif facts:
-        summary, state, change = "확인된 기록을 보여줘요. 한쪽 자료나 기록 종류가 달라 전체 변화를 판단하지 않아요.", "partial", "비교 범위 확인"
+        summary, state, change = "한쪽 기간의 자료가 없거나 기록 종류가 달라 변화를 비교하지 않았어요.", "partial", "비교 범위 확인"
     else:
         summary, state, change = "제공량이나 실제 활동 시간이 기록되면 서로의 변화를 함께 볼 수 있어요.", "insufficient", "자료 부족"
     primary = activity if activity and activity["recent"]["value"] is not None else next((f for f in displayed if f["recent"]["value"] is not None), None)
@@ -500,15 +500,15 @@ def balance_card(ctx):
         offered, eaten, left = (paired[k] for k in ("offered", "eaten", "left"))
         if left["direction"] == "increase" and offered["direction"] == "increase" and eaten["direction"] == "unchanged":
             ctx.suggest("review_food_portion_" + module,
-                        "먹은 양은 같은데 더 제공해 남긴 양이 늘었어요. 해당 급여 설정의 제공량이 바뀌었는지 확인해 주세요.",
+                        "먹은 양은 같은데 더 많이 줘서 남긴 양이 늘었어요. 급여 설정의 양이 바뀌었는지 확인해 보세요.",
                         left["ids"], ("balance", "weight"), priority=2)
         elif left["direction"] == "increase" and offered["direction"] == "unchanged" and eaten["direction"] == "decrease":
             ctx.suggest("review_intake_" + module,
-                        "제공량은 같은데 확인한 섭취량이 줄었어요. 먹은 양이 줄기 시작한 날짜의 식욕·배변 메모를 함께 확인해 주세요.",
+                        "준 양은 같은데 먹은 양이 줄었어요. 줄기 시작한 날의 식욕·배변 기록을 함께 봐 주세요.",
                         left["ids"], ("balance", "condition"), priority=1)
         elif offered["direction"] in ("increase", "decrease") and eaten["direction"] in ("increase", "decrease") and offered["direction"] != eaten["direction"]:
             ctx.suggest("review_intake_" + module,
-                        "제공량과 실제 먹은 양이 서로 다른 방향으로 바뀌었어요. 제공 설정과 실제 섭취 기록을 구분해 확인해 주세요.",
+                        "준 양과 먹은 양이 서로 다르게 바뀌었어요. 급여 설정과 먹은 양 기록을 함께 봐 주세요.",
                         offered["ids"] + eaten["ids"], ("balance", "condition"), kind="conflict", priority=0)
             out["changes"].append("conflict")
     return out
@@ -516,7 +516,7 @@ def balance_card(ctx):
 
 def weight_card(ctx, benchmarks=None):
     if "weight" not in ctx.enabled:
-        return ctx.card("weight", "체중 변화", summary="체중 모듈을 사용하면 측정한 체중을 비교할 수 있어요.")
+        return ctx.card("weight", "체중 변화", summary="체중 기능을 켜면 체중 변화를 볼 수 있어요.")
     values, scored = weight_observations(ctx.actual)
     if benchmarks is None:
         benchmarks, _ = weight_benchmarks(ctx.room, values, scored, ctx.start, ctx.end)
@@ -557,7 +557,7 @@ def weight_card(ctx, benchmarks=None):
                 if all(v is not None for v in numbers):
                     breakdown.append({"label": "두 측정 사이 " + MODULES[module].name + " " + basis,
                                       "value": compact(sum(numbers, ZERO)), "unit": "g",
-                                      "change": "관련 기록 · 원인 판단 아님", "state": "context"})
+                                      "change": "관련 기록", "state": "context"})
                     ids += [str(a.pk) for a in selected]
         activity_intervals, activity_ids = [], []
         for a in ctx.actual:
@@ -576,7 +576,7 @@ def weight_card(ctx, benchmarks=None):
                               "unit": "분", "change": "실제 시각을 확인한 구간", "state": "context"})
             ids += activity_ids
     else:
-        summary += " 한 번의 측정으로 변화 방향을 정하지 않아요."
+        summary += " 측정이 한 번뿐이라 아직 변화를 알 수 없어요."
     state = "unchanged" if trend == "unchanged" else "ready" if len(values) >= 3 else "partial"
     out = ctx.card("weight", "체중 변화", ids=ids,
                    series=[point(ctx.day(a), v, [str(a.pk)], group="weight", unit="kg") for a, v in chart_values],
@@ -592,7 +592,7 @@ def weight_card(ctx, benchmarks=None):
     three_day_direction = benchmarks["recent_change"]["three_day_direction"]
     if three_day_direction in ("increase", "decrease") and ctx.day(latest) >= ctx.start:
         ctx.suggest("review_weight_measurements",
-                    "체중이 여러 측정에서 " + ("늘었어요." if three_day_direction == "increase" else "줄었어요.") + " 측정 조건이 같았는지 확인하고, 그 사이 급여·활동 기록을 함께 살펴봐 주세요.",
+                    "체중이 여러 측정에서 " + ("늘었어요." if three_day_direction == "increase" else "줄었어요.") + " 그 사이 급여·활동 기록을 함께 살펴보세요.",
                     [entry["id"] for entry in benchmarks["recent_measurements"]], ("weight", "balance"), priority=4)
     return out
 
@@ -642,7 +642,7 @@ def timing_card(ctx):
     changed = [f for f in facts if f["comparable"] and f["direction"] != "unchanged"]
     spread_changed = [f for f in facts if f["comparable"] and f["spread_change"] != "unchanged"]
     if changed:
-        summary = " · ".join(f["label"].replace(" 첫 기록", "") + (" 늦어짐" if f["direction"] == "later" else "빨라짐") for f in changed[:2]) + ". 양의 변화와 따로 읽는 시간 변화예요."
+        summary = " · ".join(f["label"].replace(" 첫 기록", "") + (" 늦어짐" if f["direction"] == "later" else "빨라짐") for f in changed[:2]) + "."
         lead, state, change = changed[0], "ready" if all(f["sufficient"] for f in changed) else "partial", "시간대 이동"
     elif spread_changed:
         lead, state, change = spread_changed[0], "partial", "시각 편차 변화"
@@ -656,7 +656,7 @@ def timing_card(ctx):
         state, change, summary = "unchanged", "시간대 유지", "비교 가능한 첫 기록의 시간대는 같아요."
     else:
         lead = next((f for f in facts if f["recent"]["value"] is not None), None)
-        state, change, summary = "partial" if facts else "insufficient", "비교 자료 부족", "실제 시각이 확인되는 첫 기록을 보여줘요. 기록하지 않은 끼니·활동의 시각은 알 수 없어요."
+        state, change, summary = "partial" if facts else "insufficient", "비교 자료 부족", "시각이 적힌 첫 기록을 기준으로 해요."
     breakdown = []
     for f in facts:
         breakdown.append({"label": f["label"], "value": clock_text(f["recent"]["value"]) if f["recent"]["value"] is not None else "—",
@@ -677,7 +677,7 @@ def timing_card(ctx):
     shifting = [f for f in changed if f["sufficient"] and f.get("spread_change") == "increase"]
     if len(shifting) >= 2 and len({f["direction"] for f in shifting}) == 1:
         names = "·".join(f["label"].replace(" 첫 기록", "") for f in shifting[:2])
-        ctx.suggest("review_routine_timing", names + "의 첫 기록 시간대가 함께 바뀌고 시각 편차도 커졌어요. 생활 시간이 바뀐 것인지, 기록 시각이 달라진 것인지 확인해 주세요.",
+        ctx.suggest("review_routine_timing", names + "의 첫 기록 시간대가 바뀌고 시각도 들쭉날쭉해졌어요. 생활 리듬이 바뀌었는지 살펴보세요.",
                     [i for f in shifting for i in f["ids"]], ("pattern",), priority=5)
     return out
 
@@ -752,22 +752,22 @@ def condition_card(ctx):
     ids = unique(i for f in facts + supplemental for i in f["ids"]) + [str(a.pk) for a in notes]
     if changed_dates:
         value_text, unit, state = str(len(changed_dates)), "일", "partial" if conflicts else "ready"
-        summary = f"상태를 확인한 {len(known_dates)}일 중 {len(changed_dates)}일에 평소와 다른 관찰이 있어요. 같은 증상이나 연속 지속으로 단정하지 않아요."
+        summary = f"상태를 확인한 {len(known_dates)}일 중 {len(changed_dates)}일에 평소와 다른 관찰이 있어요."
     elif known_dates:
         value_text, unit, state = "0", "일", "unchanged"
-        summary = f"상태를 확인한 {len(known_dates)}일의 기록에는 평소와 다른 표시가 없어요. 관찰하지 않은 날의 상태는 알 수 없어요."
+        summary = f"상태를 확인한 {len(known_dates)}일의 기록에는 평소와 다른 표시가 없어요."
     elif response_changes:
         value_text, unit, state = "반응 변화", "", "partial"
-        summary = "같은 놀이·훈련의 기록된 반응이 달라졌어요. 참여·수행 기록이며 건강 상태 판정은 아니에요."
+        summary = "같은 놀이·훈련에서 반응이 달라졌어요."
     elif recent_notes:
         value_text, unit, state = str(len(recent_notes)), "건", "partial"
-        summary = "직접 남긴 메모·털갈이 관찰을 날짜와 함께 보여줘요. 원문을 증상으로 자동 분류하지 않아요."
+        summary = "직접 남긴 메모와 털갈이 관찰을 날짜순으로 보여 드려요."
     elif supplemental:
         value_text, unit, state = "관련 기록", "", "partial"
-        summary = "확인된 활동 반응이나 환경 측정이 있어요. 몸 상태를 직접 관찰한 기록과 구분해 보여줘요."
+        summary = "활동 반응이나 환경 측정 기록이 있어요."
     else:
         value_text, unit, state = "—", "", "insufficient"
-        summary = "상태를 확인한 관찰이 없어요. 미상이나 미기록을 정상으로 판단하지 않아요."
+        summary = "상태를 확인한 기록이 없어요."
     events = [{"date": ctx.day(a).isoformat(), "label": str(a.payload.get("detail") or a.note or MODULES[a.module].name)[:180],
                "ids": [str(a.pk)], "module": a.module} for a in recent_notes]
     series = [point(day, len({ctx.by_id[i].module + ":" + str(ctx.by_id[i].payload.get("category") or ctx.by_id[i].payload.get("kind")) for i in daily_changed.get(day, ())}),
@@ -787,10 +787,10 @@ def condition_card(ctx):
     out["changes"] = ["conflict"] if conflicts else unique((["repeated"] if len(changed_dates) >= 2 else []) +
         [f["direction"] for f in shifts] + (["response"] if response_changes else [])) or (["observation"] if ids else ["insufficient"])
     if conflicts:
-        ctx.suggest("review_observation", "같은 날 같은 항목의 관찰이 엇갈려요. 각각의 기록 시각과 내용을 함께 확인해 주세요.", conflicts, ("condition", "care"), kind="conflict", priority=0)
+        ctx.suggest("review_observation", "같은 날 같은 항목의 관찰이 서로 달라요. 기록 시각과 내용을 확인해 보세요.", conflicts, ("condition", "care"), kind="conflict", priority=0)
     elif len(changed_dates) >= 2:
         repeated_ids = unique(i for day in changed_dates for i in daily_changed[day])
-        ctx.suggest("review_observation", "평소와 다른 관찰이 여러 날짜에 남았어요. 같은 내용이 반복됐는지 원문과 그날의 급여·활동 기록을 함께 확인해 주세요.",
+        ctx.suggest("review_observation", "평소와 다른 관찰이 여러 날 있어요. 그날의 급여·활동 기록과 함께 살펴보세요.",
                     repeated_ids, ("condition", "care"), priority=3)
     return out
 
@@ -819,7 +819,7 @@ def care_card(ctx):
     timeline = [{"date": ctx.day(a).isoformat(), "label": str(a.payload.get("routine_title") or a.payload.get("detail") or a.note or MODULES[a.module].name)[:150],
                  "kind": k, "ids": [str(a.pk)], "module": a.module} for a, k in events]
     if not events:
-        return ctx.card("care", "돌봄 변화", summary="확인된 돌봄·변경 사건이 없어요. 전후 변화를 임의로 만들지 않아요.", kind="timeline")
+        return ctx.card("care", "돌봄 변화", summary="비교할 돌봄 변화가 없어요.", kind="timeline")
     order = {"food_change": 0, "environment_change": 0, "care_change": 0, "growth": 0,
              "veterinary": 1, "medication": 2, "hygiene": 3, "cleaning": 3}
     selected, kind = min(events, key=lambda x: (order[x[1]], -x[0].occurred_at.timestamp()))
@@ -858,10 +858,10 @@ def care_card(ctx):
     usable = [f for f in paired if f["comparable"]]
     if usable:
         changed = [f for f in usable if f["direction"] != "unchanged"]
-        summary = f"{event_day.strftime('%m.%d')} 돌봄 전후 " + (" · ".join(f["label"] + (" 증가" if f["direction"] == "increase" else " 감소") for f in changed[:2]) if changed else "비교 가능한 값은 같아요") + ". 시간상 전후 관계이며 효과를 뜻하지 않아요."
+        summary = f"{event_day.strftime('%m.%d')} 돌봄 전후 " + (" · ".join(f["label"] + (" 증가" if f["direction"] == "increase" else " 감소") for f in changed[:2]) if changed else "비교 가능한 값은 같아요") + "."
         state, change = "ready" if all(f["sufficient"] for f in usable) else "partial", "전후 변화" if changed else "전후 값 유지"
     else:
-        summary = f"{event_day.strftime('%m.%d')} 실제 돌봄 이력이 있어요. 전후의 같은 기준 관찰이 부족해 경과 판단은 보류해요."
+        summary = f"{event_day.strftime('%m.%d')} 돌봄 기록이 있어요. 전후 기록이 부족해 아직 비교할 수 없어요."
         state, change = "partial", "실제 이력"
     for f in paired:
         ids += f["ids"]
@@ -877,7 +877,7 @@ def care_card(ctx):
     repeated_after = [f for f in usable if f["family"] == "condition" and f["sufficient"] and f["direction"] == "increase"
                       and sum(p["value"] > 0 for p in f["recent"]["points"]) >= 2]
     if repeated_after:
-        ctx.suggest("review_observation", f"{event_day.strftime('%m.%d')} 돌봄 뒤 평소와 다른 관찰이 여러 날짜에 있어요. 돌봄 이력과 관찰 원문을 함께 확인해 주세요.",
+        ctx.suggest("review_observation", f"{event_day.strftime('%m.%d')} 돌봄 뒤 평소와 다른 관찰이 여러 날 있어요. 돌봄 기록과 함께 살펴보세요.",
                     [str(selected.pk)] + [i for f in repeated_after for i in f["ids"]], ("care", "condition"), priority=2)
     return out
 

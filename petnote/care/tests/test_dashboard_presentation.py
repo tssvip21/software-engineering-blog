@@ -56,7 +56,7 @@ class DashboardValuesTests(CareCase):
         self.make("meal", product=str(self.product.pk), quantity="100", consumed="50")
         tile = self.tile("meal")
         self.assertEqual(tile["value"], "기준별 표시")
-        self.assertIn("합치지", tile["caption"])
+        self.assertIn("따로", tile["caption"])
         self.assertEqual({v["value"] for v in tile["secondary"]}, {"190", "380"})
 
     def test_partial_energy_discloses_unknown_records(self):
@@ -64,13 +64,13 @@ class DashboardValuesTests(CareCase):
         self.make("meal", food_name="열량 모르는 먹이", quantity="20")
         tile = self.tile("meal")
         self.assertEqual(tile["value"], "380")
-        self.assertIn("열량 미확인 1건", tile["caption"])
+        self.assertIn("열량 모름 1건", tile["caption"])
 
     def test_unknown_food_energy_uses_record_count_not_invented_calories(self):
         self.quick("meal", quantity="", product="", food_name="")
         tile = self.tile("meal")
         self.assertEqual((tile["value"], tile["unit"]), ("1", "건"))
-        self.assertIn("열량 미확인", tile["caption"])
+        self.assertIn("열량 모름", tile["caption"])
 
     def test_water_replacement_is_not_intake(self):
         self.make("water", kind="replace", amount="500")
@@ -89,14 +89,14 @@ class DashboardValuesTests(CareCase):
         self.quick("play", kind="", minutes="")
         tile = self.tile("play")
         self.assertEqual((tile["value"], tile["unit"]), ("1", "건"))
-        self.assertIn("시간 미입력", tile["caption"])
+        self.assertIn("시간 없음", tile["caption"])
 
     def test_known_time_and_unknown_time_stay_distinct(self):
         self.make("play", minutes="15")
         self.quick("play", kind="", minutes="")
         tile = self.tile("play")
         self.assertEqual((tile["value"], tile["unit"]), ("15", "분"))
-        self.assertIn("시간 미입력 1건", tile["caption"])
+        self.assertIn("시간 없음 1건", tile["caption"])
 
     def test_previous_weight_has_its_actual_measurement_date(self):
         yesterday = timezone.localtime() - timedelta(days=1)

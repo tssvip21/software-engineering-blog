@@ -37,7 +37,7 @@ def create_invitation(member, hours, max_uses, *, request_token=None):
         receipt = ActionReceipt.objects.filter(room=member.room, token=request_token).first()
         if receipt:
             if not receipt.matches(member, "invite.create", digest):
-                raise Conflict("같은 요청 번호로 이미 다른 작업을 처리했어요.")
+                raise Conflict("이미 처리한 요청이에요. 새로고침해 주세요.")
             return get_object_or_404(Invitation, room=member.room, pk=receipt.result["id"]), None
     token = secrets.token_urlsafe(32)
     invite = Invitation.objects.create(room=member.room, created_by=member, token_hash=hashlib.sha256(token.encode()).hexdigest(), expires_at=timezone.now() + timedelta(hours=hours), max_uses=max_uses)
@@ -62,7 +62,7 @@ def get_invitation(token, lock=False, *, allow_exhausted=False):
             invite = qs.select_for_update().filter(pk=invite.pk).first()
     if (invite is None or invite.revoked or invite.expires_at <= timezone.now() or invite.room.archived_at
             or (not allow_exhausted and invite.uses >= invite.max_uses)):
-        raise ValidationError("기간이 지났거나 사용을 중단한 초대예요. 방장에게 새 링크를 요청해 주세요.")
+        raise ValidationError("만료됐거나 중단된 초대예요. 방장에게 새 링크를 받아 주세요.")
     return invite
 
 
@@ -154,7 +154,7 @@ def leave_room(member):
         raise PermissionDenied()
     member = fresh_member(member)
     if member.role == "owner":
-        raise ValidationError("방장은 바로 나갈 수 없어요. 더 이상 사용하지 않으면 공간 설정에서 보관해 주세요.")
+        raise ValidationError("방장은 공간을 나갈 수 없어요. 더 쓰지 않으면 공간 관리에서 보관해 주세요.")
     member.active = False
     member.role = "guest"
     member.save(update_fields=["active", "role"])

@@ -25,7 +25,7 @@
     {% with guide=benchmarks.external.frame_guide %}
       {% if guide %}
         <p>국내 체격 안내 · {{ guide.group_label }} <strong>{{ guide.low_text }}–{{ guide.high_text }} kg</strong></p>
-        <p>체격을 설명하는 안내 범위예요. 이 자료에는 조사 개체 수와 평균·중앙값이 제시되어 있지 않아요.</p>
+        <p>체격을 설명하는 안내 범위예요. 평균이나 중앙값은 나와 있지 않아요.</p>
         <p><a href="{{ guide.url }}" target="_blank" rel="noopener noreferrer">{{ guide.source }}</a>{% if guide.checked %} · 확인 {{ guide.checked }}{% endif %}</p>
       {% endif %}
     {% endwith %}

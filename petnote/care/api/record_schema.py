@@ -30,7 +30,7 @@ def require_create(member, module):
         raise Http404()
     services.require_module(member, module)
     if not any(s.key == module and s.enabled for s in services.read_module_settings(member.room)):
-        raise services.Conflict('현재 사용 중인 모듈을 선택해 주세요.')
+        raise services.Conflict('사용 중인 기능을 선택해 주세요.')
 
 
 def require_edit(member, row):

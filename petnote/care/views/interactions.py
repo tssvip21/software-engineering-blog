@@ -79,9 +79,9 @@ def save_quick(member, module, form, activity=None):
             if (not cadence.active and activity is None) or cadence.version != data.get("cadence_version"):
                 raise services.Conflict("반복 알림이 바뀌어 저장하지 않았어요. 최신 내용을 먼저 확인해 주세요.")
             if activity is None and not cadences.state(cadence, member.room)["due"]:
-                raise services.Conflict("이미 완료했거나 미룬 알림이에요. 별개의 활동은 돌봄 기능에서 새로 기록해 주세요.")
+                raise services.Conflict("이미 완료했거나 미룬 알림이에요. 새 활동은 돌봄 기능에서 기록해 주세요.")
             if activity is None and Activity.objects.filter(room=member.room, module=module, status="active", voided=False, payload___cadence_id=str(cadence.pk)).exists():
-                raise services.Conflict("이 활동은 이미 진행 중이에요. 오늘 화면에서 진행 기록을 종료해 주세요.")
+                raise services.Conflict("이미 진행 중인 활동이에요. 오늘 화면에서 끝내 주세요.")
         form.cadence_marker = str(cadence.pk)
     record, changed = services.save_activity(member, module, form, activity.pk if activity else None)
     if cadence and changed and record.status == "done":
@@ -97,7 +97,7 @@ def quick_record(request, room_id, module=None, activity_id=None):
     if activity:
         module = activity.module
         if not services.can_edit_record(member, activity):
-            raise PermissionDenied("자신이 작성한 기록만 바꿀 수 있어요.")
+            raise PermissionDenied("내가 남긴 기록만 고칠 수 있어요.")
         if activity.voided:
             return fail_json("이미 취소한 기록이에요.", 409) if wants_fragment(request) else redirect("record_detail", room_id=room.pk, activity_id=activity.pk)
     try:
@@ -170,14 +170,14 @@ def quick_record(request, room_id, module=None, activity_id=None):
         form.fields["eggs"].widget = forms.HiddenInput()
     if module == "sleep" and not activity:
         form.fields["occurred_at"].label = "확인을 마친 시각"
-        form.fields["occurred_at"].help_text = "이 시각에서 입력한 시간만큼 앞선 때부터 수면·휴식을 기록해요."
+        form.fields["occurred_at"].help_text = "이 시각에서 입력한 시간만큼 거슬러 기록해요."
     status = 200
     if request.method == "POST":
         status = 422
         if form.is_valid():
             try:
                 record, changed = save_quick(member, module, form, activity)
-                text = ("산책을 시작했어요." if module == "walk" and record.status == "active" else MODULES[module].name + " 기록을 저장했어요.") if changed else "이미 저장한 기록이에요. 중복으로 추가하지 않았어요."
+                text = ("산책을 시작했어요." if module == "walk" and record.status == "active" else MODULES[module].name + " 기록을 저장했어요.") if changed else "이미 저장한 기록이에요."
                 if wants_fragment(request):
                     return JsonResponse({"ok": True, "id": str(record.pk), "version": record.version, "message": text,
                                          "url": reverse("record_detail", args=[room.pk, record.pk]),
@@ -189,7 +189,7 @@ def quick_record(request, room_id, module=None, activity_id=None):
                 form.add_error(None, " ".join(exc.messages))
                 status = 409 if isinstance(exc, services.Conflict) else 422
             except OperationalError:
-                form.add_error(None, "지금은 저장할 수 없어요. 입력한 내용은 남아 있으니 같은 화면에서 다시 저장해 주세요.")
+                form.add_error(None, "지금은 저장할 수 없어요. 다시 저장해 주세요.")
                 status = 503
     core = [form[key] for key in CORE_FIELDS[module] if key in form.fields and not form[key].is_hidden]
     core_names = {field.name for field in core}
@@ -222,7 +222,7 @@ def quick_undo(request, room_id, activity_id):
         services.cancel_activity(member, activity_id, version, "빠른 기록 실행 취소")
     except (ValueError, ValidationError) as exc:
         return fail_json(exc if isinstance(exc, ValidationError) else "기록 버전을 확인해 주세요.", 409)
-    return JsonResponse({"ok": True, "message": "기록을 취소했어요. 통계와 반복 알림에도 반영했어요."})
+    return JsonResponse({"ok": True, "message": "기록을 취소했어요."})
 
 
 @require_http_methods(["GET", "POST"])
@@ -238,9 +238,9 @@ def module_config(request, room_id):
     except services.Conflict as exc:
         return fail_json(exc, 409)
     except (ValueError, TypeError, ValidationError):
-        return fail_json("기능 설정값을 확인해 주세요. 저장하지 않았어요.", 400)
+        return fail_json("기능 설정을 확인해 주세요.", 400)
     except OperationalError:
-        return fail_json("지금은 설정을 저장할 수 없어요. 선택한 기능은 화면에 남아 있어요.", 503)
+        return fail_json("지금은 설정을 저장할 수 없어요. 잠시 후 다시 시도해 주세요.", 503)
 
 
 @require_http_methods(["GET", "POST"])
@@ -254,13 +254,13 @@ def cadence_edit(request, room_id, cadence_id=None):
     if request.method == "POST" and form.is_valid():
         try:
             cadences.save(member, form, cadence_id)
-            messages.success(request, "반복 알림를 저장했어요. 기록은 그대로 유지돼요.")
+            messages.success(request, "반복 알림을 저장했어요.")
             return redirect("cadence_list", room_id=room.pk)
         except ValidationError as exc:
             form.add_error(None, " ".join(exc.messages))
             status = 409 if isinstance(exc, services.Conflict) else 422
         except OperationalError:
-            form.add_error(None, "지금은 저장할 수 없어요. 입력한 내용은 남아 있으니 다시 저장해 주세요.")
+            form.add_error(None, "지금은 저장할 수 없어요. 다시 저장해 주세요.")
             status = 503
     return render(request, "care/form.html", {"title": "반복 알림 수정" if instance else "반복 알림 추가", "intro": "양치와 목욕처럼 같은 기능 안의 활동도 각각 간격을 정할 수 있어요.",
                   "form": form, "submit_label": "알림 저장", "back_url": reverse("cadence_list", args=[room.pk]), "active_tab": "routines"}, status=status)

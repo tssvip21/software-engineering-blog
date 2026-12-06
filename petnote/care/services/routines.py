@@ -58,9 +58,9 @@ def require_routine_slot(member, item_id, day, module):
             day.weekday() not in snap["weekdays"] or not any(i["id"] == str(item.pk) for i in snap["items"])):
         raise ValidationError("선택한 날짜에는 이 루틴이 없어요. 날짜를 다시 골라 주세요.")
     if scheduled_instant(day, time.fromisoformat(snap["at"]), ZoneInfo(member.room.timezone)) is None:
-        raise ValidationError("방 시간대가 바뀌는 날이라 이 시각에는 일정이 없어요.")
+        raise ValidationError("서머타임이 바뀌는 날이라 이 시각에는 일정이 없어요.")
     if not module_enabled_on(member.room, module, day):
-        raise ValidationError("이 활동의 기능을 사용하지 않아 루틴도 잠시 멈췄어요.")
+        raise ValidationError("이 활동의 기능을 꺼서 루틴도 멈췄어요.")
     return item
 
 

@@ -41,9 +41,9 @@ def record_form_view(request, room, member, module, activity=None):
     except ValidationError as exc:
         return error(request, "사용하지 않는 기능이에요", " ".join(exc.messages), 409)
     if activity and not services.can_edit_record(member, activity):
-        raise PermissionDenied("자신의 기록만 수정할 수 있어요.")
+        raise PermissionDenied("내가 남긴 기록만 고칠 수 있어요.")
     if activity and activity.voided:
-        return error(request, "취소한 기록이에요", "기존 이력은 상세 화면에서 확인하고, 필요한 경우 새로 기록해 주세요.", 409)
+        return error(request, "취소한 기록이에요", "필요하면 새로 기록해 주세요.", 409)
     initial = {}
     if request.method == "GET":
         if request.GET.get("routine_item"):
@@ -67,13 +67,13 @@ def record_form_view(request, room, member, module, activity=None):
             record, changed = services.save_activity(member, module, form, activity.pk if activity else None)
             if ui_forms.in_dialog(request):
                 return ui_forms.saved(request,"기록을 저장했어요." if changed else "이미 저장된 기록이에요.",reverse("record_detail",args=[room.pk,record.pk]),id=str(record.pk),changed=changed)
-            messages.success(request, "기록을 저장했어요." if changed else "이미 저장한 기록이에요. 같은 기록을 다시 만들지 않았어요.")
+            messages.success(request, "기록을 저장했어요." if changed else "이미 저장한 기록이에요.")
             return redirect(with_return(reverse("record_detail", args=[room.pk, record.pk]), record_return(request, room)))
         except ValidationError as exc:
             add_form_error(form, exc)
             status = 409 if isinstance(exc, services.Conflict) else 400
         except OperationalError:
-            form.add_error(None, "지금은 기록을 저장할 수 없어요. 입력은 유지했으니 잠시 후 다시 저장해 주세요.")
+            form.add_error(None, "지금은 기록을 저장할 수 없어요. 잠시 후 다시 저장해 주세요.")
             status = 503
     return ui_forms.render_input(request, "care/record_form.html", {"title": MODULES[module].name + (" 기록 수정" if activity else " 기록"), "form": form,
                   "spec": MODULES[module], "activity": activity, "active_tab": "modules", "return_to": record_return(request, room), "back_url": with_return(reverse("record_detail", args=[room.pk, activity.pk]), record_return(request, room)) if activity else reverse("module", args=[room.pk, module])}, status=status)
@@ -111,7 +111,7 @@ def record_cancel(request, room_id, activity_id):
     if form.is_valid():
         try:
             services.cancel_activity(member, activity.pk, form.cleaned_data["version"], form.cleaned_data["reason"])
-            messages.success(request, "기록을 취소했어요. 통계에는 포함하지 않고 수정 이력은 남겨요.")
+            messages.success(request, "기록을 취소했어요. 통계에서 빠져요.")
             return redirect(with_return(reverse("record_detail", args=[room.pk, activity.pk]), record_return(request, room)))
         except ValidationError as exc:
             add_form_error(form, exc)

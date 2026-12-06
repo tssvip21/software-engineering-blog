@@ -108,7 +108,7 @@ def _invitation_token(payload):
 @endpoint("POST")
 def preview_invitation(request):
     if not services.rate_limit(request, "invite-preview", 30, 60):
-        raise ApiProblem(429, "rate_limited", "초대 확인이 많아요. 잠시 후 다시 시도해 주세요.")
+        raise ApiProblem(429, "rate_limited", "요청이 많아요. 잠시 후 다시 시도해 주세요.")
     try:
         invite = services.get_invitation(_invitation_token(request.api_data))
     except ValidationError:

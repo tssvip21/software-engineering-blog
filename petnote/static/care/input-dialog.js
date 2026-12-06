@@ -40,10 +40,10 @@
     dialog.close();dirty=false;frozenBody=null;uncertain=false;content.replaceChildren();focusBack();
   }
   function requestClose() {
-    if(saving){status('저장 결과를 확인하고 있어요. 입력은 유지돼요.');return;}
+    if(saving){status('저장 결과를 확인하고 있어요.');return;}
     if(dirty||uncertain){
       const panel=content.querySelector('[data-input-discard]');
-      if(panel){lastField=document.activeElement;panel.hidden=false;panel.querySelector('p').textContent=uncertain?'저장 응답을 확인하지 못했어요. 먼저 저장 결과를 확인하는 것이 좋아요.':'저장하지 않은 입력이 있어요.';panel.querySelector('[data-input-continue]').focus();return;}
+      if(panel){lastField=document.activeElement;panel.hidden=false;panel.querySelector('p').textContent=uncertain?'저장됐는지 확인하지 못했어요. 저장 결과를 먼저 확인해 주세요.':'저장하지 않은 입력이 있어요.';panel.querySelector('[data-input-continue]').focus();return;}
     }
     close();
   }
@@ -68,14 +68,14 @@
     try {
       const response=await fetch(currentURL,{credentials:'same-origin',cache:'no-store',headers:{'X-Taily-Dialog':'1'},signal:loadController.signal});
       if(generation!==loadGeneration)return;
-      if((!response.ok && response.status!==409) || response.headers.get('X-Taily-Fragment')!=='input-form')throw new Error(response.status===403?'입력 권한이 없거나 세션이 바뀌었어요.':'입력창을 불러오지 못했어요. 다시 시도해 주세요.');
+      if((!response.ok && response.status!==409) || response.headers.get('X-Taily-Fragment')!=='input-form')throw new Error(response.status===403?'권한이 없거나 로그인 상태가 바뀌었어요.':'입력창을 불러오지 못했어요. 다시 시도해 주세요.');
       const html=await response.text();
       if(generation!==loadGeneration)return;
       install(html,true);
     } catch(error) {
       if(generation!==loadGeneration)return;
-      content.innerHTML='<div data-input-load-error><h2 id="input-dialog-title" tabindex="-1">입력창을 열지 못했어요</h2><p role="alert"></p><div class="row-actions"><button type="button" class="button secondary" data-input-retry>다시 불러오기</button><a class="quiet-link" data-input-fallback>별도 화면에서 열기</a></div></div>';
-      content.querySelector('[role="alert"]').textContent=error.name==='AbortError'?'응답이 늦어요. 현재 화면은 유지했어요.':error instanceof TypeError?'연결을 확인한 뒤 다시 불러와 주세요. 현재 화면은 유지했어요.':error.message;
+      content.innerHTML='<div data-input-load-error><h2 id="input-dialog-title" tabindex="-1">입력창을 열지 못했어요</h2><p role="alert"></p><div class="row-actions"><button type="button" class="button secondary" data-input-retry>다시 불러오기</button><a class="quiet-link" data-input-fallback>새 화면에서 열기</a></div></div>';
+      content.querySelector('[role="alert"]').textContent=error.name==='AbortError'?'응답이 늦어지고 있어요. 다시 시도해 주세요.':error instanceof TypeError?'연결을 확인한 뒤 다시 불러와 주세요.':error.message;
       content.querySelector('[data-input-fallback]').href=currentURL;
       content.querySelector('h2').focus();
     } finally {clearTimeout(timeout);if(controller===loadController)controller=null;}
@@ -88,7 +88,7 @@
     if(saving)return;
     setOrder(node);
     if(!frozenBody){frozenBody=new FormData(node);if(submitter?.name)frozenBody.set(submitter.name,submitter.value);}
-    saving=true;lock(true,true);status(uncertain?'앞서 보낸 저장 결과를 확인 중…':'저장 중…');
+    saving=true;lock(true,true);status(uncertain?'저장 결과 확인 중…':'저장 중…');
     const requestController=new AbortController();const timeout=setTimeout(()=>requestController.abort(),20000);
     try {
       const response=await fetch(node.action||currentURL,{method:'POST',credentials:'same-origin',body:frozenBody,signal:requestController.signal,
@@ -99,18 +99,18 @@
         saving=false;lock(false,true);dirty=false;uncertain=false;frozenBody=null;close();
         window.TailyUI?.announce(result.message,{url:result.url});
         try {await window.TailyUI?.refresh();if(result.routine_key)window.TailyUI?.completedRoutine(result);else focusBack();}
-        catch(error){window.TailyUI?.announce('저장됐지만 화면 갱신에 실패했어요. 기록 보기에서 확인해 주세요.',{url:result.url,error:true});}
+        catch(error){window.TailyUI?.announce('저장했지만 화면을 새로 불러오지 못했어요. 기록에서 확인해 주세요.',{url:result.url,error:true});}
         return;
       }
       if(response.headers.get('X-Taily-Fragment')==='input-form'&&[200,400,409,422].includes(response.status)){
         lock(false,true);frozenBody=null;uncertain=false;install(await response.text());dirty=true;
-        status(response.status===409?'다른 변경과 충돌했어요. 최신 기록을 확인해 주세요.':'표시된 입력을 확인해 주세요.',true);
+        status(response.status===409?'다른 사람이 먼저 바꿨어요. 최신 기록을 확인해 주세요.':'표시된 입력을 확인해 주세요.',true);
         return;
       }
-      const error=new Error(response.status===403?'세션 또는 권한을 확인해 주세요. 입력은 유지했어요.':'응답을 확인하지 못했어요. 같은 요청으로 저장 결과를 다시 확인해 주세요.');error.status=response.status;throw error;
+      const error=new Error(response.status===403?'로그인 상태나 권한을 확인해 주세요.':'응답을 받지 못했어요. 저장됐는지 다시 확인해 주세요.');error.status=response.status;throw error;
     } catch(error) {
       uncertain=true;
-      status(error.name==='AbortError'?'응답이 늦어요. 같은 요청으로 저장 결과를 확인해 주세요.':error instanceof TypeError?'연결이 끊겨 응답을 확인하지 못했어요. 같은 요청으로 저장 결과를 다시 확인해 주세요.':error.message,true);
+      status(error.name==='AbortError'?'응답이 늦어지고 있어요. 저장됐는지 다시 확인해 주세요.':error instanceof TypeError?'연결이 끊겼어요. 저장됐는지 다시 확인해 주세요.':error.message,true);
       // Keep the exact body and UUID, and prevent editing it until the ambiguous result is resolved.
       const submit=node.querySelector('button[type="submit"]');if(submit)submit.textContent='저장 결과 다시 확인';
     } finally {

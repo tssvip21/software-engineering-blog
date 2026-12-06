@@ -8,7 +8,7 @@ from math import ceil, isfinite
 CLOCK_LABELS = {"meal": "급여", "treat": "간식", "walk": "산책", "play": "놀이", "training": "훈련", "sleep": "휴식"}
 EVENT_LABELS = {"medication": "투약", "veterinary": "진료", "hygiene": "손질", "cleaning": "청소",
                 "food_change": "먹이 변경", "environment_change": "환경 변경", "care_change": "돌봄 변경", "growth": "성장"}
-STATES = {"usual": "평소 같음", "different": "평소와 다름", "conflict": "관찰 엇갈림", "unknown": "확인 안 함"}
+STATES = {"usual": "평소 같음", "different": "평소와 다름", "conflict": "관찰이 서로 다름", "unknown": "확인 안 함"}
 
 
 def number(value):

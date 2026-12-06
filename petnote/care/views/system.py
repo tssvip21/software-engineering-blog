@@ -21,8 +21,8 @@ def health(request):
 
 def csrf_failure(request, reason=""):
     if request.path_info.startswith("/api/v1/"):
-        return api_error(403, "csrf_failed", "요청의 보안 정보가 만료되었거나 올바르지 않아요. 세션 정보를 다시 불러와 주세요.")
-    return error(request, "화면을 새로고침해 주세요", "요청을 확인할 수 없어요. 오래 열린 탭이나 다른 사이트에서 보낸 요청일 수 있어요.", 403)
+        return api_error(403, "csrf_failed", "보안 확인이 만료됐어요. 새로고침해 주세요.")
+    return error(request, "화면을 새로고침해 주세요", "화면이 오래 열려 있었어요. 새로고침한 뒤 다시 시도해 주세요.", 403)
 
 
 def bad_request(request, exception=None):
@@ -46,4 +46,4 @@ def not_found(request, exception=None):
 def server_error(request):
     if request.path_info.startswith("/api/v1/"):
         return api_error(500, "server_error", "요청을 완료하지 못했어요. 잠시 후 다시 확인해 주세요.")
-    return error(request, "요청을 완료하지 못했어요", "잠시 후 다시 시도해 주세요. 저장 여부가 불확실하면 전체 기록을 먼저 확인해 주세요.", 500)
+    return error(request, "요청을 완료하지 못했어요", "잠시 후 다시 시도해 주세요. 저장됐는지는 전체 기록에서 볼 수 있어요.", 500)

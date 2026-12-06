@@ -13,7 +13,7 @@
   };
   async function request(url, options = {}) {
     const target = new URL(url, location.href);
-    if (target.origin !== location.origin) throw new Error('잘못된 요청 주소예요. 새로고침 후 확인해 주세요.');
+    if (target.origin !== location.origin) throw new Error('잘못된 요청이에요. 새로고침해 주세요.');
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 20000);
     try {
@@ -23,7 +23,7 @@
   async function jsonResponse(response) {
     const type = response.headers.get('content-type') || '';
     if (!type.includes('application/json')) {
-      const message = response.status === 403 ? '참여 권한이나 로그인 상태가 바뀌었어요. 새로고침해서 확인해 주세요.' : response.status === 404 ? '이 방이나 활동에 접근할 수 없어요.' : '응답을 확인하지 못했어요. 입력은 그대로예요. 다시 시도해 주세요.';
+      const message = response.status === 403 ? '참여 권한이나 로그인 상태가 바뀌었어요. 새로고침해서 확인해 주세요.' : response.status === 404 ? '이 공간이나 기록에 접근할 수 없어요.' : '응답을 받지 못했어요. 다시 시도해 주세요.';
       throw Object.assign(new Error(message), {status: response.status});
     }
     const value = await response.json();
@@ -128,7 +128,7 @@
       const response = await request(url, {headers: {'X-Taily-UI': '1'}});
       if (!response.ok) {
         if ((response.headers.get('content-type') || '').includes('application/json')) await jsonResponse(response);
-        throw new Error('기록창을 열 수 없어요. 이 기능의 사용 설정과 참여 권한을 확인해 주세요.');
+        throw new Error('기록창을 열 수 없어요. 꺼 둔 기능이거나 권한이 없어요.');
       }
       const html = await response.text();
       if (generation !== quickGeneration) return;
@@ -158,7 +158,7 @@
     const navigation = window.PetnoteNavigation?.snapshot();
     const url = location.href;
     const response = await request(url);
-    if (!response.ok) throw new Error('저장은 처리됐지만 화면을 새로 불러오지 못했어요. 새로고침해 주세요.');
+    if (!response.ok) throw new Error('저장했지만 화면을 새로 불러오지 못했어요. 새로고침해 주세요.');
     const html = await response.text();
     if (url !== location.href || (navigation && !window.PetnoteNavigation.isCurrent(navigation))) return;
     const page = new DOMParser().parseFromString(html, 'text/html');
@@ -200,7 +200,7 @@
       feedback(result.message, result);
       try { await refreshSurface(); } catch (error) { feedback(`${result.message} ${error.message}`, result); }
     } catch (error) {
-      if (status) status.textContent = error.name === 'AbortError' ? '서버 응답을 확인하지 못했어요. 입력은 유지돼요. 같은 화면에서 다시 저장하면 중복 요청을 확인해요.' : error.message === 'Failed to fetch' ? '연결이 끊겼어요. 입력은 그대로예요. 연결 후 다시 저장해 주세요.' : error.message;
+      if (status) status.textContent = error.name === 'AbortError' ? '응답을 받지 못했어요. 다시 저장해도 두 번 저장되지 않아요.' : error.message === 'Failed to fetch' ? '연결이 끊겼어요. 연결되면 다시 저장해 주세요.' : error.message;
     } finally { quickBusy = false; buttons.forEach(b => b.disabled = false); }
   }
   document.addEventListener('invalid', event => {
@@ -223,7 +223,7 @@
       try {
         const result = await jsonResponse(await request(form.action, {method: 'POST', headers: headers(), body: new FormData(form)}));
         feedback(result.message); await refreshSurface();
-      } catch (error) { feedback(error.message || '미루지 못했어요. 다시 확인해 주세요.'); }
+      } catch (error) { feedback(error.message || '미루지 못했어요. 다시 시도해 주세요.'); }
       finally { form.dataset.busy = '0'; if (button) button.disabled = false; }
     }
     if (form.matches('[data-module-config]')) event.preventDefault();
@@ -325,11 +325,11 @@
         configDirty = epoch !== sentEpoch || !equal(current(), stored);
         retry.hidden = true; reload.hidden = true;
         saving = false;
-        announce(configDirty ? '추가 변경을 저장하고 있어요…' : '저장했어요. 오늘과 돌봄 기능 화면에도 반영돼요.');
+        announce(configDirty ? '추가 변경을 저장하고 있어요…' : '저장했어요.');
         if (configDirty) await save();
       } catch (error) {
         saving = false; blocked = true;
-        announce(error.status === 409 ? '다른 참여자가 구성을 바꿨어요. 내 변경은 화면에 남아 있어요. 최신 구성을 먼저 확인해 주세요.' : (error.message === 'Failed to fetch' || error.name === 'AbortError') ? '연결을 확인하지 못했어요. 내 변경은 유지돼요. 연결 후 다시 저장해 주세요.' : error.message, true);
+        announce(error.status === 409 ? '다른 구성원이 구성을 바꿨어요. 최신 구성을 먼저 확인해 주세요.' : (error.message === 'Failed to fetch' || error.name === 'AbortError') ? '연결이 불안정해요. 연결되면 다시 저장해 주세요.' : error.message, true);
         retry.hidden = error.status === 409 || error.status === 403 || error.status === 404;
         reload.hidden = false;
       }
@@ -337,7 +337,7 @@
     function changed() {
       epoch++; configDirty = !equal(current(), stored); catalog();
       clearTimeout(timer);
-      if (!blocked) { announce('변경했어요. 저장 중…'); timer = setTimeout(save, 160); }
+      if (!blocked) { announce('저장 중…'); timer = setTimeout(save, 160); }
     }
     async function retrySave() {
       if (saving) return;
@@ -348,14 +348,14 @@
           stored = result; version = result.version; configDirty = false; blocked = false;
           retry.hidden = reload.hidden = true; announce('저장된 구성을 확인했어요.');
         } else if (result.version !== version) {
-          blocked = true; announce('서버의 구성이 바뀌었어요. 내 변경은 유지돼요. 최신 구성을 불러온 뒤 다시 조정해 주세요.', true); retry.hidden = true; reload.hidden = false;
+          blocked = true; announce('다른 곳에서 구성이 바뀌었어요. 최신 구성을 불러온 뒤 다시 바꿔 주세요.', true); retry.hidden = true; reload.hidden = false;
         } else { blocked = false; await save(); }
-      } catch (_) { announce('아직 연결하지 못했어요. 내 변경은 그대로 유지돼요.', true); }
+      } catch (_) { announce('아직 연결되지 않았어요.', true); }
       finally { retry.disabled = false; }
     }
     retry.addEventListener('click', retrySave);
     reload.addEventListener('click', async () => {
-      if (configDirty && !confirm('저장되지 않은 화면의 변경을 버리고 최신 구성을 불러올까요?')) return;
+      if (configDirty && !confirm('저장하지 않은 변경을 버리고 최신 구성을 불러올까요?')) return;
       try {
         const result = await jsonResponse(await request(config.dataset.endpoint));
         list.replaceChildren();

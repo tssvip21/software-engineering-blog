@@ -38,10 +38,10 @@ class OverviewDisclosureTests(TailyCase):
         self.assertEqual([card["key"] for card in cards], ["weight", "balance", "pattern", "condition", "care"])
         for title in ("체중 변화", "생활 균형", "생활 패턴", "몸 상태", "돌봄 변화"):
             self.assertContains(response, title)
-        self.assertContains(response, "모듈별 상세")
+        self.assertContains(response, "기능별 상세")
         self.assertContains(response, "다섯 항목의 근거")
         self.assertContains(response, 'aria-labelledby="today-observations-title"')
-        self.assertContains(response, '오늘 기록은 위 기간 비교에 포함하지 않았어요.')
+        self.assertContains(response, '오늘 기록은 위 비교에 들어가지 않아요.')
         self.assertContains(response, '<details class="integrated-evidence-section" id="integrated-evidence">')
         for key in response.context["report"]["enabled"]:
             self.assertContains(response, f'<details class="integrated-module" data-module-detail="{key}">')
@@ -102,7 +102,7 @@ class CadenceFailureRecoveryTests(TailyCase):
             response = self.client.post(url, data)
         self.assertEqual(response.status_code, 503)
         self.assertContains(response, '재시도 양치', status_code=503)
-        self.assertContains(response, '입력한 내용은 남아 있으니 다시 저장해 주세요', status_code=503)
+        self.assertContains(response, '다시 저장해 주세요', status_code=503)
         self.assertEqual(CareCadence.objects.filter(room=self.room).count(), 0)
         self.assertEqual(self.client.post(url, data).status_code, 302)
         self.assertEqual(CareCadence.objects.filter(room=self.room).count(), 1)

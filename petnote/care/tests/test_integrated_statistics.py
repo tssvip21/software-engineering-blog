@@ -125,7 +125,7 @@ class IntegratedStatisticsTests(CareCase):
         self.food_periods(eaten=60)
         advice = self.result()["advice"]
         self.assertIn("review_intake_meal", [a["key"] for a in advice])
-        self.assertTrue(any("제공량은 같은데" in a["text"] for a in advice))
+        self.assertTrue(any("준 양은 같은데" in a["text"] for a in advice))
         self.assertNotIn("review_food_portion_meal", [a["key"] for a in advice])
 
     def test_opposite_provided_and_consumed_trends_get_confirmation_not_portion_direction(self):
@@ -271,7 +271,7 @@ class IntegratedStatisticsTests(CareCase):
         card = self.card("care")
         self.assertEqual(card["event"]["window_days"], 2)
         self.assertIn("decrease", card["changes"])
-        self.assertIn("효과를 뜻하지 않아요", card["summary"])
+        self.assertIn("돌봄 전후", card["summary"]);self.assertNotIn("때문", card["summary"]);self.assertNotIn("효과가", card["summary"])
 
     def test_planned_and_skipped_medication_are_not_actual_care_events(self):
         self.record("medication", END, status="planned", result="given")
@@ -322,7 +322,7 @@ class IntegratedStatisticsTests(CareCase):
         schedule = routine_schedule(self.owner, day)
         self.assertEqual(schedule[0]["done"], 0)
         self.assertTrue(schedule[0]["items"][0]["automatic"])
-        self.assertEqual(schedule[0]["items"][0]["status"], "자동 기록 · 수행 미확인")
+        self.assertEqual(schedule[0]["items"][0]["status"], "자동 기록 · 확인 전")
         activity.payload["_provenance"] = {"source": "confirmed", "time_basis": "actual"}
         activity.save(update_fields=["payload"])
         self.assertEqual(routine_schedule(self.owner, day)[0]["done"], 1)

@@ -22,7 +22,7 @@
       const add = event.target.closest('[data-add-module]');
       if (add && library.open) queueMicrotask(() => {
         const label = add.closest('.catalog-item')?.querySelector('h3')?.textContent || '기능';
-        $('[data-library-status]').textContent = `${label}을 보드에 추가했어요. 저장 상태를 확인하고 있어요.`;
+        $('[data-library-status]').textContent = `${label}을 보드에 추가했어요.`;
         if (add.disabled) ($$('[data-add-module]:not(:disabled)', library)[0] || $('[data-library-close]', library))?.focus({preventScroll: true});
       });
     });

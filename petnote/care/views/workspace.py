@@ -39,7 +39,7 @@ def pet_profile(request,room_id):
             if ui_forms.in_dialog(request):return ui_forms.saved(request,message,reverse('room_settings',args=[room.pk]),refresh_shell=True,**result)
             messages.success(request,message);return redirect('room_settings',room_id=room.pk)
         except ValidationError as exc:form.add_error(None,' '.join(exc.messages));status=409 if isinstance(exc,services.Conflict) else 422
-        except OperationalError:form.add_error(None,'지금은 저장할 수 없어요. 입력을 유지했으니 다시 시도해 주세요.');status=503
+        except OperationalError:form.add_error(None,'지금은 저장할 수 없어요. 다시 시도해 주세요.');status=503
     return settings_response(request,form,{'title':'반려동물 상태','active_tab':'pet','pet_form':True,'read_only':not member.can_manage,
         'submit_label':'상태 저장','back_url':reverse('today',args=[room.pk])},status)
 
@@ -55,7 +55,7 @@ def preferences(request,room_id):
             if ui_forms.in_dialog(request):return ui_forms.saved(request,message,reverse('preferences',args=[room.pk]),refresh_shell=True,**result)
             messages.success(request,message);return redirect('preferences',room_id=room.pk)
         except ValidationError as exc:form.add_error(None,' '.join(exc.messages));status=409 if isinstance(exc,services.Conflict) else 422
-        except OperationalError:form.add_error(None,'지금은 저장할 수 없어요. 입력을 유지했으니 다시 시도해 주세요.');status=503
+        except OperationalError:form.add_error(None,'지금은 저장할 수 없어요. 다시 시도해 주세요.');status=503
     return settings_response(request,form,{'title':'일반 설정','active_tab':'preferences','preferences_form':True,
         'submit_label':'설정 저장','back_url':reverse('today',args=[room.pk])},status)
 
@@ -108,11 +108,11 @@ def supply_edit(request,room_id,product_id=None):
     if request.method=='POST' and form.is_valid():
         try:
             result=supplies.save_supply(member,form,instance)
-            message='물품 정보를 저장했어요. 이전 사용 기록은 그대로예요.'
+            message='물품 정보를 저장했어요.'
             if ui_forms.in_dialog(request):return ui_forms.saved(request,message,reverse('supplies',args=[room.pk]),**result)
             messages.success(request,message);return redirect('supplies',room_id=room.pk)
         except ValidationError as exc:form.add_error(None,' '.join(exc.messages));status=409 if isinstance(exc,services.Conflict) else 422
-        except OperationalError:form.add_error(None,'지금은 저장할 수 없어요. 같은 입력창에서 다시 시도해 주세요.');status=503
+        except OperationalError:form.add_error(None,'지금은 저장할 수 없어요. 다시 시도해 주세요.');status=503
     return settings_response(request,form,{'title':'물품 수정' if instance else '물품 등록','active_tab':'supplies','supply_form':True,
         'submit_label':'물품 저장','back_url':reverse('supplies',args=[room.pk])},status)
 
@@ -151,4 +151,4 @@ def group_config(request,room_id):
     except (ValueError,TypeError,ValidationError) as exc:
         return JsonResponse({"ok":False,"message":" ".join(exc.messages) if isinstance(exc,ValidationError) else "그룹 입력을 확인해 주세요."},status=400)
     except OperationalError:
-        return JsonResponse({"ok":False,"message":"지금은 저장할 수 없어요. 입력한 내용은 남아 있으니 다시 저장해 주세요."},status=503)
+        return JsonResponse({"ok":False,"message":"지금은 저장할 수 없어요. 다시 저장해 주세요."},status=503)

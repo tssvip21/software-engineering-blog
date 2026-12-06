@@ -54,7 +54,7 @@ def complete(request,room_id,item_id):
         snap=services.effective_routine(item.routine,day) or services.routine_snapshot(item.routine)
         form=completion_form(member,item,snap,None,day,token,request.POST if request.method=='POST' else None)
         if not form.is_bound:form.cleaned_data={}
-        form.add_error(None,' '.join(exc.messages)+' 입력 내용은 유지했어요. 오늘 일정에서 다시 확인해 주세요.')
+        form.add_error(None,' '.join(exc.messages)+' 오늘 일정에서 다시 확인해 주세요.')
         return ui_forms.render_input(request,'care/space/settings_page.html',{'title':'일정을 다시 확인해 주세요','room':room,
             'form':form,'read_only':True,'back_url':reverse('today',args=[room.pk]),'active_tab':'routines'},status=409)
     form=completion_form(member,item,snap,preset,day,token,request.POST if request.method=='POST' else None)
@@ -68,7 +68,7 @@ def complete(request,room_id,item_id):
                 result=save_completion(member,item_id,day,form)
                 return completion_saved(request, result)
             except ValidationError as exc:form.add_error(None,' '.join(exc.messages));status=409 if isinstance(exc,services.Conflict) else 422
-            except OperationalError:form.add_error(None,'저장 결과를 확인하지 못했어요. 입력을 유지하고 같은 요청으로 다시 확인해 주세요.');status=503
+            except OperationalError:form.add_error(None,'저장됐는지 확인하지 못했어요. 다시 저장해도 두 번 저장되지 않아요.');status=503
         else:status=422
     probe=completion_form(member,item,snap,preset,day,token)
     missing=[str(field.label) for key,field in probe.fields.items() if field.required and not isinstance(field.widget,forms.HiddenInput) and probe[key].value() in (None,'')]

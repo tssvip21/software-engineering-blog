@@ -138,20 +138,20 @@ def today_tiles(member, cards, records, day=None):
         if key in ('meal','treat') and rows:
             basis=stats.get('nutrition_basis')
             if basis=='mixed':
-                tile.update(value='기준별 표시',_raw_value='기준별 표시',unit='',caption='먹은 양과 준 양의 열량은 합치지 않아요')
+                tile.update(value='기준별 표시',_raw_value='기준별 표시',unit='',caption='먹은 양과 준 양 열량은 따로 보여요')
                 for metric in stats['metrics']:
-                    if metric['label'] in ('섭취량 확인분 열량','제공량 기준 예상 열량') and metric['value']!='미기록':
+                    if metric['label'] in ('먹은 양 기준 열량','준 양 기준 예상 열량') and metric['value']!='미기록':
                         tile['secondary'].append({'label':'섭취 확인' if metric['label'].startswith('섭취') else '제공량 예상','value':metric['value'],'_raw_value':metric.get('_raw_value',metric['value']),'unit':metric['unit']})
             missing=sum(a.nutrition.get('kcal') is None for a in rows)
-            if missing and basis and basis!='mixed':tile['caption']+=f' · 열량 미확인 {missing}건'
+            if missing and basis and basis!='mixed':tile['caption']+=f' · 열량 모름 {missing}건'
         elif key in ('walk','play','training'):
             missing=sum(a.payload.get('minutes') is None for a in rows)
-            if rows and stats['primary_unit']!='분':tile.update(value=str(len(rows)),_raw_value=len(rows),unit='건',caption='오늘 활동 기록 · 시간 미입력',empty=False)
-            elif missing:tile['caption']+=f' · 시간 미입력 {missing}건'
+            if rows and stats['primary_unit']!='분':tile.update(value=str(len(rows)),_raw_value=len(rows),unit='건',caption='오늘 활동 기록 · 시간 없음',empty=False)
+            elif missing:tile['caption']+=f' · 시간 없음 {missing}건'
             if key=='walk':
                 measured=[a for a in rows if a.payload.get('distance') is not None and a.payload.get('distance_unit') in ('m','km')]
                 value=sum((decimal(a.payload['distance'])/(1000 if a.payload['distance_unit']=='m' else 1) for a in measured),decimal(0)) if measured else None
-                tile['secondary'].append({'label':'걸은 거리' if len(measured)==len(rows) else '입력한 거리만','value':compact(value) if value is not None else '—','_raw_value':value,'unit':'km','note':f'거리 미기록 {len(rows)-len(measured)}건' if rows and len(measured)!=len(rows) else '거리 미기록' if not measured else ''})
+                tile['secondary'].append({'label':'걸은 거리' if len(measured)==len(rows) else '입력한 거리만','value':compact(value) if value is not None else '—','_raw_value':value,'unit':'km','note':f'거리 없음 {len(rows)-len(measured)}건' if rows and len(measured)!=len(rows) else '거리 없음' if not measured else ''})
             elif key=='training' and rows:
                 tracked=[a for a in rows if a.payload.get('attempts') is not None and a.payload.get('successes') is not None]
                 skills={a.payload.get('skill','') for a in tracked}
@@ -160,25 +160,25 @@ def today_tiles(member, cards, records, day=None):
                     tile['secondary'].append({'label':next(iter(skills))+' · 성공/시도','value':compact(success)+'/'+compact(attempted),
                                               'unit':'회', 'ratio':{'numerator':success, 'denominator':attempted}})
         elif key=='water' and rows and stats['primary_unit']!='ml':
-            tile['caption']='오늘 물 교체·보충 · 음수량과 별개'
+            tile['caption']='오늘 물 교체·보충'
         elif key=='medication' and rows:
-            skipped=sum(a.payload.get('result')=='skipped' for a in rows);tile['caption']=f'오늘 실제 투약 · 못한 기록 {skipped}건'
+            skipped=sum(a.payload.get('result')=='skipped' for a in rows);tile['caption']=f'오늘 투약 · 못 한 기록 {skipped}건'
         elif key=='observation' and rows:
             different=sum(a.payload.get('condition')=='different' for a in rows);tile['caption']=f'오늘 관찰 · 평소와 다름 {different}건'
         elif key=='environment' and rows:
             last=max(rows,key=lambda a:(a.occurred_at,a.created_at,str(a.pk)));tile['caption']=label_choice(key,'metric',last.payload.get('metric'))+' · '+last.payload.get('location','생활공간')
             tile['value']=compact(last.payload.get('value'));tile['_raw_value']=last.payload.get('value');tile['unit']=label_choice(key,'unit',last.payload.get('unit'))
         elif key=='inventory' and stats['breakdown']:
-            items=stats['breakdown'];tile['caption']='기록을 이어 계산한 현재 잔량'
+            items=stats['breakdown'];tile['caption']='지금 남은 양'
             if len(items)==1:tile.update(value=items[0]['value'],_raw_value=items[0].get('_raw_value',items[0]['value']),unit=items[0]['unit'],caption=items[0]['label']+' · '+items[0]['note'])
         elif key=='shedding':
             active=[a for a in all_rows if a.status=='active' and a.occurred_at < upper]
-            if active:tile.update(value=str(len(active)),_raw_value=len(active),unit='건',caption='진행 중 · 종료 기록을 남길 수 있어요',empty=False)
+            if active:tile.update(value=str(len(active)),_raw_value=len(active),unit='건',caption='진행 중',empty=False)
         if stats.get('automatic_count'):
             if tile['empty']:
-                tile.update(value=str(stats['automatic_count']),_raw_value=stats['automatic_count'],unit='건',caption='자동 기록 · 수행 미확인',empty=False)
+                tile.update(value=str(stats['automatic_count']),_raw_value=stats['automatic_count'],unit='건',caption='자동 기록 · 확인 전',empty=False)
             else:
-                tile['secondary'].append({'label':'자동 기록 · 수행 미확인','value':str(stats['automatic_count']),'unit':'건'})
+                tile['secondary'].append({'label':'자동 기록 · 확인 전','value':str(stats['automatic_count']),'unit':'건'})
         from care.reporting.display_values import decorate_tile
         decorate_tile(tile,key)
         enriched.append({**card,'tile':tile})
@@ -260,9 +260,9 @@ def board_data(member, *, module=None, enabled_only=False, pinned_only=False):
         if key in ('hygiene', 'observation'):
             count = sum(timezone.localdate(record.occurred_at) == day for record in history)
             if count:
-                tile.update(value=str(count), _raw_value=count, unit='건', caption='오늘 남긴 기록 · 이전 통합 유형 포함', empty=False)
+                tile.update(value=str(count), _raw_value=count, unit='건', caption='오늘 남긴 기록', empty=False)
         if tile['empty'] and key in ('toilet', 'shedding', 'hygiene', 'cleaning'):
-            tile.update(value='0', _raw_value=0, unit='건', caption='오늘 남긴 관찰·완료 기록 · 실제 발생 여부와 구분', empty=False)
+            tile.update(value='0', _raw_value=0, unit='건', caption='오늘 남긴 관찰·완료 기록', empty=False)
         decorate_tile(tile, key)
 
         presets = presets_by_module[key]

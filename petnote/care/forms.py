@@ -60,7 +60,7 @@ class PetClassificationForm(forms.ModelForm):
         self.fields["breed_key"].choices = choices()
         self.fields["maturity"].label = "성장 상태"
         self.fields["maturity"].help_text = "성장 완료를 선택하면 성견·성묘 자료를 참고할 수 있어요."
-        self.fields["size"].help_text = "골격과 몸집을 보고 선택해 주세요. 체격만으로 알맞은 체중을 정할 수 없어요."
+        self.fields["size"].help_text = "골격과 몸집을 보고 골라 주세요."
         self.initial["size_origin"] = self.instance.size_origin if self.instance.created_at else "auto"
 
     @cached_property
@@ -113,7 +113,7 @@ class RoomForm(PetClassificationForm):
         fields = ["name", "species", "breed_key", "subspecies", "sex", "maturity", "size_origin", "size", "birth_date", "timezone", "guest_sensitive"]
         labels = {"name": "반려동물 이름", "species": "동물 종류", "subspecies": "세부 종·품종 (선택)", "size": "체격", "birth_date": "생일 (모르면 비워 두세요)", "sex": "성별", "guest_sensitive": "투약·병원·지출 기록을 모든 구성원과 공유"}
         widgets = {"birth_date": DateInput(), "name": forms.TextInput(attrs={"autocomplete": "off"})}
-        help_texts = {"guest_sensitive": "선택하지 않으면 방장과 관리자만 해당 기록을 보고 남길 수 있어요. 기존 기록은 삭제되지 않아요.", "size": "체격 구분만으로 적정 체중을 정하지 않아요."}
+        help_texts = {"guest_sensitive": "선택하지 않으면 방장과 관리자만 이 기록을 보고 남길 수 있어요.", "size": "체격 구분만으로 적정 체중을 정하지 않아요."}
     def __init__(self, *args, member=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["subspecies"].label = "직접 적을 품종·종류 (선택)"
@@ -148,14 +148,14 @@ class ProductForm(forms.ModelForm):
         model = Product
         fields = ["name", "brand", "category", "energy", "energy_basis", "grams_per_piece", "protein", "protein_kind", "fat", "fat_kind", "source", "stock_item", "stock_unit", "active"]
         labels = {"name": "제품명", "category": "사용할 기록", "energy": "포장지에 적힌 열량 (선택)", "energy_basis": "열량이 표시된 기준", "grams_per_piece": "개당 무게 (g, 아는 경우만)", "protein": "단백질 (g / 100 g)", "protein_kind": "단백질 표시 방식", "fat": "지방 (g / 100 g)", "fat_kind": "지방 표시 방식", "source": "정보 출처", "active": "기록할 때 이 제품을 선택할 수 있게 하기"}
-        help_texts = {"source": "어디서 확인한 정보인지 적어 주세요. 예: 제품 포장지, 제조사 안내", "protein": "수분을 제외한 값(건물 기준)은 넣지 마세요. 제품 그대로 100g에 들어 있는 양을 입력해요.", "active": "사용을 해제해도 이전 기록과 당시 영양 정보는 남아요."}
+        help_texts = {"source": "어디서 확인한 정보인지 적어 주세요. 예: 제품 포장지, 제조사 안내", "protein": "포장지에 적힌 100g당 함량을 그대로 적어 주세요. 건물 기준 값은 넣지 마세요.", "active": "꺼도 지난 기록의 영양 정보는 그대로예요."}
         widgets = {"source": forms.TextInput(attrs={"placeholder": "예: 제품 포장지, 확인일 2026-11-03"})}
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["version"].initial = self.instance.version or 1
         self.fields["brand"].label = "브랜드 (선택)"
         self.fields["stock_item"].label = "연결할 재고 품목 이름 (선택)"
-        self.fields["stock_item"].help_text = "용품·재고에 등록한 이름과 맞춰 주세요. 연결하면 꺼내 준 양을 재고에서 한 번만 차감해요. 비우면 연동하지 않아요."
+        self.fields["stock_item"].help_text = "물품 관리에 등록한 이름과 똑같이 적어 주세요. 연결하면 준 양만큼 재고에서 빠져요. 비우면 연결하지 않아요."
         self.fields["stock_unit"].label = "해당 재고의 기준 단위"
         self.fields["stock_unit"].help_text = "g/kg 재고는 g, ml/L 재고는 ml로 연결해요. 개수와 무게는 개당 무게가 있을 때만 환산해요."
         for key in ("energy", "protein", "fat", "grams_per_piece"):
@@ -168,7 +168,7 @@ class ProductForm(forms.ModelForm):
         for key in ("energy", "protein", "fat", "grams_per_piece"):
             value = data.get(key)
             if value is not None and (value < 0 or (key == "grams_per_piece" and value <= 0)):
-                self.add_error(key, "0 이상인 올바른 값을 입력해 주세요.")
+                self.add_error(key, "0 이상의 값을 입력해 주세요.")
         for key in ("protein", "fat"):
             value = data.get(key)
             if value is not None and value > 100:
@@ -246,26 +246,26 @@ class RecordForm(forms.Form):
             if original:
                 selected |= Q(pk=original, category__in=("meal", "treat", "both"))
             products = Product.objects.filter(room=room).filter(selected)
-            self.fields["product"] = forms.ModelChoiceField(label="저장한 제품 선택", queryset=products.order_by("name"), required=False, empty_label="제품을 고르지 않고 기록", help_text="영양 정보를 모르면 열량은 비워 두고 기록만 저장해요.")
+            self.fields["product"] = forms.ModelChoiceField(label="저장한 제품 선택", queryset=products.order_by("name"), required=False, empty_label="제품을 고르지 않고 기록", help_text="영양 정보를 모르면 열량 없이 기록만 저장돼요.")
         for spec in self.spec.fields:
             self.fields[spec.key] = input_field(spec)
         if module in ("meal", "treat") and instance:
-            self.fields["refresh_product"] = forms.BooleanField(label="현재 제품 영양 정보로 다시 계산", required=False, help_text="선택하지 않으면 기록을 남겼을 때의 제품 정보를 그대로 사용해요.")
+            self.fields["refresh_product"] = forms.BooleanField(label="현재 제품 영양 정보로 다시 계산", required=False, help_text="선택하지 않으면 기록할 때의 제품 정보를 그대로 써요.")
         if module in ("meal", "treat") and instance and instance.payload.get("_stock"):
-            self.fields["refresh_stock"] = forms.BooleanField(label="이 기록에 현재 제품의 재고 연결 적용", required=False, help_text="선택하지 않으면 당시 연결한 품목을 유지하고 제공량 변경만 반영해요.")
+            self.fields["refresh_stock"] = forms.BooleanField(label="현재 제품의 재고 연결로 바꾸기", required=False, help_text="선택하지 않으면 원래 연결한 품목에서 양만 바꿔요.")
         if room.species not in ("dog", "cat") and module == "weight":
             self.fields.pop("bcs", None)
             self.fields.pop("bcs_by", None)
             self.fields.pop("bcs_adult", None)
         participants = Membership.objects.filter(room=room)
         participants = participants.filter(Q(active=True) | Q(pk=instance.performer_id)) if instance and instance.performer_id else participants.filter(active=True)
-        self.fields["performer"] = forms.ModelChoiceField(label="돌본 사람 (선택)", queryset=participants.order_by("display_name"), required=False, empty_label="지정하지 않음", help_text="지금 접속한 구성원 이름을 기록한 사람으로 남겨요.")
+        self.fields["performer"] = forms.ModelChoiceField(label="돌본 사람 (선택)", queryset=participants.order_by("display_name"), required=False, empty_label="지정하지 않음", help_text="비워 두면 내 이름으로 남아요.")
         self.fields["note"] = forms.CharField(label="메모 (선택)", max_length=2000, required=False, widget=forms.Textarea(attrs={"rows": 3}))
         if instance:
             self.fields["edit_reason"] = forms.CharField(label="수정 이유 (선택)", max_length=300, required=False)
             if instance.payload.get('_provenance', {}).get('source') == 'automatic':
-                self.fields['confirm_performed'] = forms.BooleanField(label='실제로 수행한 기록으로 확인', required=False,
-                    help_text='적힌 내용과 실제 수행 시각을 확인한 경우 선택해 주세요. 설정값만 고칠 때는 선택하지 않아도 돼요.')
+                self.fields['confirm_performed'] = forms.BooleanField(label='실제로 했어요', required=False,
+                    help_text='적힌 내용대로 실제로 했다면 선택해 주세요. 값만 고칠 때는 비워 두세요.')
         if self.quick:
             optional = {
                 "meal": ("quantity",), "treat": ("quantity",),
@@ -286,7 +286,7 @@ class RecordForm(forms.Form):
                 self.initial.setdefault("reaction", "unknown")
                 self.fields["reaction"].required = False
             elif module == "medication":
-                self.fields["routine_title"] = forms.CharField(label="약·영양제 이름", max_length=100, required=False, help_text="이름만으로 기록할 수 있어요. 확인한 용량이 있으면 상세 입력에 남겨 주세요.")
+                self.fields["routine_title"] = forms.CharField(label="약·영양제 이름", max_length=100, required=False, help_text="이름만 적어도 돼요. 용량은 상세 입력에 남길 수 있어요.")
                 for key in ("medicine", "dose", "unit", "instruction"):
                     self.fields[key].required = False
                 self.fields["unit"].choices = [("", "입력하지 않음"), *self.fields["unit"].choices]
@@ -295,7 +295,7 @@ class RecordForm(forms.Form):
             elif module == "sleep":
                 self.fields["minutes"].required = False
                 self.fields["minutes"].label = "직접 확인한 시간 (분, 선택)"
-                self.fields["minutes"].help_text = "알림 확인만 하는 경우 비워 두세요. 계획한 수면시간이 실제 수면으로 저장되지는 않아요."
+                self.fields["minutes"].help_text = "알림만 확인했다면 비워 두세요."
                 self.initial.setdefault("kind", "rest")
                 self.fields["routine_title"] = forms.CharField(label="알림 이름 (선택)", max_length=100, required=False)
             elif module == "observation":
@@ -366,7 +366,7 @@ class RecordForm(forms.Form):
         now = timezone.now()
         if occurred:
             if status != "planned" and occurred > now + timedelta(minutes=1):
-                self.add_error("occurred_at", "완료했거나 진행 중인 활동은 현재보다 뒤의 시각으로 기록할 수 없어요.")
+                self.add_error("occurred_at", "이미 한 활동은 미래 시각으로 기록할 수 없어요.")
             if status == "planned" and occurred > now + timedelta(days=3660):
                 self.add_error("occurred_at", "예정일이 너무 멀어요. 입력한 날짜를 확인해 주세요.")
         if ended:
@@ -417,7 +417,7 @@ class RecordForm(forms.Form):
             self.add_error('confirm_performed', '직접 측정한 음수량을 남기려면 수행 여부와 시각도 확인해 주세요.')
         if key == "sleep" and occurred and data.get("minutes"):
             if occurred.astimezone(utc_timezone.utc) + timedelta(minutes=float(data["minutes"])) > now + timedelta(minutes=1):
-                self.add_error("minutes", "입력한 시간대로면 아직 끝나지 않은 수면·휴식이에요. 시작 시각과 시간을 다시 확인해 주세요.")
+                self.add_error("minutes", "입력한 대로면 아직 끝나지 않은 수면·휴식이에요. 시작 시각과 시간을 확인해 주세요.")
         if key == "training":
             attempts, successes = data.get("attempts"), data.get("successes")
             if (attempts is None) != (successes is None):
@@ -564,7 +564,7 @@ class RoutineForm(forms.Form):
         self.initial.setdefault("note", instance.note if instance else "")
         if instance:
             self.fields["start_date"].disabled = True
-            self.fields["start_date"].help_text = "이전 일정 이력을 보존하기 위해 시작일은 유지해요. 새 기간은 새 일정으로 만들 수 있어요."
+            self.fields["start_date"].help_text = "지난 일정을 지키려고 시작일은 바꿀 수 없어요. 다른 기간은 새 루틴으로 만들어 주세요."
     def clean(self):
         data = super().clean()
         values = data.get("modules", [])

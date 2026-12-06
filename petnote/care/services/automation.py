@@ -83,10 +83,10 @@ def _errors(form):
 
 def _fixed_snapshot(member, item, preset, *, at):
     if item.module not in AUTOMATIC_FIELDS:
-        raise ValidationError("실측이나 수행 확인이 필요한 기능은 자동 기록할 수 없어요.")
+        raise ValidationError("직접 재거나 확인해야 하는 기능은 자동 기록할 수 없어요.")
     if (not preset or preset.room_id != member.room_id or preset.module != item.module
             or not preset.active):
-        raise ValidationError("이 루틴에 맞는 사용 중인 저장 설정을 선택해 주세요.")
+        raise ValidationError("이 루틴에 쓸 저장 설정을 골라 주세요.")
     data = input_for(member, item.module, preset, at=at)
     data["performer"] = ""
     form = RecordForm(data, room=member.room, module=item.module, member=member, simple=True, catalogue_picker=False)
@@ -94,9 +94,9 @@ def _fixed_snapshot(member, item, preset, *, at):
         raise ValidationError(_errors(form))
     payload = form.cleaned_payload()
     if item.module in ("meal", "treat") and form.cleaned_data.get("quantity") is None:
-        raise ValidationError("자동 기록할 제공량을 저장 설정에 입력해 주세요.")
+        raise ValidationError("저장 설정에 자동 기록할 양을 입력해 주세요.")
     if item.module == "water" and payload.get("kind") not in ("replace", "refill"):
-        raise ValidationError("마신 물의 실측량은 자동 기록할 수 없어요.")
+        raise ValidationError("마신 물의 양은 자동 기록할 수 없어요.")
     product = form.cleaned_data.get("product")
     nutrition = {}
     if item.module in ("meal", "treat"):
@@ -188,7 +188,7 @@ def _generate(rule, member, day, due, version, now):
         occurrence = AutomaticOccurrence(rule=rule, day=day, due_at=due, rule_version=version)
     if not services.module_enabled_on(member.room, rule.item.module, day):
         occurrence.state = "suppressed"
-        occurrence.error = "해당 날짜에는 사용하지 않은 기능이에요."
+        occurrence.error = "그날은 꺼 둔 기능이에요."
         occurrence.save()
         return False
     if slot.skipped_at or slot.activity_id:
@@ -378,7 +378,7 @@ def sync_preset_automation(preset, member, *, now=None):
             snap = deepcopy(latest.snapshot)
             snap["enabled"] = False
             rule.enabled = False
-            rule.last_error = "저장 설정 사용이 해제되어 자동 기록도 멈췄어요."
+            rule.last_error = "저장 설정을 꺼서 자동 기록도 멈췄어요."
         else:
             snap = _fixed_snapshot(member, rule.item, preset, at=now)
             overrides = latest.snapshot.get("overrides", {})
@@ -409,7 +409,7 @@ def sync_product_automation(product, member, *, now=None):
         categories = (module, "both") if module in ("meal", "treat") else USES.get(module, ())
         try:
             if not product.active or product.category not in categories:
-                raise ValidationError("제품의 사용 상태·분류가 달라져 자동 기록을 멈췄어요.")
+                raise ValidationError("제품 설정이 바뀌어 자동 기록을 멈췄어요.")
             binding = product_binding(product)
             if module in ("meal", "treat"):
                 payload["food_name"] = product.name
@@ -464,13 +464,13 @@ def confirm_occurrence(member, occurrence_id, *, expected_version, actual_at=Non
     services.require_module(member, activity.module)
     if occurrence.state == "confirmed":
         if actual_at is not None and actual_at != activity.occurred_at:
-            raise services.Conflict("이미 다른 실제 시각으로 확인했어요. 최신 기록을 확인해 주세요.")
+            raise services.Conflict("이미 다른 시각으로 확인한 기록이에요.")
         return activity
     if activity.version != expected_version:
         raise services.Conflict("기록이 바뀌었어요. 최신 내용을 확인해 주세요.")
     at = actual_at or timezone.now()
     if timezone.is_naive(at) or at > timezone.now() + timedelta(minutes=1) or at.astimezone(occurrence_timezone(occurrence)).date() != occurrence.day:
-        raise ValidationError("수행한 날짜와 실제 시각을 확인해 주세요.")
+        raise ValidationError("실제로 한 날짜와 시각을 확인해 주세요.")
     before = activity_snapshot(activity)
     provenance = deepcopy(activity.payload.get("_provenance", {}))
     provenance.update(source="confirmed", time_basis="actual", confirmed_at=timezone.now().isoformat(), confirmed_by=str(member.pk))
@@ -480,7 +480,7 @@ def confirm_occurrence(member, occurrence_id, *, expected_version, actual_at=Non
     validate_inventory(member.room, viewer=member)
     occurrence.state, occurrence.individually_edited = "confirmed", True
     occurrence.save(update_fields=["state", "individually_edited", "updated_at"])
-    ActivityRevision.objects.create(activity=activity, actor=member, before=before, after=activity_snapshot(activity), reason="자동 기록의 실제 수행 확인")
+    ActivityRevision.objects.create(activity=activity, actor=member, before=before, after=activity_snapshot(activity), reason="자동 기록 확인")
     services.bump(member.room, member, "automatic.confirmed", {"activity_id": str(activity.pk)})
     return activity
 
@@ -490,7 +490,7 @@ def _updated_values(member, activity, changes):
     if not changes or set(changes) - set(allowed):
         raise ValidationError("이 자동 기록에서 변경할 수 없는 항목이에요.")
     if activity.module == "water" and activity.payload.get("kind") == "measured":
-        raise ValidationError("실제 음수량을 확인한 회차는 해당 기록에서 측정값과 종류를 함께 확인해 수정해 주세요.")
+        raise ValidationError("마신 양을 확인한 기록은 그 기록에서 직접 수정해 주세요.")
     data = {**activity.payload, "client_key": str(activity.client_key), "version": activity.version,
             "occurred_at": activity.occurred_at.isoformat(), "status": activity.status,
             "note": activity.note, "performer": str(activity.performer_id or ""),
@@ -503,14 +503,14 @@ def _updated_values(member, activity, changes):
         if key.startswith("_") and key not in payload:
             payload[key] = deepcopy(value)
     if activity.module in ("meal", "treat") and payload.get("quantity") is None:
-        raise ValidationError("자동 제공량은 비워 둘 수 없어요.")
+        raise ValidationError("자동 기록할 양은 비워 둘 수 없어요.")
     if activity.module == "water" and payload.get("kind") not in ("replace", "refill"):
-        raise ValidationError("자동 기록을 실측 음수로 바꿀 수 없어요.")
+        raise ValidationError("자동 기록을 마신 양 기록으로 바꿀 수 없어요.")
     product = form.cleaned_data.get("product")
     same_product = str(getattr(product, "pk", "") or "") == str(activity.payload.get("product_id") or "")
     if activity.module in ("meal", "treat") and activity.payload.get("consumed") is not None:
         if not same_product or payload.get("unit") != activity.payload.get("unit"):
-            raise ValidationError("실제 섭취량이 있는 회차의 제품·단위는 해당 기록에서 함께 확인해 수정해 주세요.")
+            raise ValidationError("먹은 양이 있는 기록의 제품·단위는 그 기록에서 직접 수정해 주세요.")
     binding = activity.payload.get("_stock") if same_product else product_binding(product)
     nutrition = deepcopy(activity.nutrition)
     if activity.module in ("meal", "treat"):
@@ -563,19 +563,19 @@ def _change_text(module, payload, nutrition, changes):
 
 @transaction.atomic
 def preview_bulk(member, rule_id, *, start, end, changes, include_modified=False,
-                 update_future=False, request_token=None, reason="자동 기록 설정 오류 정정", now=None):
+                 update_future=False, request_token=None, reason="자동 기록 값 바로잡기", now=None):
     member = services.fresh_member(member)
     services.require_manager(member)
     now = now or timezone.now()
     today = now.astimezone(ZoneInfo(member.room.timezone)).date()
     if start > end or (end-start).days > 3660:
-        raise ValidationError("수정할 지난 기간을 올바르게 선택해 주세요.")
+        raise ValidationError("수정할 기간을 다시 골라 주세요.")
     rule = AutomaticRecordRule.objects.select_for_update(of=("self",)).select_related("item").get(pk=rule_id, room=member.room)
     services.require_module(member, rule.item.module)
     # A timezone change can put an already generated occurrence's original date
     # ahead of the room's new local date. It is still a past, editable occurrence.
     if end > today and not rule.occurrences.filter(day__gte=end, due_at__lte=now).exists():
-        raise ValidationError("수정할 지난 기간을 올바르게 선택해 주세요.")
+        raise ValidationError("수정할 기간을 다시 골라 주세요.")
     request_token = uuid.UUID(str(request_token)) if request_token else uuid.uuid4()
     request = services.json_safe({"rule": str(rule.pk), "start": start, "end": end, "changes": changes,
                                  "include_modified": bool(include_modified), "update_future": bool(update_future), "reason": reason})
@@ -663,10 +663,10 @@ def apply_bulk(member, signed_preview, *, now=None):
         activity = records.get(uuid.UUID(row["id"]))
         occurrence = occurrences.get(uuid.UUID(row["occurrence_id"]))
         if not activity or not occurrence or occurrence.activity_id != activity.pk or activity.voided or activity.version != row["version"]:
-            raise services.Conflict("수정할 기록이 바뀌었어요. 다시 미리보기 해 주세요.")
+            raise services.Conflict("수정할 기록이 바뀌었어요. 다시 미리 보기를 눌러 주세요.")
         before = activity_snapshot(activity)
         if _digest(before) != row["digest"]:
-            raise services.Conflict("수정할 기록이 바뀌었어요. 다시 미리보기 해 주세요.")
+            raise services.Conflict("수정할 기록이 바뀌었어요. 다시 미리 보기를 눌러 주세요.")
         if not services.can_edit_record(member, activity):
             raise PermissionDenied("수정할 수 없는 기록이 포함돼 있어요.")
         after = row["after"]

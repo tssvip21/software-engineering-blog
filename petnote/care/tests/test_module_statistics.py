@@ -90,7 +90,7 @@ class ComparisonMathTests(SimpleTestCase):
         self.assertEqual(result['before']['average'], 3)
         self.assertEqual(result['recent']['average'], 6)
         self.assertEqual(result['change']['percent'], 100)
-        self.assertIn('기록일이 적어', result['note'])
+        self.assertIn('기록한 날이 적어', result['note'])
 
     def test_zero_baseline_has_no_infinite_percentage(self):
         result = change(Decimal(0), Decimal(2))
@@ -159,7 +159,7 @@ class ModuleLifecycleTests(CareCase):
         self.assertEqual(self.client.get(reverse('record_detail',args=[self.room.pk,old.pk])).status_code,200)
         response = self.client.get(reverse('module',args=[self.room.pk,'grooming']))
         self.assertContains(response,'위생·손질')
-        self.assertContains(response,'이전 미용 기록을 보존')
+        self.assertContains(response,'예전 미용 기록도 남아 있어요')
 
     def test_new_room_cannot_activate_retired_type(self):
         self.room.module_settings.filter(key='grooming').update(enabled=False)
@@ -221,7 +221,7 @@ class StatisticsIntegrationTests(CareCase):
         self.assertEqual(result['latest_weight']['ids'],[str(today.pk)])
         self.assertEqual(result['comparison_end'],services.local_date(self.room)-timedelta(days=1))
         response=self.client.get(reverse('overview',args=[self.room.pk]))
-        for text in ['최근 통계','체중 변화','모듈별 상세','+0.4','+5%','평균','원기록']:
+        for text in ['최근 통계','체중 변화','기능별 상세','+0.4','+5%','평균','기록 보기']:
             self.assertContains(response,text)
         self.assertNotContains(response,'최근 변화')
         card=next(c for c in response.context['report']['integrated']['cards'] if c['key']=='weight')
@@ -259,7 +259,7 @@ class StatisticsIntegrationTests(CareCase):
         breed=next(b for b in catalogue().values() if b['species']=='dog' and b.get('reference') and b['key']=='dog-bichon-frise')
         self.room.breed_key=breed['key'];self.room.maturity='adult';self.room.sex='male';self.room.save()
         ref=reference_for(self.room,{'value':'8.4','date':services.local_date(self.room)})
-        self.assertTrue(ref['available']);self.assertIn('평균',ref['message'])
+        self.assertTrue(ref['available']);self.assertIn('품종 안내',ref['message'])
         self.room.maturity='growing';self.assertFalse(reference_for(self.room)['available'])
         self.room.maturity='adult';self.room.breed_key='mixed';self.assertFalse(reference_for(self.room)['available'])
         self.room.breed_key=breed['key'];self.room.species='cat';self.assertFalse(reference_for(self.room)['available'])
@@ -384,6 +384,6 @@ class OtherSpeciesReferenceTests(CareCase):
     def test_bird_weight_has_personal_comparison_without_canine_reference_control(self):
         self.room.species='bird';self.room.save()
         response=self.client.get(reverse('overview',args=[self.room.pk]))
-        self.assertContains(response,'이 동물종에 개·고양이의 체중 기준을 적용하지 않아요')
+        self.assertContains(response,'이 동물은 내 측정 기록끼리 비교해요')
         self.assertNotContains(response,'품종·성장 상태 확인')
         self.assertNotContains(response,'기록한 체형 점수')

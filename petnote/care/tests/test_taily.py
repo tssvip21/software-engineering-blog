@@ -76,7 +76,7 @@ class QuickEntryTests(TailyCase):
         stats = self.stats("play")
         self.assertEqual(stats["primary"], "20")
         self.assertEqual(next(m for m in stats["metrics"] if m["label"] == "기록당 평균")["value"], "20")
-        self.assertEqual(next(m for m in stats["metrics"] if m["label"] == "시간 미입력")["value"], "1")
+        self.assertEqual(next(m for m in stats["metrics"] if m["label"] == "시간 없음")["value"], "1")
 
     def test_quick_weight_still_requires_measurement(self):
         response = self.quick("weight", weight="")

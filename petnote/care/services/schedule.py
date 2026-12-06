@@ -105,7 +105,7 @@ def opportunities(member, start, end, *, now=None, include_links=True):
                     'note':'' if mixed_private else snap.get('note',''), 'module':key,'logical_module':logical_module(key),
                     'spec':MODULES[key], 'preset_id':item.get('preset_id'), 'active':bool(activity and activity.status=='active'),
                     'activity':activity,'done':done,'automatic':automatic,'skipped':skipped,'paused':paused,'due':due,
-                    'state':'자동 기록 · 수행 미확인' if automatic else '완료' if done else '건너뜀' if skipped else '진행 중' if activity else '기능 사용 안 함' if paused else '완료 기록 없음' if due else '예정',
+                    'state':'자동 기록 · 확인 전' if automatic else '완료' if done else '건너뜀' if skipped else '진행 중' if activity else '기능 사용 안 함' if paused else '완료 기록 없음' if due else '예정',
                     'confirm_url':confirm_url, 'can_confirm':can_confirm,
                     'record_url':reverse('record_detail',args=[room.pk,activity.pk]) if include_links and activity else None})
     preset_ids = {entry['preset_id'] for entry in entries if entry['preset_id']}
@@ -136,7 +136,7 @@ def completion_summary(member,start,end,*,now=None):
     return {'rows':rows,'modules':list(by_module.values()),'planned':len(eligible),
             'done':sum(x['done'] for x in eligible),'automatic':sum(x['automatic'] for x in eligible),'skipped':sum(x['skipped'] for x in eligible),
             'unrecorded':sum(not x['done'] and not x['automatic'] and not x['skipped'] for x in eligible),
-            'basis':'사용자가 설정한 일정 중 시점이 도래했거나 결과를 남긴 항목. 자동 생성은 수행 미확인으로 구분하며, 미기록은 미실시로 단정하지 않아요.'}
+            'basis':'정한 일정 중 시간이 됐거나 기록을 남긴 항목이에요.'}
 
 
 def relative_date(day,today):

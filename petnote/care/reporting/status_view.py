@@ -26,7 +26,7 @@ def describe_metric(metric):
     direction = metric["direction"]
     if metric.get("recording_changed"):
         title = name + ": 기록한 방식도 달라졌어요"
-        detail = "기록한 종류나 횟수가 달라 양과 시간의 차이를 따로 확인할 필요가 있어요."
+        detail = "기록한 종류나 횟수가 달라 양과 시간을 따로 봐야 해요."
         state = "recording"
     elif direction:
         # Korean subjects, not a generic English-to-Korean suffix concatenation.
@@ -36,11 +36,11 @@ def describe_metric(metric):
         state = "up" if direction > 0 else "down"
     elif metric["excursion_days"] and metric["state"] == "steady":
         title = name + ": 평소와 크게 다른 날이 있어요"
-        detail = "계속된 변화는 아니에요. 해당 날짜의 기록값을 확인해 주세요."
+        detail = "계속된 변화는 아니에요. 그날 기록을 확인해 보세요."
         state = "check"
     elif metric["state"] == "steady":
         title = name + ": 최근에도 비슷해요"
-        detail = "비교할 수 있는 기록에서 두드러진 변화는 없었어요."
+        detail = "큰 변화는 없었어요."
         state = "steady"
     else:
         title = name + ": 비교할 기록이 더 필요해요"
@@ -77,7 +77,7 @@ def plain_result(result):
         "multiple": "여러 기록에서 변화가 이어졌어요",
         "single": describe_metric(changed[0])["title"] if changed else "최근 기록에 변화가 있어요",
         "check": "평소와 크게 다른 기록값을 확인해 주세요",
-        "recording": "기록한 방식이 달라져 비교에 주의가 필요해요",
+        "recording": "기록 방식이 달라져 비교가 정확하지 않을 수 있어요",
         "steady": "비교한 기록은 평소와 비슷해요",
         "collecting": "아직은 최근과 이전을 비교하기 어려워요",
     }
@@ -85,15 +85,15 @@ def plain_result(result):
         # Independent clauses avoid misleading one-cause or causal language.
         description = " ".join(describe_metric(m)["title"] + "." for m in changed)
     elif code == "check":
-        description = "한 번의 큰 차이와 계속된 변화를 구분했어요. 입력값이나 측정 상황을 확인해 주세요."
+        description = "하루만 크게 달랐어요. 입력값이 맞는지 확인해 보세요."
     elif code == "recording":
-        description = "기록한 활동 종류나 횟수도 달라졌어요. 실제 돌봄이 변했는지는 기록을 함께 살펴봐야 해요."
+        description = "기록한 활동 종류나 횟수도 달라졌어요."
     elif code == "observed":
-        description = "수치가 많지 않아도 직접 남긴 관찰은 따로 확인할 수 있어요."
+        description = "직접 남긴 관찰은 아래에서 볼 수 있어요."
     elif code == "steady":
-        description = "기록이 충분한 항목에서 두드러진 변화는 없었어요. 기록이 없는 항목까지 확인한 것은 아니에요."
+        description = "기록이 충분한 항목에서는 큰 변화가 없었어요."
     else:
-        description = "기록을 더 모으면 우리 반려동물의 평소 모습과 비교할 수 있어요. 기록하지 않은 날을 0으로 계산하지 않았어요."
+        description = "기록이 더 쌓이면 평소 모습과 비교해 드릴게요."
     return {"code": code, "title": titles[code], "description": description,
             "as_of": result["as_of"], "start": result["start"], "baseline_start": result["baseline_start"],
             "baseline_end": result["baseline_end"], "count": result["record_count"], "days": result["recorded_days"]}
@@ -122,7 +122,7 @@ def context_for(member, end_date=None):
     labels = {m["key"]: NAMES[m["key"]][0] for m in current["metrics"]}
     for relation in current["relations"]:
         relationships.append({"title": " · ".join(labels[k] for k in relation["metric_keys"]),
-                              "text": "한쪽 변화만으로 설명하기 어려운 조합이에요. 두 기록을 함께 확인해 주세요." if relation["kind"] == "mixed" else "같은 날짜에 변화가 함께 나타났어요. 서로의 원인이라는 뜻은 아니에요.",
+                              "text": "두 기록을 함께 살펴보세요." if relation["kind"] == "mixed" else "같은 날 변화가 함께 나타났어요.",
                               "days": relation["overlap_dates"], "url": evidence_url(room, [m for m in relation["modules"] if m in allowed], current["start"], end)})
     now_lower, now_upper = bounds(room, today, today)
     new_observations = list(Activity.objects.filter(room=room, module__in=allowed & {"observation", "toilet"}, voided=False, status="done", payload__condition="different", occurred_at__gte=now_lower, occurred_at__lt=now_upper, occurred_at__lte=timezone.now()).order_by("-occurred_at")[:5])

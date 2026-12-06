@@ -45,7 +45,7 @@ def save_groups(member, data):
     if not isinstance(data, dict) or type(data.get("version")) is not int:
         raise ValidationError("그룹 입력값을 확인해 주세요.")
     if room.groups_version != data["version"]:
-        raise services.Conflict("다른 사람이 그룹을 바꿨어요. 입력한 내용은 유지했으니 최신 그룹을 확인해 주세요.")
+        raise services.Conflict("다른 사람이 그룹을 바꿨어요. 최신 그룹을 확인해 주세요.")
     values = data.get("groups")
     if not isinstance(values, list) or len(values) > 20:
         raise ValidationError("그룹은 최대 20개까지 만들 수 있어요.")
@@ -69,7 +69,7 @@ def save_groups(member, data):
         clean.append((key,name,keys)); names.add(name.casefold()); ids.add(key)
     new_ids = ids.difference(owned)
     if new_ids and ModuleGroup.objects.filter(pk__in=new_ids).exists():
-        raise ValidationError("다른 공간에서 사용 중인 그룹 번호예요.")
+        raise ValidationError("다른 공간의 그룹이에요.")
     removed = owned.keys() - ids
     if removed:
         room.module_groups.filter(pk__in=removed).delete()
@@ -106,7 +106,7 @@ def save_groups(member, data):
                 ModuleGroup.objects.bulk_create(created)
         except IntegrityError:
             if ModuleGroup.objects.filter(pk__in=new_ids).exists():
-                raise services.Conflict("그룹 번호가 이미 사용 중이에요. 새로 고친 뒤 다시 시도해 주세요.") from None
+                raise services.Conflict("그룹이 이미 바뀌었어요. 새로고침한 뒤 다시 시도해 주세요.") from None
             raise
     if removed or created or changed:
         room.groups_version += 1

@@ -18,14 +18,14 @@ def enter(request):
     if not settings.PUBLIC_DEMO:
         raise Http404()
     if not rate_limit(request, 'public-demo-entry', 30, 60):
-        raise PermissionDenied('시연 접속이 많습니다. 잠시 후 다시 시도해 주세요.')
+        raise PermissionDenied('시연 접속이 많아요. 잠시 후 다시 시도해 주세요.')
     actual=set(Room.objects.filter(owner__username='demo_owner', archived_at__isnull=True).values_list('name','species'))
     expected = set(SHOWCASE_ROOMS)
     if actual!=expected or Room.objects.count()!=len(expected):
-        raise PermissionDenied('시연 공간을 확인할 수 없습니다.')
+        raise PermissionDenied('시연 공간을 찾을 수 없어요.')
     user=get_user_model().objects.filter(username='demo_admin',is_active=True).first()
     if not user or Membership.objects.filter(room__archived_at__isnull=True,active=True,role='admin',user=user).count()!=len(expected):
-        raise PermissionDenied('시연 구성원을 확인할 수 없습니다.')
+        raise PermissionDenied('시연 구성원을 찾을 수 없어요.')
     login(request,user,backend='django.contrib.auth.backends.ModelBackend')
     response=redirect(reverse('home') + '#spaces')
     response['Cache-Control']='no-store'

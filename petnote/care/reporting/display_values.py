@@ -146,7 +146,7 @@ def decorate_stats(stats):
         if '_ratio' in item:
             item['note_display']=measure(item['_ratio'],'%').text if item['_ratio'] is not None else item.get('note','')
         if '_minimum_value' in item:
-            item['note_display']=('사용자 기준 '+measure(item['_minimum_value'],item['unit']).text if item['_minimum_value'] is not None else '구매 기준 미설정')+(' · 사용량 미확인 기록 있음' if not item.get('_complete',True) else '')
+            item['note_display']=('사용자 기준 '+measure(item['_minimum_value'],item['unit']).text if item['_minimum_value'] is not None else '구매 기준 없음')+(' · 사용량 빠진 기록 있음' if not item.get('_complete',True) else '')
     for chart in stats.get('charts',[]):
         values=[p.get('_raw_value',p.get('value')) for p in chart['points']]
         target=chart['unit'] if kind=='weight' else common_unit(values,chart['unit'])
@@ -274,10 +274,10 @@ def summary(module,payload):
         f=next((f for f in MODULES[module].fields if f.key==key),None)
         return str(dict(f.choices).get(str(p.get(key)),p.get(key,''))) if f else str(p.get(key,''))
     if module=='weight':return _legacy_record_summary(module,p)
-    if module in ('meal','treat'):return f"{p.get('food_name') or '급여 완료'} · {fact('quantity') if p.get('quantity') is not None else '양 미입력'}"
+    if module in ('meal','treat'):return f"{p.get('food_name') or '급여 완료'} · {fact('quantity') if p.get('quantity') is not None else '양 없음'}"
     if module=='water':return choice('kind')+(' · '+fact('amount') if p.get('amount') is not None else '')+(' · '+p['container'] if p.get('container') else '')
-    if module=='walk':return ' · '.join(([fact('minutes')] if p.get('minutes') is not None else ['시간 미입력'])+([fact('distance')] if p.get('distance') is not None else []))
-    if module in ('play','training'):return str(p.get('kind' if module=='play' else 'skill') or MODULES[module].name)+' · '+(fact('minutes') if p.get('minutes') is not None else '시간 미입력')
+    if module=='walk':return ' · '.join(([fact('minutes')] if p.get('minutes') is not None else ['시간 없음'])+([fact('distance')] if p.get('distance') is not None else []))
+    if module in ('play','training'):return str(p.get('kind' if module=='play' else 'skill') or MODULES[module].name)+' · '+(fact('minutes') if p.get('minutes') is not None else '시간 없음')
     if module=='sleep' and p.get('_entry_kind')!='schedule':return choice('kind')+' · 관찰 '+fact('minutes')
     if module=='inventory':
         from care.inventory.packaging import receipt_text

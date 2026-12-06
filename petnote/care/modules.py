@@ -77,7 +77,7 @@ MODULE_LIST = (
     ), ("done", "active")),
     ModuleSpec("weight", "체중", "건강 기록", "scale", "측정한 체중을 남기고 이전 값과 비교해요.", (
         number("weight", "체중", minimum="0.001"), choice("unit", "단위", (("kg", "kg"), ("g", "g"), ("lb", "lb"))),
-        choice("bcs", "체형 점수(BCS, 1–9점)", tuple((str(i), str(i) + " / 9") for i in range(1, 10)), False, "강아지·고양이의 체형을 평가한 적이 있을 때만 적어요. 체중으로 계산하는 값은 아니에요."),
+        choice("bcs", "체형 점수(BCS, 1–9점)", tuple((str(i), str(i) + " / 9") for i in range(1, 10)), False, "강아지·고양이의 체형을 평가했을 때만 적어요."),
         choice("bcs_by", "체형을 평가한 사람", (("guardian", "보호자 관찰"), ("vet", "수의사 평가")), False),
         choice("bcs_adult", "진료 당시 성장 상태", (("yes", "수의사가 성장 완료를 확인함"),), False, "이 체중을 잰 날 수의사가 확인했을 때만 선택해 주세요."),
     )),
@@ -97,7 +97,7 @@ MODULE_LIST = (
         text("medicine", "약 이름"), number("dose", "처방·지시받은 용량", minimum="0.001"),
         choice("unit", "단위", (("mg", "mg"), ("ml", "ml"), ("tablet", "정"), ("drop", "방울"), ("dose", "회분"))),
         choice("result", "투약 여부", (("given", "투약함"), ("skipped", "투약하지 못함"))),
-        text("instruction", "처방·지시 내용", False, "약의 용량은 처방·지시받은 대로 적어 주세요. 테일리가 용량을 정하지는 않아요."),
+        text("instruction", "처방·지시 내용", False, "처방받은 용량 그대로 적어 주세요."),
     ), ("done", "planned"), True),
     ModuleSpec("observation", "특이사항 메모", "건강 기록", "eye", "상태나 생활에서 달라진 점을 자유롭게 남겨요.", (
         choice("category", "관찰 항목", (("appetite", "식욕"), ("energy", "활동성"), ("behavior", "행동"), ("skin", "피부·털"), ("food_change", "먹이 변경"), ("environment_change", "생활환경 변경"), ("other", "기타"))),
@@ -110,7 +110,7 @@ MODULE_LIST = (
     ), ("done", "planned"), True),
     ModuleSpec("sleep", "수면·휴식", "활동", "moon", "직접 확인한 수면·휴식 시간만 남겨요.", (
         choice("kind", "종류", (("sleep", "수면"), ("rest", "휴식"))),
-        number("minutes", "관찰한 시간 (분)", minimum="0.001", maximum="4320", help="시작한 시각과 확인한 시간을 적어요. 같은 시간대가 겹치면 한 번만 계산해요."),
+        number("minutes", "관찰한 시간 (분)", minimum="0.001", maximum="4320", help="시작 시각과 시간을 적어요."),
         text("quality", "관찰한 특징", False),
     )),
     ModuleSpec("environment", "사육환경", "환경·생애", "thermometer", "온도나 습도 등을 잰 위치와 값을 남겨요.", (
@@ -131,7 +131,7 @@ MODULE_LIST = (
     ModuleSpec("inventory", "용품·재고", "생활 관리", "box", "사 온 용품과 쓴 양을 남겨 얼마나 남았는지 확인해요.", (
         text("item", "품목"), choice("movement", "변동 종류", (("in", "입고"), ("out", "사용"), ("set", "직접 센 수량으로 맞추기"))),
         number("quantity", "수량"), choice("unit", "단위", (("piece", "개"), ("g", "g"), ("kg", "kg"), ("ml", "ml"), ("l", "L"))),
-        number("minimum", "구매 알림 기준 수량", False, help="이 수량 이하로 남으면 구매가 필요하다고 표시해요. 원하는 기준을 직접 정해 주세요."),
+        number("minimum", "구매 알림 기준 수량", False, help="남은 양이 이 수량 이하가 되면 구매 알림을 보여 드려요."),
     )),
     ModuleSpec("expense", "지출", "생활 관리", "wallet", "돌봄에 쓴 비용을 남겨요. 통화별로 따로 모아 볼 수 있어요.", (
         text("item", "지출 내용"), number("amount", "금액", minimum="0.001"),
@@ -208,23 +208,23 @@ def _legacy_record_summary(module, payload):
         return str(dict(field.choices).get(str(p.get(key)), p.get(key, ""))) if field else str(p.get(key, ""))
     unit = lambda key="unit": UNIT_LABELS.get(p.get(key), p.get(key, ""))
     if module in ("meal", "treat"):
-        return f"{p.get('food_name') or '급여 완료'} · {value('quantity') + ' ' + unit() if p.get('quantity') is not None else '양 미입력'}"
+        return f"{p.get('food_name') or '급여 완료'} · {value('quantity') + ' ' + unit() if p.get('quantity') is not None else '양 없음'}"
     if module == "water":
         amount = f" · {value('amount')} {unit()}" if p.get("amount") is not None else ""
         return choice_name("kind") + amount + (" · " + p["container"] if p.get("container") else "")
     if module == "walk":
-        parts = [value("minutes") + "분"] if p.get("minutes") is not None else ["시간 미입력"]
+        parts = [value("minutes") + "분"] if p.get("minutes") is not None else ["시간 없음"]
         if p.get("distance") is not None:
             parts.append(value("distance") + " " + p.get("distance_unit", "km"))
         return " · ".join(parts)
     if module in ("play", "training"):
         name = p.get("kind" if module == "play" else "skill", "")
-        return f"{name or MODULES[module].name} · {value('minutes') + '분' if p.get('minutes') is not None else '시간 미입력'}"
+        return f"{name or MODULES[module].name} · {value('minutes') + '분' if p.get('minutes') is not None else '시간 없음'}"
     if module == "weight":
         return value("weight") + " " + unit() + (" · BCS " + str(p["bcs"]) + "/9" if p.get("bcs") else "")
     if module == "sleep":
         if p.get("_entry_kind") == "schedule":
-            return str(p.get("routine_title") or "수면·휴식 알림") + " · 확인 완료 (실측 시간 아님)"
+            return str(p.get("routine_title") or "수면·휴식 알림") + " · 알림 확인"
         return choice_name("kind") + " · 관찰 " + value("minutes") + "분"
     if module == "inventory":
         return f"{p.get('item', '')} · {choice_name('movement')} {value('quantity')} {unit()}"

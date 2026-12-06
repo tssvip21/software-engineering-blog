@@ -95,7 +95,7 @@ def require_module(member, key, *, adding=False):
     if key not in visible_modules(member):
         raise PermissionDenied("이 기록은 방장과 관리자만 볼 수 있어요.")
     if adding and not ModuleSetting.objects.filter(room=member.room, key=key, enabled=True).exists():
-        raise ValidationError("사용하지 않는 기능이에요. 방장이나 관리자에게 사용 설정을 요청해 주세요.")
+        raise ValidationError("꺼 둔 기능이에요. 방장이나 관리자에게 켜 달라고 요청해 주세요.")
 
 
 def require_manager(member):

@@ -489,8 +489,8 @@ def check_long_summary_advice(page, width, height, passed, *, layout):
     # Layout-only fixture using two real engine messages. The stored records
     # did not produce this pair; engine selection is covered by server tests.
     messages = (
-        "제공량은 같은데 확인한 섭취량이 줄었어요. 먹은 양이 줄기 시작한 날짜의 식욕·배변 메모를 함께 확인해 주세요.",
-        "평소와 다른 관찰이 여러 날짜에 남았어요. 같은 내용이 반복됐는지 원문과 그날의 급여·활동 기록을 함께 확인해 주세요.",
+        "준 양은 같은데 먹은 양이 줄었어요. 줄기 시작한 날의 식욕·배변 기록을 함께 봐 주세요.",
+        "평소와 다른 관찰이 여러 날 있어요. 그날의 급여·활동 기록과 함께 살펴보세요.",
     )
     paragraph = page.locator(".focus-advice p")
     original = paragraph.text_content()
@@ -550,7 +550,7 @@ def check_summary(page, root, passed):
         page.evaluate("window.scrollTo(0, 0)")
         browser_name = page.context.browser.browser_type.name
         page.screenshot(path=str(OUT.parent / f"{browser_name}-overview-{layout}.png"), full_page=True)
-        passed(f"{layout} 종합 통계와 모듈별 상세 접기·펼치기")
+        passed(f"{layout} 종합 통계와 기능별 상세 접기·펼치기")
     page.set_viewport_size({"width": 1440, "height": 950})
     go(page, root + "?layout=desktop")
     go(page, root + "supplies/?tab=stock")

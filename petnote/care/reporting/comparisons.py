@@ -125,15 +125,15 @@ def compare_metric(records, key, end, days, timezone_name):
         title = noun + (" 늘었어요" if diff['direction'] == 'up' else " 줄었어요" if diff['direction'] == 'down' else " 같아요")
     else:
         title = "이전·최근 기록을 함께 모으고 있어요"
-    note = "하루 마지막 체중을 사용해 측정한 날끼리 평균을 비교해요." if key == 'weight' else "값을 모두 남긴 날의 산책 합계를 평균냈어요. 실제 하루 전체 활동량은 아니에요."
+    note = "하루 마지막 체중을 사용해 측정한 날끼리 평균을 비교해요." if key == 'weight' else "산책 시간을 적은 날의 하루 합계 평균이에요."
     if min(before['days'], recent['days']) < 3:
-        note += " 기록일이 적어 한 번의 값에도 크게 달라질 수 있어요."
+        note += " 기록한 날이 적어 값 하나에도 크게 달라질 수 있어요."
     if abs(before['days'] - recent['days']) > days / 2:
         note += " 두 기간에 기록한 날의 수가 많이 달라요."
     if abs(before['days'] - recent['days']) > days / 2:
         note += " 두 기간에 기록한 날의 수가 많이 달라요."
     if before['partial_days'] or recent['partial_days']:
-        note += " 수치가 빠진 날은 해당 지표의 평균에서 제외했어요."
+        note += " 값이 없는 날은 평균에서 뺐어요."
     data = [{**p, "text": compact(p['value']), "recent": p['date'] >= start} for p in reversed(points)]
     return {"key": key, "module": module, "name": label, "unit": unit, "icon": icon, "title": title,
             "before": before, "recent": recent, "change": diff, "note": note, "values": data,
@@ -197,8 +197,8 @@ def recent_statistics(member, days=7, *, end=None, records=None):
         candidates = sorted((row for row in rows if row.module == 'weight' and row.status == 'done' and str(row.payload.get('bcs','')) in {str(n) for n in range(1,10)}), key=chronology)
         if candidates:
             row = candidates[-1]; score = int(row.payload['bcs']); low, high = (4,5) if room.species == 'dog' else (5,5)
-            bcs = {'score':score,'date':row.occurred_at,'assessor':{'vet':'수의사 평가','guardian':'보호자 관찰'}.get(row.payload.get('bcs_by'),'평가자 미기록'),
-                   'label':'자료상 참고 구간 안' if low <= score <= high else '자료상 참고 구간보다 낮음' if score < low else '자료상 참고 구간보다 높음',
+            bcs = {'score':score,'date':row.occurred_at,'assessor':{'vet':'수의사 평가','guardian':'보호자 관찰'}.get(row.payload.get('bcs_by'),'평가자 없음'),
+                   'label':'참고 범위 안' if low <= score <= high else '참고 범위보다 낮음' if score < low else '참고 범위보다 높음',
                    'low':low,'high':high,'segments':[{'number':n,'selected':n==score,'reference':low<=n<=high} for n in range(1,10)],
                    'source':'WSAVA Global Nutrition Committee · BCS (2025-06)',
                    'source_url':'https://wsava.org/wp-content/uploads/2025/06/WSAVA_BCSCat_BCSDog_Nutrition_250612.pdf' if room.species=='dog' else 'https://wsava.org/wp-content/uploads/2025/06/WSAVA_BCSCat_BCSCat_Nutrition_250612.pdf',

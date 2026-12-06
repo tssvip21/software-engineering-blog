@@ -162,4 +162,4 @@ class RoutineUnavailableTests(CareCase):
         url=reverse('routine_complete',args=[self.room.pk,item.pk])+'?date='+day.isoformat()
         response=self.client.post(url,{k:'' if v is None else v for k,v in data.items()},HTTP_X_TAILY_DIALOG='1')
         self.assertEqual(response.status_code,409);self.assertContains(response,'작성한 내용을 유지',status_code=409)
-        self.assertContains(response,'잠시 멈췄어요',status_code=409);self.assertFalse(Activity.objects.exists())
+        self.assertContains(response,'루틴도 멈췄어요',status_code=409);self.assertFalse(Activity.objects.exists())

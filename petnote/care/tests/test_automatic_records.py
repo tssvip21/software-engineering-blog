@@ -376,7 +376,7 @@ class AutomaticRecordTests(CareCase):
         for row in summary["rows"]:
             self.assertFalse(row["done"])
             self.assertTrue(row["automatic"])
-            self.assertEqual(row["state"], "자동 기록 · 수행 미확인")
+            self.assertEqual(row["state"], "자동 기록 · 확인 전")
             occurrence = rule.occurrences.get(day=row["date"])
             self.assertEqual(row["confirm_url"], reverse("automation_confirm", args=[self.room.pk, occurrence.pk]))
         guest_rows = completion_summary(self.member, self.origin.date(), services.local_date(self.room))["rows"]

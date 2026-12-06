@@ -50,7 +50,7 @@ class PresetForm(forms.Form):
                 self.fields[key].queryset=Product.objects.filter(room=member.room,category__in=(module,'both')).filter(Q(active=True)|Q(pk=instance.product_id))
         if module in ('meal','treat'):
             self.fields['quantity'].required=True
-            self.fields['quantity'].help_text='기본으로 꺼내 줄 양이에요. 실제 먹은 양으로 자동 간주하지 않아요.'
+            self.fields['quantity'].help_text='기본으로 줄 양이에요.'
         self.fields['note']=forms.CharField(label='메모 (선택)',required=False,max_length=1000,widget=forms.Textarea(attrs={'rows':3}),initial=initial.get('note',''))
 
     def clean(self):
@@ -58,9 +58,9 @@ class PresetForm(forms.Form):
         if self.module in ('meal','treat') and not data.get('product') and not (data.get('food_name') or '').strip():
             self.add_error('food_name','등록한 제품을 고르거나 먹이 이름을 입력해 주세요.')
         if self.module=='water' and data.get('kind')=='measured':
-            self.add_error('kind','실제 음수량은 매번 측정해서 기록해야 해요. 저장 설정은 물 교체·보충에 사용해 주세요.')
+            self.add_error('kind','마신 물의 양은 매번 재서 기록해 주세요. 저장 설정은 물 교체·보충에 쓸 수 있어요.')
         if data.get('is_default') and not data.get('active'):
-            self.add_error('is_default','사용하는 설정만 기본값으로 지정할 수 있어요.')
+            self.add_error('is_default','켜 둔 설정만 기본으로 정할 수 있어요.')
         return data
 
 

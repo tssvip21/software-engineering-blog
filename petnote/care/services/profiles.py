@@ -52,9 +52,9 @@ class PetProfileForm(PetClassificationForm):
 
 
 class SpacePreferencesForm(forms.Form):
-    notices_enabled=forms.BooleanField(label='다가오는 일정 안내 표시',required=False,help_text='다른 구성원의 안내 표시는 바뀌지 않아요.')
-    timezone=forms.ChoiceField(label='기록 시간대',choices=TIMEZONES,help_text='공간의 표시 시각·날짜와 루틴 계산에 적용돼요.')
-    guest_sensitive=forms.BooleanField(label='투약·병원·지출 기록을 모든 구성원과 공유',required=False,help_text='끄면 방장과 관리자만 해당 기록을 보고 남길 수 있어요.')
+    notices_enabled=forms.BooleanField(label='다가오는 일정 안내 표시',required=False,help_text='내 화면에만 적용돼요.')
+    timezone=forms.ChoiceField(label='기록 시간대',choices=TIMEZONES,help_text='이 공간의 시각, 날짜, 루틴에 쓰여요.')
+    guest_sensitive=forms.BooleanField(label='투약·병원·지출 기록을 모든 구성원과 공유',required=False,help_text='끄면 방장과 관리자만 이 기록을 보고 남길 수 있어요.')
     version=forms.IntegerField(widget=forms.HiddenInput)
     personal_before=forms.CharField(widget=forms.HiddenInput)
     request_token=forms.UUIDField(widget=forms.HiddenInput,initial=uuid.uuid4)
@@ -107,19 +107,19 @@ def apply_once(member,form,operation,handler,*,resource=None,manager_only=False)
     if manager_only:
         services.require_manager(member)
     token = form.fields['request_token'].clean(form['request_token'].value())
-    if not token:raise ValidationError('입력창을 다시 열어 주세요. 저장 요청 번호가 없어요.')
+    if not token:raise ValidationError('입력창을 다시 열어 주세요.')
     digest = form_fingerprint(form, compact=False)
     old=ActionReceipt.objects.filter(room=member.room,token=token).first()
     if old:
         if not old.matches(member, operation, digest):
-            raise services.Conflict('앞서 보낸 저장 요청과 내용이 달라요. 최신 화면에서 다시 확인해 주세요.')
+            raise services.Conflict('이미 저장한 내용과 달라요. 새로고침한 뒤 다시 확인해 주세요.')
         if resource is not None:
             recorded = old.result.get("_resource")
             if recorded is None and operation == "supply.save":
                 # Receipts from earlier releases contain only ID and resulting version.
                 recorded = "new" if old.result.get("version") == 1 else old.result.get("id")
             if recorded != resource:
-                raise services.Conflict("이 요청 번호는 다른 항목에 사용됐어요.")
+                raise services.Conflict("이미 처리한 요청이에요. 새로고침해 주세요.")
         return {**{k:v for k,v in old.result.items() if k != "_resource"}, "replayed":True}
     if not form.is_valid():
         raise ValidationError(form.errors.as_data())
@@ -133,7 +133,7 @@ def save_pet(member,form):
     services.require_manager(member)
     def change(actor):
         services.require_manager(actor);room=actor.room
-        if form.cleaned_data['version']!=room.settings_version:raise services.Conflict('다른 구성원이 설정을 바꿨어요. 입력을 유지했으니 최신 값을 확인해 주세요.')
+        if form.cleaned_data['version']!=room.settings_version:raise services.Conflict('다른 구성원이 설정을 바꿨어요. 최신 값을 확인해 주세요.')
         changed=[]
         for key in PET_FIELDS:
             v=form.cleaned_data[key]
@@ -149,7 +149,7 @@ def save_preferences(member,form):
     def change(actor):
         data=form.cleaned_data;room=actor.room
         if data['version']!=room.settings_version or data['personal_before']!=('1' if actor.notices_enabled else '0'):
-            raise services.Conflict('설정이 다른 화면에서 바뀌었어요. 입력은 유지했으니 최신 설정을 확인해 주세요.')
+            raise services.Conflict('설정이 다른 곳에서 바뀌었어요. 최신 설정을 확인해 주세요.')
         new_zone=data['timezone'];ZoneInfo(new_zone)
         if not actor.can_manage and new_zone!=room.timezone:raise PermissionDenied()
         if actor.role!='owner' and data['guest_sensitive']!=room.guest_sensitive:raise PermissionDenied()

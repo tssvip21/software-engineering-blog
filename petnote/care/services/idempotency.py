@@ -32,14 +32,14 @@ def payload_fingerprint(payload, *, compact=True):
 def once(member,form,operation,create,*,module=None):
     member=services.fresh_member(member);services.require_manager(member)
     try:token=uuid.UUID(str(form.cleaned_data.get('request_token','')))
-    except (ValueError,TypeError,AttributeError):raise ValidationError('저장 요청 번호가 없어요. 입력 화면을 새로 열어 주세요.')
+    except (ValueError,TypeError,AttributeError):raise ValidationError('입력 화면을 다시 열어 주세요.')
     fingerprint=form_fingerprint(form)
     receipt=ActionReceipt.objects.filter(room=member.room,token=token).first()
     if receipt:
         if not receipt.matches(member, operation, fingerprint):
-            raise services.Conflict('앞선 저장 요청과 내용이 달라요. 저장한 설정을 확인하고 새 화면에서 수정해 주세요.')
+            raise services.Conflict('이미 저장한 내용과 달라요. 저장된 설정을 확인한 뒤 새 화면에서 고쳐 주세요.')
         obj=MODELS[operation].objects.filter(pk=receipt.result.get('object_id'),room=member.room).first()
-        if obj is None or (module is not None and obj.module != module):raise services.Conflict('이미 처리했던 설정을 지금은 찾을 수 없어요. 관리 목록을 확인해 주세요.')
+        if obj is None or (module is not None and obj.module != module):raise services.Conflict('저장한 설정을 찾을 수 없어요. 설정 목록을 확인해 주세요.')
         return obj
     obj=create()
     ActionReceipt.objects.create(room=member.room,actor=member,token=token,request_hash=fingerprint,operation=operation,
