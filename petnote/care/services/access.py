@@ -8,11 +8,11 @@ from zoneinfo import ZoneInfo
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from django.db.models import Exists, OuterRef
+from django.db.models import Exists, OuterRef, Subquery
 from django.http import Http404
 from django.utils import timezone
 
-from care.models import AutomaticRecordRule, Membership, ModuleSetting, RateBucket, Room
+from care.models import AutomaticRecordRule, Membership, ModuleSetting, NoticeDismissal, RateBucket, Room
 from care.modules import MODULES, SENSITIVE_KEYS
 from care.services.automatic_worker import due_rule_condition
 
@@ -27,6 +27,7 @@ def guest_identity(request):
 
 def my_memberships(request):
     base = Membership.objects.filter(active=True, room__archived_at__isnull=True).select_related("room").annotate(
+        last_dismissal=Subquery(NoticeDismissal.objects.filter(member_id=OuterRef("pk")).order_by("-pk").values("pk")[:1]),
         has_due_automatic_records=Exists(AutomaticRecordRule.objects.filter(
             due_rule_condition(timezone.now()), room_id=OuterRef('room_id'), enabled=True)))
     if request.user.is_authenticated:

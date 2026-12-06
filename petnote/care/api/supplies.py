@@ -12,6 +12,7 @@ from care.modules import MODULES
 from care.services.presets import (
     PRESET_MODULES,
     PresetForm,
+    preset_input,
     save_preset,
     visible_presets,
 )
@@ -138,7 +139,7 @@ def stock(request, member):
 
 def preset_info(obj):
     return {**saved(obj), "title": obj.title, "module": obj.module, "active": obj.active,
-            "is_default": obj.is_default, "product_id": obj.product_id, "values": obj.data}
+            "is_default": obj.is_default, "product_id": obj.product_id, "values": preset_input(obj)}
 
 
 def check_preset_module(member, module):

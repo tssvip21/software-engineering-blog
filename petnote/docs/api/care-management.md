@@ -20,7 +20,7 @@
 
 한 번에 완료하는 화면은 `POST actions/`의 `routine_done`을 사용한다. 응답 코드가 `input_required`이면 같은 날짜·활동의 완료 폼에 기존 요청키를 `client_key` 쿼리로 전달해 필요한 항목을 채운다.
 
-일정의 `item_id`는 개별 활동, `routine_id`는 루틴 정의, `activity_id`는 실제 기록을 가리킨다. `done`, `automatic`, `skipped`, `active`, `paused`로 수행 상태를 표현한다. 자동 기록을 직접 확인할 권한이 있으면 `confirm_occurrence_id`가 채워진다. 새 완료 폼의 숨은 `client_key`, `routine_item`, `routine_date`, `routine_version`, `preset_version`, `completion_preset`을 보존한다. 물품·돌본 사람은 해당 필드의 `options_url`을 이용해 찾는다. 기록 취소와 수정에는 기록 API의 `records/{id}/cancel/`과 `records/{id}/`를 이용한다. 취소된 완료는 통계와 재고에서 빠지고, 재입력은 새 요청키로 저장한다.
+일정의 `item_id`는 개별 활동, `routine_id`는 루틴 정의, `activity_id`는 실제 기록을 가리킨다. `done`, `automatic`, `skipped`, `active`, `paused`로 수행 상태를 표현한다. 담당자가 현재 공간에 참여 중이면 `assignee`에 표시 이름이 온다. 확인한 완료 기록에는 `performed_by`와 `performed_at`이 채워진다. 자동 기록을 직접 확인할 권한이 있으면 `confirm_occurrence_id`가 채워진다. 새 완료 폼의 숨은 `client_key`, `routine_item`, `routine_date`, `routine_version`, `preset_version`, `completion_preset`을 보존한다. 물품·돌본 사람은 해당 필드의 `options_url`을 이용해 찾는다. 기록 취소와 수정에는 기록 API의 `records/{id}/cancel/`과 `records/{id}/`를 이용한다. 취소된 완료는 통계와 재고에서 빠지고, 재입력은 새 요청키로 저장한다.
 
 ## 자동 기록과 기간 일괄 변경
 
@@ -65,4 +65,4 @@
 
 물품 목록의 `record_module`, `can_record`, `can_record_stock`으로 사용 기록·재고 기록 버튼을 구성한다. 식품 영양값과 포장량은 물품에 등록한 값으로 제공한다. `stock`의 `balance`는 `unit`(g·ml·개) 기준이며, 화면 표시에는 재고 목록의 `display`와 포장 설명 `context`를 쓸 수 있다. 확인하지 않은 자동 사용이 섞이면 `estimated`, 알 수 없는 양이나 과거 음수 잔량이 있으면 `complete`를 확인한다. `recent_events`는 각 품목의 최근 8건이다. 입고·출고·실사는 기록 API에서 `inventory` 모듈로 보낸다. 명시적으로 연결한 물품의 사용 기록을 수정하거나 취소하면 잔량을 다시 계산한다.
 
-저장 설정의 `values`는 그 모듈의 입력값이며, 현재 물품은 `product_id`로 식별한다. 하나를 새 기본값으로 정하면 앞선 기본 설정의 `version`도 올라간다. 모든 폼의 숨은 버전·요청키를 유지하고 409가 오면 최신 항목을 다시 읽는다. 입력 오류는 422이며, 필드별 오류가 있으면 `error.fields`에 담긴다. 권한을 회수한 뒤에는 기존 요청을 재전송해도 예전 자료에 접근할 수 없다.
+저장 설정의 `values`는 그 모듈의 입력값이며, 현재 물품은 `product_id`로 식별한다. 빠른 기록에 화면에서 선택한 설정이 있으면 `preset_id`와 `preset_version`을 함께 보낸다. 설정 없이 실행하는 `quick`·`start`는 `preset_id`를 JSON의 `null`로 명시하면 다른 보호자가 방금 추가한 기본 설정이 적용되지 않는다. 투약의 `quick` 요청은 이번 수행 결과를 확인해 `fields.result`에 `given` 또는 `skipped`를 보낸다. 하나를 새 기본값으로 정하면 앞선 기본 설정의 `version`도 올라간다. 모든 폼의 숨은 버전·요청키를 유지하고 409가 오면 최신 항목을 다시 읽는다. 입력 오류는 422이며, 필드별 오류가 있으면 `error.fields`에 담긴다. 권한을 회수한 뒤에는 기존 요청을 재전송해도 예전 자료에 접근할 수 없다.

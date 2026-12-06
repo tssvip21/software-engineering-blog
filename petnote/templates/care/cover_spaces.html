@@ -36,7 +36,7 @@
         {% if not public_demo %}<a href="{% url 'join' %}">초대로 참여</a>{% endif %}
         {% if user.is_authenticated %}
           {% if not public_demo %}<a class="space-add" href="{% url 'room_new' %}">반려동물 등록</a>{% endif %}
-          <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button>로그아웃</button></form>
+          <script src="{% static 'care/session-requests.js' %}" defer></script><form data-sign-out method="post" action="{% url 'logout' %}">{% csrf_token %}<button>로그아웃</button></form>
         {% endif %}
       </div>
     </div>

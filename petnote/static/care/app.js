@@ -207,31 +207,71 @@
   document.addEventListener("dragend", endDrag);
 
   const endpoint = document.body.dataset.roomState;
-  // The active revision is refreshed after an inline record save.
+  let pollTimer, checking = false;
+  const scheduleCheck = delay => {
+    clearTimeout(pollTimer);
+    if (endpoint && !document.hidden) pollTimer = setTimeout(refreshCheck, delay);
+  };
+  function reloadAuthorizedPage(accessChanged) {
+    navigating = true;
+    if (accessChanged) window.PetnoteRequests?.clear();
+    document.body.replaceChildren();
+    location.reload();
+  }
+  function canRefreshDashboard() {
+    const roomPath = endpoint.slice(0, -"state/".length);
+    return [roomPath, roomPath + "routines/"].includes(location.pathname) &&
+      !document.hidden && !hasUnsavedChanges() && document.activeElement === document.body &&
+      !document.querySelector('dialog[open], [data-navigation-pending], [data-submitting="1"], [data-saving="1"], [aria-busy="true"]');
+  }
   document.addEventListener("taily:refresh", () => initialize());
   async function refreshCheck() {
-    if (!endpoint) return;
-    if (document.hidden) { setTimeout(refreshCheck, 30000); return; }
+    if (!endpoint || checking || document.hidden) return;
+    checking = true;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 5000);
     try {
       const response = await fetch(endpoint, { credentials: "same-origin", cache: "no-store", signal: controller.signal });
-      if (response.ok) {
-        const state = await response.json();
-        if (String(state.revision) !== document.body.dataset.revision) {
-          const notice = document.getElementById("refresh-notice");
-          if (notice) notice.hidden = false;
-        }
-      } else if (response.status === 403 || response.status === 404) {
-        const notice = document.getElementById("refresh-notice");
-        if (notice) { notice.hidden = false; notice.firstChild.textContent = "참여 권한이나 공간 상태가 바뀌었어요. "; }
+      const access = response.headers.get("X-Petnote-Access");
+      if ([401, 403, 404].includes(response.status) || response.redirected ||
+          (access && access !== document.body.dataset.navigationContext)) {
+        reloadAuthorizedPage(true);
         return;
       }
+      if (response.ok) {
+        const state = await response.json();
+        const notice = document.getElementById("refresh-notice");
+        const dismissal = response.headers.get("X-Petnote-Dismissal");
+        const serverTime = Number(response.headers.get("X-Petnote-Time"));
+        const isCurrent = () => {
+          const rendered = document.getElementById("main")?.dataset;
+          return String(state.revision) === document.body.dataset.revision &&
+            (!dismissal || dismissal === rendered?.dismissal) &&
+            (!rendered?.scheduleUntil || serverTime < Number(rendered.scheduleUntil));
+        };
+        const changed = !isCurrent();
+        if (notice) notice.hidden = !changed;
+        if (changed && canRefreshDashboard() && window.TailyUI) {
+          await window.TailyUI.refresh(canRefreshDashboard, controller.signal);
+          if (notice && isCurrent()) notice.hidden = true;
+        }
+      }
     } catch (_error) {
-      // Polling never interrupts input; the next scheduled check can retry.
-    } finally { clearTimeout(timeout); }
-    setTimeout(refreshCheck, 30000);
+      // A transient connection failure leaves the current input available.
+    } finally {
+      checking = false;
+      clearTimeout(timeout);
+      scheduleCheck(30000);
+    }
   }
+  document.addEventListener("visibilitychange", () => scheduleCheck(0));
+  window.addEventListener("pagehide", event => {
+    clearTimeout(pollTimer);
+    if (endpoint && event.persisted) document.body.hidden = true;
+  });
+  window.addEventListener("pageshow", event => {
+    if (endpoint && event.persisted) reloadAuthorizedPage(false);
+  });
 
   initialize();
   const joinForm = document.getElementById("join-token-form");
@@ -243,5 +283,5 @@
       joinForm.requestSubmit();
     }
   }
-  if (endpoint) setTimeout(refreshCheck, 30000);
+  scheduleCheck(30000);
 })();

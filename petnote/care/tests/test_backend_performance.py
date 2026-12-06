@@ -136,6 +136,42 @@ class BoardHistoryTests(CareCase):
             room=self.room, voided=False, occurred_at__lte=timezone.now(),
         ).select_related("author", "performer").order_by("-occurred_at", "-created_at", "-id"))
 
+    def test_threshold_only_ledger_keeps_aliases_visibility_and_complete_read_separate(self):
+        from care.inventory.supplies import current_stock_ledger, low_stock_items
+
+        now = timezone.now()
+        yesterday = now - timedelta(days=1)
+        self.activity("inventory", yesterday, {"item": " Straße  One ", "unit": "kg",
+                      "movement": "set", "quantity": "1", "minimum": "0.25"})
+        self.activity("meal", yesterday + timedelta(hours=1), {
+            "_stock": {"item": "STRASSE One", "unit": "g", "quantity": "800"}})
+        self.activity("meal", yesterday + timedelta(hours=2), {
+            "_stock": {"item": "strasse   one", "unit": "g", "quantity": None},
+            "_provenance": {"source": "automatic"}})
+        self.activity("inventory", yesterday, {"item": "약", "unit": "piece", "movement": "set",
+                      "quantity": "2", "minimum": "3", "_supply_private": True})
+        self.activity("inventory", yesterday, {"item": "다른 품목", "unit": "ml",
+                      "movement": "set", "quantity": "40"})
+        self.activity("inventory", now + timedelta(days=1), {"item": "strasse one", "unit": "g",
+                      "movement": "in", "quantity": "1000"})
+        self.activity("inventory", now, {"item": "strasse one", "unit": "g",
+                      "movement": "in", "quantity": "1000"}, voided=True)
+
+        for member in (self.owner, self.guest):
+            with self.subTest(role=member.role):
+                member.room._care_read_cache = {}
+                partial = low_stock_items(member)
+                full = current_stock_ledger(member)
+                self.assertEqual(partial, [item for item in full["items"] if item["low"]])
+                by_name = {item["key"][0]: item for item in partial}
+                public = by_name["strasse one"]
+                self.assertEqual(public["balance"], 200)
+                self.assertEqual(public["minimum"], 250)
+                self.assertTrue(public["estimated"])
+                self.assertFalse(public["complete"])
+                self.assertEqual("약" in by_name, member.can_manage)
+                self.assertIn("다른 품목", [item["name"] for item in full["items"]])
+
     def test_old_daily_events_do_not_expand_board_materialization(self):
         self.owner.room = self.room
         now = timezone.now()

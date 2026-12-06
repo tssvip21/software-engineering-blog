@@ -4,13 +4,13 @@
 <div class="pn-stack">
 <section class="pn-card pn-hero" aria-labelledby="pn-todo-title">
   <p class="pn-date">{{ day|date:'n월 j일 l' }} · {{ room|pet_profile:day }}</p>
-  <h2 id="pn-todo-title">{% if open_routines %}할 일 {{ open_routines }}개가 남았어요{% elif schedule_total %}오늘 할 일을 모두 마쳤어요{% else %}오늘 정해 둔 할 일이 없어요{% endif %}</h2>
+  <h2 id="pn-todo-title">{% if open_routines %}할 일 {{ open_routines }}개가 남았어요{% elif schedule_total and schedule_done == schedule_total %}오늘 할 일을 모두 마쳤어요{% elif schedule_total %}오늘 남은 할 일이 없어요{% else %}오늘 정해 둔 할 일이 없어요{% endif %}</h2>
   {% if schedule_total %}<progress class="pn-progress" value="{{ schedule_done }}" max="{{ schedule_total }}" aria-label="오늘 할 일 {{ schedule_total }}개 중 {{ schedule_done }}개 완료">{{ schedule_done }}/{{ schedule_total }}</progress>{% endif %}
   {% for row in schedule_pending %}
   <article class="pn-row{% if row.skipped %} is-skipped{% endif %}" data-schedule-key="{{ row.key }}">
-    <div class="pn-row-text"><strong>{{ row.name }}</strong><small><time>{{ row.at|date:'H:i' }}</time> · {{ row.spec.name }}{% if row.skipped or row.paused or row.active %} · {{ row.state }}{% endif %}</small></div>
-    {% if row.late %}<span class="pn-badge">늦음</span>{% endif %}
-    {% if row.confirm_url %}<a class="pn-check" href="{{ row.confirm_url }}" aria-label="{{ row.name }} 실제로 했는지 확인">확인</a>{% elif row.record_url %}<a class="pn-check" href="{{ row.record_url }}" aria-label="{{ row.name }} 진행 기록 보기">{% icon 'arrow' %}</a>{% elif not row.paused and not row.skipped %}<button type="button" class="pn-check" data-action7="routine_done" data-module="{{ row.module }}" data-routine-item="{{ row.item_id }}" data-date="{{ row.date|date:'Y-m-d' }}" {% if row.preset_id %}data-preset="{{ row.preset_id }}"{% endif %} aria-label="{{ row.name }} 완료 기록">{% icon 'check' %}</button>{% endif %}
+    <div class="pn-row-text"><strong>{{ row.name }}</strong><small{% if row.assignee_name %} class="pn-assigned-time"{% endif %}><time>{{ row.at|date:'H:i' }}</time> · {{ row.spec.name }}{% if row.skipped or row.paused or row.active or row.automatic %} · {{ row.state }}{% endif %}{% if row.assignee_name %}{% if row.late %} · 늦음{% endif %}<span>담당 {{ row.assignee_name }}</span>{% endif %}</small></div>
+    {% if row.personal_notice %}<span data-notice7><button type="button" class="icon-button" data-dismiss-notice7 data-key="{{ row.personal_notice.key }}" data-stage="{{ row.personal_notice.stage }}" aria-label="{{ row.name }} 담당 알림만 닫기">{% icon 'close' %}</button><small data-action-feedback7 role="status" hidden></small></span>{% elif row.late and not row.assignee_name %}<span class="pn-badge">늦음</span>{% endif %}
+    {% if row.confirm_url %}<a class="pn-check" href="{{ row.confirm_url }}" aria-label="{{ row.name }} 실제로 했는지 확인">확인</a>{% elif row.record_url %}<a class="pn-check" href="{{ row.record_url }}" aria-label="{{ row.name }} {% if row.skipped %}건너뜀{% elif row.automatic %}자동{% else %}진행{% endif %} 기록 보기">{% icon 'arrow' %}</a>{% elif not row.paused and not row.skipped %}<button type="button" class="pn-check" data-action7="routine_done" data-module="{{ row.module }}" data-routine-item="{{ row.item_id }}" data-date="{{ row.date|date:'Y-m-d' }}" {% if row.preset_id %}data-preset="{{ row.preset_id }}"{% endif %} aria-label="{{ row.name }} 완료 기록">{% icon 'check' %}</button>{% endif %}
     <p class="flow-feedback" data-action-feedback7 role="status" hidden></p>
   </article>
   {% endfor %}
@@ -25,7 +25,7 @@
   {% for card in cards %}
   <div class="pn-qrow" data-module="{{ card.spec.key }}" data-action-scope="{{ card.spec.key }}">
     <a class="pn-qrow-open" href="{{ card.quick_url }}"><span class="pn-icon">{% icon card.spec.icon %}</span><span class="pn-row-text"><strong>{{ card.spec.name }}</strong><small>{% if not card.tile.empty %}{{ card.tile.display.value }}{{ card.tile.display.unit }}{% if card.default_preset %} · {{ card.default_preset.title }}{% endif %}{% elif card.latest %}<time>{{ card.latest.at|date:'n.j' }}</time>{% if card.latest.text %} · {{ card.latest.text }}{% endif %}{% elif card.default_preset %}{{ card.default_preset.title }}{% else %}아직 기록 없음{% endif %}</small></span><span class="sr-only">자세히 기록</span></a>
-    {% if card.instant %}<button type="button" class="pn-go" data-action7="{% if card.is_timer %}start{% else %}quick{% endif %}" data-module="{{ card.spec.key }}" {% if card.default_preset %}data-preset="{{ card.default_preset.pk }}" data-preset-version="{{ card.default_preset.version }}"{% endif %} aria-label="{{ card.spec.name }} {% if card.default_preset %}{{ card.default_preset.title }}로 {% endif %}바로 {{ card.action_label }}">{{ card.action_label }}</button>{% else %}<a class="pn-go is-quiet" href="{{ card.quick_url }}">입력</a>{% endif %}
+    {% if card.instant %}<button type="button" class="pn-go" data-action7="{% if card.is_timer %}start{% else %}quick{% endif %}" data-module="{{ card.spec.key }}" {% if card.default_preset %}data-preset="{{ card.default_preset.pk }}" data-preset-version="{{ card.default_preset.version }}"{% endif %} aria-label="{{ card.spec.name }} {% if card.default_preset %}{{ card.default_preset.title }}로 {% endif %}바로 {{ card.action_label }}">{{ card.action_label }}</button>{% elif card.repeat_url %}<a class="pn-go is-quiet" href="{{ card.repeat_url }}" aria-label="{{ card.spec.name }} 지난 제공량 가져오기">지난 양</a>{% else %}<a class="pn-go is-quiet" href="{{ card.quick_url }}">입력</a>{% endif %}
     <p class="flow-feedback" data-action-feedback7 role="status" hidden></p>
   </div>
   {% empty %}
@@ -34,8 +34,8 @@
 </section>
 
 {% if upcoming_notices %}<section class="pn-card" aria-labelledby="pn-next-title">
-  <div class="pn-card-head"><h2 id="pn-next-title">다가오는 일</h2></div>
-  {% for notice in upcoming_notices %}<a class="pn-row" href="{{ notice.url }}" data-notice7><span class="pn-row-text"><strong>{{ notice.title }}</strong><small>{{ notice.due|date:'n.j' }} · {{ notice.timing }}</small></span></a>{% endfor %}
+  <div class="pn-card-head"><h2 id="pn-next-title">돌봄 알림</h2></div>
+  {% for notice in upcoming_notices %}<article class="pn-row" data-notice7><a class="pn-row-text" href="{{ notice.url }}"><strong>{{ notice.title }}</strong><small>{{ notice.due|date:'n.j' }} · {{ notice.timing }}</small></a><button class="icon-button" type="button" data-dismiss-notice7 data-key="{{ notice.key }}" data-stage="{{ notice.stage }}" aria-label="{{ notice.title }} 안내 닫기">{% icon 'close' %}</button><p class="flow-feedback" data-action-feedback7 role="status" hidden></p></article>{% endfor %}
 </section>{% endif %}
 
 <section class="pn-card" aria-labelledby="pn-log-title">

@@ -91,6 +91,7 @@ def union_seconds(intervals):
 
 
 def get_statistics(room, module, start, end, all_records=None, *, member=None, include_evidence=False, now=None, for_tile=False):
+    live_tile = for_tile and now is None
     now = now or timezone.now()
     tz = ZoneInfo(room.timezone)
     lower, upper = bounds(room, start, end)
@@ -448,11 +449,15 @@ def get_statistics(room, module, start, end, all_records=None, *, member=None, i
         )
         # The stock read model includes explicitly linked food consumption as well as manual movements.
         cutoff = min(upper - timedelta(microseconds=1), now)
-        stock_rows = event_rows(room, until=cutoff)
-        if member is not None:
-            from care.inventory.supplies import filter_rows
-            stock_rows = filter_rows(member, list(stock_rows))
-        result = ledger(stock_rows, until=cutoff)
+        if live_tile and member is not None and member.room_id == room.pk and lower <= now < upper:
+            from care.inventory.supplies import current_stock_ledger
+            result = current_stock_ledger(member)
+        else:
+            stock_rows = event_rows(room, until=cutoff)
+            if member is not None:
+                from care.inventory.supplies import filter_rows
+                stock_rows = filter_rows(member, list(stock_rows))
+            result = ledger(stock_rows, until=cutoff)
         low = 0
         for item in result["items"]:
             movement = period_movement(item, lower, upper)

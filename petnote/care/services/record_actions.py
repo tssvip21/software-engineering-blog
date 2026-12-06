@@ -24,6 +24,28 @@ def hash_request(request):
     return hashlib.sha256(json.dumps(request,sort_keys=True,ensure_ascii=False,separators=(',',':')).encode()).hexdigest()
 
 
+def saved_request(member, data):
+    """Read an old receipt without replaying its payload or exposing another actor's history."""
+    if set(data) != {"check_saved", "token", "operation", "module"}:
+        raise ValidationError("이전 요청을 확인할 수 없어요.")
+    actor = services.read_member(member)
+    module = data["module"]
+    services.require_module(actor, module)
+    if data["operation"] not in ("quick", "start", "finish", "routine_done", "routine_skip"):
+        return False
+    try:
+        token = uuid.UUID(str(data["token"]))
+    except (TypeError, ValueError):
+        return False
+    receipt = ActionReceipt.objects.select_related("activity").filter(room_id=actor.room_id, actor=actor, token=token,
+        operation=data["operation"]).first()
+    if not receipt or receipt.result.get("module") != module:
+        return False
+    if receipt.activity_id:
+        require_record_access(actor, receipt.activity)
+    return True
+
+
 def response_for(member,record,*,created,changed=True,message=None):
     require_record_access(member, record)
     automatic = record.payload.get('_provenance', {}).get('source') == 'automatic'
@@ -131,8 +153,10 @@ def perform(member,request):
         expected=request.get('preset_version')
         if expected is not None and (type(expected) is not int or expected!=preset.version):
             raise services.Conflict('저장 설정이 바뀌었어요. 적용할 내용을 다시 확인해 주세요.')
-    elif operation in ('quick','start'):
+    elif operation in ('quick','start') and 'preset_id' not in request:
         preset=RecordPreset.objects.filter(room=member.room,module=module,active=True,is_default=True).select_related('product').first()
+    if operation == 'quick' and module == 'medication' and fields.get('result') not in ('given', 'skipped'):
+        raise ValidationError('투약 기록을 열어 이번에 약을 주었는지 확인해 주세요.')
     if operation=='start':
         if module not in TIMERS:raise ValidationError('시간을 측정하는 활동만 시작할 수 있어요.')
         ongoing=Activity.objects.filter(room=member.room,module=module,author=member,status='active',voided=False).order_by('occurred_at').first()

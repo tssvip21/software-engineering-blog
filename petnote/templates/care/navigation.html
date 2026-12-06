@@ -39,7 +39,7 @@
     </section>
     <footer class="navigation-footer">
       <a class="quiet-link" href="{% url 'home' %}">모든 돌봄 공간</a>
-      <form action="{% url 'logout' %}" method="post">{% csrf_token %}<button class="text-button">로그아웃</button></form>
+      <form data-sign-out action="{% url 'logout' %}" method="post">{% csrf_token %}<button class="text-button">로그아웃</button></form>
     </footer>
   </div>
 {% endblock %}

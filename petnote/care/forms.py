@@ -313,7 +313,11 @@ class RecordForm(forms.Form):
                 self.fields["ended_at"].widget = forms.HiddenInput()
         if module == "medication":
             planned = (self.data.get("status") if self.is_bound else initial.get("status")) == "planned"
-            self.fields["result"].choices = [("given", "투약 예정" if planned else "투약함"), ("skipped", "투약하지 못함")]
+            outcomes = [("given", "투약 예정" if planned else "투약함"), ("skipped", "투약하지 못함")]
+            if instance is None:
+                self.initial["result"] = ""
+                outcomes.insert(0, ("", "투약 여부 선택"))
+            self.fields["result"].choices = outcomes
         if module == "reproduction":
             self.fields["kind"].initial = "growth"
             if not instance or instance.payload.get("kind") != "egg":

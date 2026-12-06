@@ -256,7 +256,10 @@ class PresetAndActionTests(RecordActionCase):
         self.assertFalse(f.is_valid());self.assertIn('kind',f.errors)
 
     def test_medication_new_flow_needs_name_not_dose(self):
-        r,_=self.action('medication',fields={'routine_title':'영양제','note':'라벨 확인'})
+        with self.assertRaises(ValidationError):
+            self.action('medication',fields={'routine_title':'영양제','note':'라벨 확인'})
+        self.assertFalse(Activity.objects.filter(module='medication').exists())
+        r,_=self.action('medication',fields={'routine_title':'영양제','note':'라벨 확인','result':'given'})
         a=Activity.objects.get(pk=r['id']);self.assertEqual(a.payload['_entry_kind'],'routine')
         self.assertEqual(a.payload['routine_title'],'영양제');self.assertIsNone(a.payload['dose'])
         self.assertEqual(self.stats('medication')['primary'],'1')

@@ -50,7 +50,7 @@ def opportunities(member, start, end, *, now=None, include_links=True):
             for instant, settings in newer.values_list('effective_at', 'settings'):
                 historical[instant.astimezone(tz).date()] = set(settings.get('enabled', []))
     current_enabled = {setting.key for setting in services.read_module_settings(room) if setting.enabled}
-    runs = { (str(r.item_id), r.date):r for r in RoutineRun.objects.filter(item__routine__room=room,date__gte=start,date__lte=end).select_related('activity__automatic_occurrence') }
+    runs = { (str(r.item_id), r.date):r for r in RoutineRun.objects.filter(item__routine__room=room,date__gte=start,date__lte=end).select_related('activity__automatic_occurrence', 'activity__performer', 'activity__author') }
     from care.inventory.supplies import hidden_stock_names, record_visible
     private_names = hidden_stock_names(member) if any(run.activity_id and run.activity.module == "inventory" for run in runs.values()) else set()
     entries = []
@@ -92,9 +92,12 @@ def opportunities(member, start, end, *, now=None, include_links=True):
                 activity = run.activity if run and run.activity_id and not run.activity.voided else None
                 if activity and (activity.module != key or activity.occurred_at > now or not record_visible(member, activity, hidden_names=private_names)):
                     activity = None
-                automatic = bool(activity and activity.payload.get('_provenance', {}).get('source') == 'automatic')
+                provenance = (activity.payload.get('_provenance') or {}) if activity else {}
+                automatic = provenance.get('source') == 'automatic'
                 done = bool(activity and not automatic and activity.status == 'done' and (not activity.ended_at or activity.ended_at <= now))
-                skipped = bool(run and run.skipped_at and not activity)
+                withheld = done and key == 'medication' and activity.payload.get('result') == 'skipped'
+                done = done and not withheld
+                skipped = withheld or bool(run and run.skipped_at and not activity)
                 paused = key not in enabled and not activity and not skipped
                 due = at <= now and not paused
                 occurrence = getattr(activity, 'automatic_occurrence', None) if automatic else None
@@ -104,10 +107,19 @@ def opportunities(member, start, end, *, now=None, include_links=True):
                     'date':day,'at':at,'name':'공유된 루틴 활동' if mixed_private else snap['name'],
                     'note':'' if mixed_private else snap.get('note',''), 'module':key,'logical_module':logical_module(key),
                     'spec':MODULES[key], 'preset_id':item.get('preset_id'), 'active':bool(activity and activity.status=='active'),
+                    'assignee_id':snap.get('assignee_id'), 'assignee_name':'',
+                    'performed_by': (activity.performer or activity.author).display_name if done else '',
+                    'performed_at': (activity.ended_at or activity.occurred_at) if done and provenance.get('time_basis') != 'scheduled' else None,
                     'activity':activity,'done':done,'automatic':automatic,'skipped':skipped,'paused':paused,'due':due,
                     'state':'자동 기록 · 확인 전' if automatic else '완료' if done else '건너뜀' if skipped else '진행 중' if activity else '기능 사용 안 함' if paused else '완료 기록 없음' if due else '예정',
                     'confirm_url':confirm_url, 'can_confirm':can_confirm,
                     'record_url':reverse('record_detail',args=[room.pk,activity.pk]) if include_links and activity else None})
+    assigned = {row["assignee_id"] for row in entries if row["assignee_id"]}
+    if assigned:
+        names = {str(pk): name for pk, name in room.members.filter(
+            active=True, pk__in=assigned).values_list("pk", "display_name")}
+        for row in entries:
+            row["assignee_name"] = names.get(row["assignee_id"], "")
     preset_ids = {entry['preset_id'] for entry in entries if entry['preset_id']}
     if include_links and preset_ids:
         from care.services.presets import visible_presets
@@ -116,6 +128,12 @@ def opportunities(member, start, end, *, now=None, include_links=True):
             if entry['preset_id'] not in visible_ids:
                 entry['preset_id'] = None
     return sorted(entries,key=lambda row:(row['at'],row['name'],row['item_id']))
+
+
+def next_schedule_change(room, day, entries):
+    midnight = datetime.combine(day + timedelta(days=1), time.min, ZoneInfo(room.timezone))
+    return min((row["at"] for row in entries if not row["due"] and not row["paused"]
+                and not row["skipped"] and not row["activity"]), default=midnight)
 
 
 def completion_summary(member,start,end,*,now=None):
@@ -153,12 +171,51 @@ def notice_stage(delta):
     return 'overdue'
 
 
-def notices(member,*,include_dismissed=False):
+def assigned_notices(member, entries):
+    seen = set()
+    for row in entries:
+        routine_id = row["routine_id"]
+        if (row["assignee_id"] != str(member.pk) or routine_id in seen or not row["due"]
+                or row["skipped"] or row["paused"] or row["activity"]):
+            continue
+        seen.add(routine_id)
+        yield {"key": f"routine:{routine_id}:{row['at'].isoformat()}", "stage": "due", "title": row["name"],
+               "due": row["date"], "timing": f"{row['at']:%H:%M} 담당 일정 · 완료 기록 없음", "module": row["module"],
+               "resource_type": "routine", "resource_id": routine_id, "url": reverse("routines", args=[member.room_id]),
+               "kind": "내 담당 루틴"}
+
+
+def stock_notices(member):
+    from care.inventory.supplies import low_stock_items
+
+    for item in low_stock_items(member):
+        # Acknowledgement lasts through a continuous shortage. A later restock
+        # followed by another shortage creates a new episode.
+        threshold = start = None
+        for event in item["events"]:
+            if event["minimum"] is not None:
+                threshold = event["minimum"]
+            if threshold is None or event["after"] > threshold:
+                start = None
+            elif start is None:
+                start = event
+        if start:
+            timing = ("예상 잔량 확인" if item["estimated"] or not item["complete"] else "구매 기준에 도달")
+            yield {"key": f"stock:{item['id']}:{start['id']}", "stage": "low", "title": item["name"],
+                   "due": timezone.localdate(start["date"], ZoneInfo(member.room.timezone)), "timing": timing,
+                   "module": "inventory", "resource_type": "stock", "resource_id": start["id"],
+                   "url": reverse("supplies", args=[member.room_id]) + "?tab=stock", "kind": "재고 안내"}
+
+
+def notices(member,*,include_dismissed=False, entries=None):
     """In-app heads-up only. Closing does not complete, snooze, or delete a schedule."""
-    if not include_dismissed and not member.notices_enabled:
+    if not member.active or not member.notices_enabled:
         return []
     today=services.local_date(member.room)
-    rows=[]
+    if entries is None:
+        entries = opportunities(member, today, today, include_links=False)
+    rows = list(assigned_notices(member, entries))
+    rows.extend(stock_notices(member))
     for state in cadences.schedule(member):
         due=state['next_due'];delta=(due-today).days
         stage=notice_stage(delta)
@@ -171,7 +228,7 @@ def notices(member,*,include_dismissed=False):
     zone = ZoneInfo(member.room.timezone)
     upper = datetime.combine(today + timedelta(days=8), time.min, zone)
     planned = Activity.objects.filter(room=member.room, module__in=allowed, status="planned",
-                                      voided=False, occurred_at__lt=upper).only("id", "room_id", "module", "payload", "occurred_at", "version")
+                                      voided=False, occurred_at__lt=upper).only("id", "room_id", "module", "payload", "note", "created_at", "occurred_at", "version")
     for record in filter_rows(member, planned):
         due=record.occurred_at.astimezone(zone).date();stage=notice_stage((due-today).days)
         if stage is None:continue

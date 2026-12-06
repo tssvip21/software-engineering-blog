@@ -1215,6 +1215,7 @@ body.public-shell{background:var(--page)}
 .today-board .schedule-panel-content{padding:0 0 1rem}
 /* 좁은 화면(패널이 옆에 못 붙는 폭): 빠른 기록, 오늘 일정(펼침), 최근 기록 순서 */
 @media (max-width:1279px){
+  .care-workspace.today-board{grid-template-columns:minmax(0,1fr)}
   .today-board>.workspace-primary{display:contents}
   .today-board .schedule-rail{order:2;margin:2.75rem 0 0}
   .today-board .today-log{order:3}

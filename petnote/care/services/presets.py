@@ -13,13 +13,17 @@ from care.forms import RecordForm
 from care.models import RecordPreset
 from care.modules import SELECTABLE_MODULES
 
-PRESET_MODULES = {'meal','treat','water','play','training','hygiene','cleaning','medication','veterinary','sleep'}
+PRESET_FIELDS = {'meal':('product','food_name','quantity','unit'), 'treat':('product','food_name','quantity','unit','reason'),
+                'water':('kind','container','amount','unit'), 'play':('kind',),'training':('skill',),
+                'hygiene':('product','task','used_quantity','used_unit'),'cleaning':('product','target','task','used_quantity','used_unit'),'medication':('product','used_quantity','used_unit'),
+                'veterinary':('kind','clinic','detail'),'sleep':('kind',)}
+PRESET_MODULES = set(PRESET_FIELDS)
 
 
 def visible_presets(member):
     """Keep legacy product links inside the same room and product privacy policy."""
     from care.inventory.supplies import visible_products
-    return RecordPreset.objects.filter(room=member.room, module__in=services.visible_modules(member)).filter(
+    return RecordPreset.objects.filter(room=member.room, module__in=PRESET_MODULES.intersection(services.visible_modules(member))).filter(
         Q(product__isnull=True) | Q(product__in=visible_products(member)))
 
 
@@ -38,11 +42,7 @@ class PresetForm(forms.Form):
             if instance.product_id:initial['product']=str(instance.product_id)
         super().__init__(*args,**kwargs)
         spec=RecordForm(room=member.room,module=module,member=member,simple=True)
-        fields={'meal':('product','food_name','quantity','unit'), 'treat':('product','food_name','quantity','unit','reason'),
-                'water':('kind','container','amount','unit'), 'play':('kind',),'training':('skill',),
-                'hygiene':('product','task','used_quantity','used_unit'),'cleaning':('product','target','task','used_quantity','used_unit'),'medication':('product','used_quantity','used_unit'),
-                'veterinary':('kind','clinic','detail'),'sleep':('kind',)}[module]
-        for key in fields:
+        for key in PRESET_FIELDS[module]:
             self.fields[key]=deepcopy(spec.fields[key])
             self.fields[key].initial=initial.get(key,spec.initial.get(key))
             if key=='product' and module in ('meal','treat') and instance and instance.product_id:
@@ -105,8 +105,40 @@ def save_preset(member,module,form,instance=None,*,_receipt=False):
 
 
 def snapshot(preset):
-    return {'id':str(preset.pk),'version':preset.version,'title':preset.title,'data':deepcopy(preset.data),
+    return {'id':str(preset.pk),'version':preset.version,'title':preset.title,'data':preset_input(preset),
             'product_id':str(preset.product_id) if preset.product_id else None}
+
+
+@transaction.atomic
+def save_preset_entry(member, module, form, preset):
+    member = services._lock_member(member)
+    expected = form.cleaned_data["preset_version"]
+    previous = member.room.activities.filter(client_key=form.cleaned_data["client_key"],
+                                               module=module, author=member).first()
+    original = previous.payload.get("_preset", {}) if previous else {}
+    if original.get("id") == str(preset.pk) and (expected is None or original.get("version") == expected):
+        form.server_metadata["_preset"] = original
+    else:
+        current = visible_presets(member).filter(pk=preset.pk, module=module, active=True).first()
+        if current is None or current.version != expected:
+            raise services.Conflict("저장 설정이 바뀌었어요. 입력창을 다시 열어 내용을 확인해 주세요.")
+        form.server_metadata["_preset"] = snapshot(current)
+    return services._save_activity_locked(member, module, form)
+
+
+def preset_input(preset):
+    # Older saved settings must meet the current contract for a new observation.
+    allowed = (*PRESET_FIELDS[preset.module], 'note')
+    data = {key: deepcopy(preset.data[key]) for key in allowed if key != 'product' and key in preset.data}
+    if preset.product_id:
+        data['product'] = str(preset.product_id)
+    if preset.module in ('medication', 'sleep'):
+        data['routine_title'] = preset.title
+    if preset.module == 'medication' and preset.data.get('result') == 'given':
+        data['result'] = 'given'
+    if preset.module == 'water' and data.get('kind') == 'measured':
+        data.pop('amount', None)
+    return data
 
 
 def input_for(member,module,preset=None,*,at=None):
@@ -117,8 +149,7 @@ def input_for(member,module,preset=None,*,at=None):
     if preset:
         if not visible_presets(member).filter(pk=preset.pk, module=module).exists():
             raise PermissionDenied('이 저장 설정의 물품을 사용할 권한이 없어요.')
-        data.update(deepcopy(preset.data))
-        if preset.product_id:data['product']=str(preset.product_id)
+        data.update(preset_input(preset))
     else:
         defaults={
           'water':{'kind':'replace','unit':'ml'},

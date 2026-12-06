@@ -276,10 +276,17 @@ def board_data(member, *, module=None, enabled_only=False, pinned_only=False):
             label = '물 교체'
         elif key in ('toilet', 'shedding'):
             label = '관찰 +1'
+        entry_url = reverse('record_entry', args=[room.pk, key])
+        review = key == 'medication'
+        quick_url = entry_url + '?' + urlencode({'preset': default.pk}) if review and default else entry_url
+        repeat_url = None
+        if key in ('meal', 'treat') and not default and latest and not is_automatic(latest) and latest.payload.get('quantity'):
+            repeat_url = entry_url + '?' + urlencode({'reuse': latest.pk})
         card.update(
+            entry_url=entry_url, review_preset=review, repeat_url=repeat_url,
             presets=presets, default_preset=default, is_timer=timer, has_presets=has_presets,
-            instant=bool(default) or key in record_actions.QUICK_WITHOUT_PRESET or timer,
-            action_label=label, quick_url=reverse('record_entry', args=[room.pk, key]),
+            instant=(bool(default) and not review) or key in record_actions.QUICK_WITHOUT_PRESET or timer,
+            action_label=label, quick_url=quick_url,
             preset_url=reverse('record_presets', args=[room.pk, key]) if has_presets else None,
         )
     return cards, records
@@ -292,7 +299,8 @@ def schedule_context(member, *, day=None):
     active=[x for x in rows if not x['paused']]
     return {'schedule_entries':rows,'schedule_pending':[x for x in rows if not x['done']],
             'schedule_completed':[x for x in rows if x['done']],
-            'notices':schedule.notices(member),'schedule_day':day,
+            'notices':schedule.notices(member, entries=entries),'schedule_day':day,
+            'schedule_changes_at':schedule.next_schedule_change(member.room, day, entries),
             'schedule_done':sum(x['done'] for x in active),'schedule_total':len(active),
             'schedule_remaining':sum(not x['done'] and not x['skipped'] for x in active)}
 
@@ -306,10 +314,13 @@ def today_context(member):
     agenda = schedule_context(member, day=day)
     total = agenda['schedule_total']
     done = len(agenda['schedule_completed'])
+    assigned_notices = {notice["resource_id"]: notice for notice in agenda["notices"] if notice["resource_type"] == "routine"}
     for row in agenda['schedule_pending']:
-        row['late'] = row['due'] and not row['skipped'] and not row['active']
+        if row['due'] and not row['skipped'] and not row['activity']:
+            row['personal_notice'] = assigned_notices.pop(row['routine_id'], None)
+        row['late'] = row['due'] and not row['skipped'] and not row['activity']
     overdue = [notice for notice in agenda['notices'] if notice['stage'] == 'overdue']
-    upcoming = [notice for notice in agenda['notices'] if notice['stage'] != 'overdue']
+    upcoming = [notice for notice in agenda['notices'] if notice['stage'] != 'overdue' and notice['resource_type'] != 'routine']
     latest = next((record for record in records if record.status == 'done'), None)
     return {
         **agenda,

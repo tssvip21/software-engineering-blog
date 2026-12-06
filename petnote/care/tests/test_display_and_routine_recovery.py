@@ -405,6 +405,8 @@ class RoutineReceiptTargetTests(CareCase):
         day=services.local_date(self.room);snap=services.effective_routine(routine,day);token=uuid.uuid4()
         probe=routine_completion.completion_form(self.owner,item,snap,None,day,token)
         data={name:probe[name].value() for name in probe.fields}
+        if module == "medication":
+            data["result"] = "given"
         form=routine_completion.completion_form(self.owner,item,snap,None,day,token,data=data)
         self.assertTrue(form.is_valid(),form.errors)
         result=routine_completion.save_completion(self.owner,item.pk,day,form)

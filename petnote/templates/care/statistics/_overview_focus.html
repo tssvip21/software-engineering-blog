@@ -2,8 +2,8 @@
 <section class="focus-board" data-board-design="1" data-layout="A" aria-label="종합 통계">{{ chart_data|json_script:"source-chart-data" }}<div class="screen"><div class="top"><div><h1>최근 통계</h1><small>{{ room.name }} · {{ report.start|date:'m.d' }}–{{ report.end|date:'m.d' }} · 이전 {{ report.days }}일과 비교</small></div><nav class="seg" aria-label="통계 기간">{% for p in report.periods %}<a href="{{ p.url }}" {% if p.selected %}class="on" aria-current="page"{% endif %}>{{ p.label }}</a>{% endfor %}</nav></div>
 <aside class="ask focus-advice">
     <div><small>함께 살펴보면 {% if demo_mode or public_demo %}<span class="ex">예시</span>{% endif %}</small>
-      <p>{% for item in report.integrated.advice %}{{ item.text }}{% if not forloop.last %} {% endif %}{% empty %}{% if view.weight.observation %}{{ view.weight.observation }}{% elif report.integrated.coverage.observed_days %}이번 기간에는 함께 확인할 뚜렷한 변화가 없어요.{% else %}아직 종합해 비교할 기록이 없어요.{% endif %}{% endfor %}</p>
-    </div><a href="#integrated-evidence" data-open-evidence aria-label="근거가 된 기록 보기"><i>→</i></a>
+      <p>{% for item in report.integrated.advice %}{{ item.text }}{% if not forloop.last %} {% endif %}{% empty %}{% if view.weight.observation %}{{ view.weight.observation }}{% else %}{{ view.fallback.text }}{% endif %}{% endfor %}</p>
+    </div><a {% if not report.integrated.advice and view.fallback.key and not view.weight.observation %}href="#analysis-{{ view.fallback.key }}" data-analysis-open="{{ view.fallback.key }}"{% else %}href="#integrated-evidence" data-open-evidence{% endif %} aria-label="근거가 된 기록 보기"><i>→</i></a>
   </aside>
 <div class="g A">
 <article class="card k-weight focus-panel" data-focus="weight"><header><div><h4><a data-analysis-open="weight" href="#analysis-weight">체중 변화</a></h4><p class="q">최근 체중과 내 기록의 중앙값</p></div><div class="fig"><b>{{ view.cards.weight.value }}<small>{{ view.cards.weight.unit }}</small></b><span>{{ view.weight.note }}</span></div></header>

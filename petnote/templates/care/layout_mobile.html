@@ -4,7 +4,7 @@
 {% block stylesheets %}{{ block.super }}
   <link rel="stylesheet" href="{% static 'care/mobile.css' %}">
   <link rel="stylesheet" href="{% static 'care/navigation.css' %}?v=20261202">
-  <link rel="stylesheet" href="{% static 'care/pn-mobile.css' %}?v=20261128">
+  <link rel="stylesheet" href="{% static 'care/pn-mobile.css' %}?v=20261207">
   <script src="{% static 'care/mobile-menu.js' %}" defer></script>
 {% endblock %}
 {% block navigation %}
@@ -19,7 +19,7 @@
     <a class="brand" href="{% url 'home' %}"><img src="{% static 'care/brand/logo.svg' %}" width="28" height="28" alt=""><span>펫노트</span></a>
     {% endif %}
     {% if room %}{% elif user.is_authenticated %}
-      <form action="{% url 'logout' %}" method="post">{% csrf_token %}<button class="text-button">로그아웃</button></form>
+      <form data-sign-out action="{% url 'logout' %}" method="post">{% csrf_token %}<button class="text-button">로그아웃</button></form>
     {% else %}
       <a class="quiet-link" href="{% url 'join' %}">초대로 참여</a>
     {% endif %}
@@ -48,7 +48,7 @@
       {% endfor %}
       <footer>
         <a class="quiet-link" href="{% url 'home' %}">모든 돌봄 공간</a>
-        <form action="{% url 'logout' %}" method="post">{% csrf_token %}<button class="text-button">로그아웃</button></form>
+        <form data-sign-out action="{% url 'logout' %}" method="post">{% csrf_token %}<button class="text-button">로그아웃</button></form>
       </footer>
     </dialog>
   {% endif %}

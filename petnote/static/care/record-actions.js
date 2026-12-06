@@ -8,8 +8,9 @@
   let memberTrigger = null;
   let memberGeneration = 0, memberController = null;
   const token = () => crypto.randomUUID();
-  const stored = key => { try { return JSON.parse(sessionStorage.getItem('taily7:' + key)); } catch (_) { return null; } };
-  const persist = (key, value) => { try { value === null ? sessionStorage.removeItem('taily7:' + key) : sessionStorage.setItem('taily7:' + key, JSON.stringify(value)); } catch (_) { /* In-memory idempotence remains available. */ } };
+  const storagePrefix = 'taily7:' + body.dataset.navigationContext + ':';
+  const stored = key => { try { return JSON.parse(sessionStorage.getItem(storagePrefix + key)); } catch (_) { return null; } };
+  const persist = (key, value) => { try { value === null ? sessionStorage.removeItem(storagePrefix + key) : sessionStorage.setItem(storagePrefix + key, JSON.stringify(value)); } catch (_) { /* In-memory idempotence remains available. */ } };
   const toast = document.querySelector('#flow-toast7');
   function announce(text, options = {}) {
     if (!toast) return;
@@ -57,8 +58,7 @@
       agendaScroll:document.querySelector('.schedule-panel-content')?.scrollTop,
       opened:details.map((d,i)=>d.open?i:null).filter(i=>i!==null)};
   }
-  function replaceMain(html, previous = captureBrowse()) {
-    const parsed = new DOMParser().parseFromString(html, 'text/html');
+  function replaceMain(parsed, previous = captureBrowse()) {
     const next = parsed.querySelector('#main'), current = document.querySelector('#main');
     if (!next || !current) throw new Error('화면을 불러오지 못했어요. 저장된 기록은 기록 목록에서 볼 수 있어요.');
     current.replaceWith(next); document.title = parsed.title;
@@ -74,14 +74,22 @@
     tick();
     return parsed;
   }
-  async function refreshSurface() {
+  async function refreshSurface(stillEligible, signal) {
     const navigation = window.PetnoteNavigation?.snapshot();
     const url = location.href;
-    const response = await fetch(url, {credentials:'same-origin',cache:'no-store'});
+    const response = await fetch(url, {credentials:'same-origin',cache:'no-store',signal});
     if (!response.ok) throw new Error('저장했지만 화면을 새로 불러오지 못했어요. 새로고침해 주세요.');
     const html=await response.text();
     if (url !== location.href || (navigation && !window.PetnoteNavigation.isCurrent(navigation))) return;
-    const updated=replaceMain(html);
+    if (stillEligible && !stillEligible()) return;
+    const parsed = new DOMParser().parseFromString(html, 'text/html');
+    if (parsed.body.dataset.navigationContext !== body.dataset.navigationContext ||
+        parsed.body.dataset.roomState !== body.dataset.roomState) {
+      document.body.replaceChildren();
+      location.reload();
+      return;
+    }
+    const updated=replaceMain(parsed);
     const sidebar=updated.querySelector('.sidebar-members'),current=document.querySelector('.sidebar-members');
     if(sidebar&&current)current.replaceWith(sidebar);
     for(const selector of ['.workspace-name','.topbar-role','.room-switch>.meta']){
@@ -106,9 +114,30 @@
     if (!endpoint) return;
     const key = actionKey(button); if (busy.has(key)) return;
     let request = pending.get(key) || stored(key);
+    let retryToken;
+    if (request?.previousToken) {
+      busy.add(key); markButtons(key, true);
+      try {
+        const previous = await post(endpoint, {check_saved:true, token:request.previousToken,
+          operation:button.dataset.action7, module:button.dataset.module});
+        if (previous.saved) {
+          persist(key,null);
+          announce('이전 요청이 이미 처리됐어요. 기록에서 확인할 수 있어요.');
+          await refreshSurface();
+          return;
+        }
+        if (!window.confirm('이전 요청의 저장 여부를 확인하지 못했어요. 기록을 확인하려면 취소해 주세요. 지금 표시된 내용으로 다시 요청할까요?')) return;
+        retryToken = request.previousToken;
+        request = null;
+      } catch (_) {
+        announce('이전 요청을 확인하지 못했어요. 연결이 돌아오면 다시 눌러 주세요.', {error:true});
+        return;
+      } finally {busy.delete(key);markButtons(key,false);}
+    }
     if (!request) {
-      request = {token:token(),operation:button.dataset.action7,module:button.dataset.module};
+      request = {token:retryToken || token(),operation:button.dataset.action7,module:button.dataset.module};
       if (button.dataset.preset) { request.preset_id = button.dataset.preset; if (button.dataset.presetVersion) request.preset_version = Number(button.dataset.presetVersion); }
+      else if (['quick', 'start'].includes(request.operation)) request.preset_id = null;
       if (button.dataset.activity) { request.activity_id = button.dataset.activity; request.version = Number(button.dataset.version); }
       if (button.dataset.routineItem) { request.routine_item = button.dataset.routineItem; request.date = button.dataset.date; }
       if (request.operation === 'finish' && request.module === 'walk') {
@@ -224,7 +253,19 @@
     if(e.target.closest('[data-member-close7]')){if(mayCloseMember())memberDialog?.close();return;}
     if(e.target.closest('[data-toast-dismiss7]')){toast.hidden=true;return;}
     const undo=e.target.closest('[data-toast-undo7]');if(undo){undo.disabled=true;try{const data=new FormData();data.set('version',undo.dataset.version);const r=await post(undo.dataset.url,data,true);announce(r.message);await refreshSurface();}catch(err){announce(err.message,{error:true});}finally{undo.disabled=false;}return;}
-    const notice=e.target.closest('[data-dismiss-notice7]');if(notice){notice.disabled=true;try{const r=await post(body.dataset.noticeEndpoint7,{key:notice.dataset.key,stage:notice.dataset.stage});notice.closest('[data-notice7]').remove();announce(r.message);}catch(err){feedback(notice,err.message,true);}finally{notice.disabled=false;}return;}
+    const notice=e.target.closest('[data-dismiss-notice7]');
+    if (notice) {
+      notice.disabled=true;
+      try {
+        const result=await post(body.dataset.noticeEndpoint7,{key:notice.dataset.key,stage:notice.dataset.stage});
+        notice.closest('[data-notice7]').remove();
+        announce(result.message);
+        try { await refreshSurface(() => !window.PetnoteForms?.hasUnsavedChanges() && !document.querySelector("dialog[open]")); }
+        catch (_) { announce('안내를 닫았어요. 최신 개수는 새로고침해서 확인해 주세요.'); }
+      } catch (err) {feedback(notice,err.message,true);}
+      finally {notice.disabled=false;}
+      return;
+    }
     const period=e.target.closest('.statistics-periods a,.date-shortcuts a');
     if(period&&!e.defaultPrevented&&e.button===0&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey&&!period.target&&!period.hasAttribute('download')){
       e.preventDefault();

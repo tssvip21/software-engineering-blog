@@ -71,7 +71,7 @@ def day_entries(member, day, person=None):
             open_routines += not row["skipped"]
             items.append({
                 "kind": "todo", "at": row["at"].astimezone(tz), "title": row["name"], "module": row["spec"].name,
-                "row": row, "module_key": row["module"], "skipped": row["skipped"], "late": row["due"] and not row["skipped"],
+                "row": row, "module_key": row["module"], "skipped": row["skipped"], "late": row["due"] and not row["skipped"] and not row["automatic"],
             })
     items.sort(key=lambda item: (item["at"].timestamp(), item["kind"] == "todo"))
 

@@ -59,6 +59,10 @@ class Membership(models.Model):
     def can_manage(self):
         return self.active and self.role in ("owner", "admin") and self.user_id is not None
     @property
+    def navigation_context(self):
+        return f"{self.pk}:{self.role}:{int(self.room.guest_sensitive)}"
+
+    @property
     def role_label(self):
         return "게스트" if self.role == "guest" and self.user_id is None else self.get_role_display()
     def __str__(self):

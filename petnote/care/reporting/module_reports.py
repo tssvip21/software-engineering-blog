@@ -514,7 +514,7 @@ def relationships(metrics,enabled,notes,inventory,weight):
     return result
 
 
-def build_report(member,days=7,*,end=None,records=None,module=None,card_only=False,integrated_only=False,weight_start=None,period_start=None,module_index_only=False,now=None):
+def build_report(member,days=7,*,end=None,records=None,module=None,card_only=False,integrated_only=False,weight_start=None,period_start=None,module_index_only=False,include_schedule=True,now=None):
     # A detail page renders one comparison card. Weight keeps the full context
     # because its card includes previous measurements and intervening activity.
     weight_detail = module == 'weight' and card_only
@@ -619,7 +619,8 @@ def build_report(member,days=7,*,end=None,records=None,module=None,card_only=Fal
             'today_observations':[{'date':a.occurred_at,'text':str(a.payload.get('detail') or a.note or '직접 남긴 변화 관찰'),'url':reverse('record_detail',args=[room.pk,a.pk])} for a in reversed(observed_rows) if a.module in ('observation','toilet') and a.payload.get('condition')=='different' and row_date(a,ZoneInfo(room.timezone))==today][:5],
             'profile_url':reverse('room_settings',args=[room.pk]),'can_edit_profile':member.can_manage,**weight}
     if not module_index_only:
-        result['schedule'] = completion_summary(member, start, end, now=now)
+        if include_schedule:
+            result['schedule'] = completion_summary(member, start, end, now=now)
         result['integrated'] = _integrate_visible_rows(member, result, rows, now, weight_benchmarks=result.get('weight_benchmarks'))
     from .display_values import decorate_report
     return decorate_report(result)

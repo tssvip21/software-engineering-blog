@@ -84,6 +84,17 @@ class OperationFixtures:
 
 
 class OperationFailureContracts(OperationFixtures, CareCase):
+    def test_checking_a_receipt_does_not_run_due_automatic_stock_movements(self):
+        rule, _, _, _ = self.make_rule(stock=100)
+        before = self.mutation_state()
+        url = reverse("record_action", args=[self.room.pk])
+        response = self.client.post(url, {"check_saved": True, "token": str(uuid.uuid4()), "operation": "quick",
+                                          "module": "meal"}, content_type="application/json")
+        self.assertEqual(response.json(), {"ok": True, "saved": False})
+        self.assertEqual(rule.occurrences.count(), 0)
+        self.assertEqual(self.balance(), 100)
+        self.assertEqual(self.mutation_state(), before)
+
     def test_cli_loop_recovers_from_initial_database_and_interface_errors(self):
         rule, _, _, _ = self.make_rule()
         original_iterator = QuerySet.iterator
@@ -696,6 +707,33 @@ class PostgreSQLOperationContention(OperationFixtures, TransactionTestCase):
         self.assertEqual(automation.catch_up_rule(rule.pk, force=True)["created"], 0)
         self.assertEqual(Activity.objects.filter(room=self.room, module="meal").count(), 1)
         self.assertEqual(self.balance(), 90)
+
+    def test_two_guardians_completing_one_slot_share_one_record_and_stock_movement(self):
+        rule, item, _, origin = self.make_rule(stock=100)
+        automation.configure_rule(self.owner, item.pk, enabled=False, expected_version=rule.version)
+        other_user = get_user_model().objects.create_user(username="care_peer")
+        other = Membership.objects.create(room=self.room, user=other_user, role="guest", display_name="돌봄 구성원")
+        self.clients[1].force_login(other_user)
+        self.room.refresh_from_db()
+        revision = self.room.revision
+        url = reverse("record_action", args=[self.room.pk])
+        requests = [{"operation": "routine_done", "token": str(uuid.uuid4()), "module": "meal",
+                     "date": origin.date().isoformat(), "routine_item": str(item.pk)} for _ in self.clients]
+        def submit(index):
+            return self.clients[index].post(url, requests[index], content_type="application/json")
+        results = self.race(lambda: submit(0), lambda: submit(1))
+        self.assertEqual([response.status_code for response in results], [200, 200])
+        self.assertEqual(sorted(response.json()["created"] for response in results), [False, True])
+        record = Activity.objects.get(room=self.room, module="meal")
+        winner = next(i for i, response in enumerate(results) if response.json()["created"])
+        self.assertEqual(record.author_id, (self.owner.pk, other.pk)[winner])
+        self.assertEqual(RoutineRun.objects.get(item=item, date=origin.date()).activity_id, record.pk)
+        self.assertEqual((record.version, record.revisions.count(), self.balance()), (1, 1, 90))
+        self.assertEqual(set(ActionReceipt.objects.filter(activity=record).values_list("actor_id", flat=True)),
+                         {self.owner.pk, other.pk})
+        self.assertTrue(all(submit(i).json()["replayed"] for i in range(2)))
+        self.room.refresh_from_db()
+        self.assertEqual(self.room.revision, revision + 1)
 
     def test_timer_finish_and_cancel_http_allow_only_one_versioned_transition(self):
         start = record_actions.perform(self.owner, {"token": str(uuid.uuid4()), "operation": "start", "module": "walk"})

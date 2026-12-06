@@ -1,4 +1,5 @@
 from datetime import date, datetime, timedelta
+from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 from django.urls import reverse
@@ -50,3 +51,43 @@ class OverviewBoardTests(CareCase):
             self.assertContains(response, 'class="ask focus-advice"')
             self.assertContains(response, '<details class="integrated-modules overview-module-disclosure"')
             self.assertContains(response, f'class="on" aria-current="page">{days}일</a>', count=1)
+
+    def test_single_measurement_explains_why_a_change_cannot_be_compared(self):
+        url = reverse("overview", args=[self.room.pk])
+        period = {"days": 7, "end": self.end}
+        self.assertContains(self.client.get(url, period), "아직 종합해 비교할 기록이 없어요.")
+        self.add_record("weight", 1, weight="8.0", unit="kg")
+        response = self.client.get(url, period)
+        self.assertContains(response, "기록은 있지만 아직 변화를 비교하기 어려워요.")
+        self.assertContains(response, "비교할 기록값이 부족해요")
+
+    def test_measured_change_links_to_its_card_and_stable_measurements_are_identified(self):
+        self.add_record("weight", 7, weight="8.0", unit="kg")
+        recent = self.add_record("weight", 1, weight="8.2", unit="kg")
+        url = reverse("overview", args=[self.room.pk])
+        period = {"days": 7, "end": self.end}
+        response = self.client.get(url, period)
+        self.assertContains(response, 'href="#analysis-weight" data-analysis-open="weight"')
+        self.assertContains(response, "0.2 kg")
+        recent.payload["weight"] = "8.0"
+        recent.save(update_fields=["payload"])
+        response = self.client.get(url, period)
+        self.assertContains(response, "직전 측정과 같아요.")
+        self.assertContains(response, 'href="#analysis-weight" data-analysis-open="weight"')
+
+    def test_overview_page_skips_unused_schedule_and_full_report_keeps_it(self):
+        with patch("care.reporting.module_reports.completion_summary", autospec=True) as summary:
+            response = self.client.get(reverse("overview", args=[self.room.pk]), {"end": self.end})
+            self.assertEqual(response.status_code, 200)
+            summary.assert_not_called()
+        self.assertIn("schedule", build_report(self.owner, 7, end=self.end))
+
+    def test_prior_only_and_automatic_only_do_not_look_like_unchanged_observations(self):
+        def fallback():
+            return overview_focus(build_report(self.owner, 7, end=self.end))["fallback"]["text"]
+
+        self.add_record("meal", 9, quantity="50", unit="g",
+                        _provenance={"source": "automatic", "time_basis": "scheduled"})
+        self.assertIn("자동 기록만 있어요.", fallback())
+        self.add_record("weight", 8, weight="8", unit="kg")
+        self.assertIn("아직 변화를 비교하기 어려워요.", fallback())

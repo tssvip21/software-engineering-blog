@@ -231,10 +231,34 @@ def care_view(card, start, end):
             "span": event.get("window_days", 0), "marker": max(16, min(marker, 84))}
 
 
+def overview_fallback(integrated):
+    """Summarize only a comparison the cards actually made."""
+    coverage = integrated["coverage"]
+    if not coverage["records"]:
+        if coverage["automatic_records"]:
+            return {"text": "자동 기록만 있어요. 실제 돌봄을 확인한 기록이 생기면 변화를 비교할 수 있어요."}
+        return {"text": "아직 종합해 비교할 기록이 없어요."}
+
+    stable = None
+    for card in integrated["cards"]:
+        if not card["coverage"]["observed_days"] or card["coverage"].get("stale"):
+            continue
+        changes = set(card.get("changes", ()))
+        if changes.difference({"unchanged", "insufficient", "observation"}):
+            return {"key": card["key"], "text": card["summary"]}
+        if stable is None and "unchanged" in changes and any(
+            row["comparable"] for row in card["chart"]["comparisons"]
+        ):
+            stable = card
+    if stable:
+        return {"key": stable["key"], "text": stable["summary"]}
+    return {"text": "기록은 있지만 아직 변화를 비교하기 어려워요. 항목별 근거에서 측정일과 기록값을 확인해 보세요."}
+
+
 def overview_focus(report):
     cards = {c["key"]: c for c in report["integrated"]["cards"]}
     start, end = report["start"], report["end"]
-    return {"cards": cards, "weight": weight_view(cards["weight"], cards["balance"], report),
+    return {"cards": cards, "fallback": overview_fallback(report["integrated"]), "weight": weight_view(cards["weight"], cards["balance"], report),
             "balance": balance_view(cards["balance"]), "pattern": pattern_view(cards["pattern"], start, end),
             "condition": condition_view(cards["condition"], start, end), "care": care_view(cards["care"], start, end)}
 

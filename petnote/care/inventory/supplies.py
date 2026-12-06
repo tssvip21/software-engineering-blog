@@ -8,8 +8,10 @@ from urllib.parse import urlencode
 
 from django import forms
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db.models import Q
+from django.db.models import Case, Q, TextField, When
+from django.db.models.fields.json import KeyTextTransform
 from django.urls import reverse
+from django.utils import timezone
 
 from care import services
 from care.forms import ProductForm
@@ -458,10 +460,10 @@ def apply_usage(member,module,data,payload,activity):
     return payload
 
 
-def _visible_stock_ledger(member):
+def _visible_stock_ledger(member, rows=None):
     if not member.active:
         return {"items": [], "issues": [], "events": []}
-    rows = list(inventory_ledger.event_rows(member.room))
+    rows = list(inventory_ledger.event_rows(member.room) if rows is None else rows)
     result = inventory_ledger.ledger(rows)
     hidden = hidden_stock_names(member)
     if not hidden and set(STOCK_MODULES).issubset(services.visible_modules(member)):
@@ -472,6 +474,45 @@ def _visible_stock_ledger(member):
     result['events'] = [event for event in result['events']
                         if event['id'] in visible_ids and event['key'][0] not in hidden]
     return result
+
+
+def current_stock_ledger(member, *, threshold_only=False):
+    """Reuse the same authorized current balance within a GET, including its visibility filter."""
+    cache = getattr(member.room, "_care_read_cache", {})
+    key = ("stock_ledger", member.navigation_context, member.room.revision)
+    if key in cache:
+        return cache[key]
+    if threshold_only:
+        # The tile may be hidden. Resolve the exact spellings of configured items
+        # before decoding unrelated ledger events. The ledger still decides their
+        # canonical units, balances, prior stocktakes and missing/estimated use.
+        now = timezone.now()
+        rows = inventory_ledger.event_rows(member.room, until=now)
+        configured = (rows.filter(module="inventory", payload__has_key="minimum")
+                      .exclude(payload__minimum=None).exclude(payload__minimum="")
+                      .order_by().values_list(JSONTextValue("payload", "item"), flat=True).distinct())
+        names = {inventory_ledger.normalized_item(name) for name in configured if name}
+        if not names:
+            return {"items": [], "issues": [], "events": []}
+        label = Case(When(module="inventory", then=JSONTextValue("payload", "item")),
+                     default=KeyTextTransform.from_lookup("payload___stock__item"), output_field=TextField())
+        spellings = list(rows.order_by().values_list(label, flat=True).distinct()[:501])
+        if len(spellings) <= 500:
+            matching = [raw for raw in spellings if isinstance(raw, str) and inventory_ledger.normalized_item(raw) in names]
+            if len(matching) < len(spellings):
+                # This projection is never reused as a complete inventory.
+                return _visible_stock_ledger(member, rows.alias(notice_item=label).filter(notice_item__in=matching))
+        cache[key] = _visible_stock_ledger(member, rows)
+    else:
+        cache[key] = _visible_stock_ledger(member)
+    return cache[key]
+
+
+def low_stock_items(member):
+    if "inventory" not in services.visible_modules(member) or not any(
+            setting.enabled and setting.key == "inventory" for setting in services.read_module_settings(member.room)):
+        return []
+    return [item for item in current_stock_ledger(member, threshold_only=True)["items"] if item["low"]]
 
 
 def catalogue_balances(member, products):

@@ -5,9 +5,11 @@ import json
 from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import OperationalError
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.http import (
     require_GET,
     require_http_methods,
@@ -50,6 +52,9 @@ def room_new(request):
         except ValidationError as exc:
             add_form_error(form, exc)
             status = 409 if isinstance(exc, services.Conflict) else 422
+        except OperationalError:
+            form.add_error(None, "지금은 등록 결과를 확인할 수 없어요. 같은 내용으로 다시 시도해 주세요.")
+            status = 503
     elif request.method == "POST":
         status = 422
     return render(request, "care/space/new_pet.html", {"form": form, "title": "반려동물 등록", "pet_form": True, "form_action":request.get_full_path(), "submit_label": "돌봄 공간 만들기", "back_url": reverse("home")}, status=status)
@@ -80,8 +85,10 @@ def module_settings(request, room_id):
 
 @require_GET
 def room_state(request, room_id):
-    room, member = services.get_room(request, room_id)
-    return JsonResponse({"revision": room.revision})
+    room, member = services.get_room(request, room_id, navigation=False)
+    return JsonResponse({"revision": room.revision}, headers={"X-Petnote-Access": member.navigation_context,
+                                                            "X-Petnote-Dismissal": str(member.last_dismissal or 0),
+                                                            "X-Petnote-Time": str(int(timezone.now().timestamp()))})
 
 
 @require_POST

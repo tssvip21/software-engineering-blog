@@ -3,6 +3,7 @@ import uuid
 from datetime import date, timedelta
 from urllib.parse import urlencode
 
+from django import forms
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import OperationalError
@@ -23,20 +24,26 @@ from care.presentation.records import record_cards
 from care.reporting import module_reports
 from care.reporting.stats import get_statistics
 from care.services import cadences, organization, record_actions, schedule
-from care.services.presets import PRESET_MODULES, PresetForm, save_preset, visible_presets
+from care.services.presets import PRESET_MODULES, PresetForm, preset_input, save_preset, save_preset_entry, visible_presets
 from care.presentation.dashboard import schedule_context
 
 
 @require_POST
 def action(request,room_id):
-    room,member=services.get_room(request,room_id)
     from care.services.completion import NeedsInput
     try:
         data=load_json(request.body)
+    except (InvalidJSON,UnicodeDecodeError):
+        get_object_or_404(services.my_memberships(request), room_id=room_id)
+        return JsonResponse({'ok':False,'message':'요청 내용을 읽을 수 없어요. 입력을 확인해 주세요.'},status=400)
+    try:
+        if isinstance(data, dict) and data.get("check_saved") is True:
+            # Receipt verification is read-only, even when a scheduled write is overdue.
+            member = get_object_or_404(services.my_memberships(request), room_id=room_id)
+            return JsonResponse({"ok": True, "saved": record_actions.saved_request(member, data)})
+        room,member=services.get_room(request,room_id)
         result=record_actions.perform(member,data)
         return JsonResponse(result)
-    except (InvalidJSON,UnicodeDecodeError):
-        return JsonResponse({'ok':False,'message':'요청 내용을 읽을 수 없어요. 입력을 확인해 주세요.'},status=400)
     except NeedsInput as exc:
         return JsonResponse({'ok':False,'requires_input':True,'message':' '.join(exc.messages),'fields':exc.fields,'form_url':exc.form_url},status=422)
     except services.Conflict as exc:
@@ -89,7 +96,7 @@ def overview(request,room_id):
         except (ValueError, TypeError):
             return render(request,'care/error.html',{'title':'기간을 확인해 주세요','detail':'종료일은 오늘까지의 날짜를 연-월-일 형식으로 입력해 주세요.'},status=400)
     json_output = request.GET.get('format') == 'json'
-    report=module_reports.build_report(member,request.GET.get('days',7),end=end,integrated_only=json_output)
+    report=module_reports.build_report(member,request.GET.get('days',7),end=end,integrated_only=json_output,include_schedule=False)
     if json_output:
         return JsonResponse({'integrated':report['integrated'],'period':{'start':report['start'],'end':report['end']},
                              'revision':report['integrated']['coverage']['room_revision']})
@@ -151,14 +158,40 @@ def entry(request,room_id,module):
     if module in RETIRED_MODULES:return redirect('record_entry',room_id=room.pk,module=RETIRED_MODULES[module])
     initial={'client_key':str(uuid.uuid4()),'occurred_at':timezone.localtime(),'status':'done'}
     preset=None
+    reuse_note = ""
+    if request.method == "GET" and request.GET.get("reuse") and module in ("meal", "treat"):
+        from care.inventory.supplies import require_record_access, visible_products
+        from care.reporting.stats import is_automatic
+        try:
+            source_id = uuid.UUID(request.GET["reuse"])
+        except ValueError:
+            raise Http404()
+        source = get_object_or_404(Activity, room=room, module=module, pk=source_id, status="done", voided=False)
+        require_record_access(member, source)
+        if is_automatic(source):
+            raise Http404()
+        initial.update({key: source.payload.get(key) for key in ("food_name", "quantity", "unit")})
+        reuse_note = "지난번에 준 먹이와 양을 가져왔어요. 이번에 준 양을 확인해 주세요."
+        product_id = source.payload.get("product_id")
+        if product_id:
+            try:
+                product_id = uuid.UUID(str(product_id))
+            except (ValueError, TypeError):
+                product_id = None
+            if product_id and visible_products(member).filter(pk=product_id, active=True, category__in=(module, "both")).exists():
+                initial["product"] = str(product_id)
+            else:
+                reuse_note = "지난번 제품은 현재 사용할 수 없어요. 이번에 준 먹이를 확인해 주세요."
     if request.GET.get('preset'):
         try:
             preset_id = uuid.UUID(request.GET['preset'])
         except ValueError:
             raise Http404()
-        preset=get_object_or_404(visible_presets(member),pk=preset_id,module=module,active=True)
-        initial.update(preset.data)
-        if preset.product_id:initial['product']=str(preset.product_id)
+        visible = visible_presets(member)
+        if request.method == 'GET':
+            visible = visible.filter(active=True)
+        preset=get_object_or_404(visible,pk=preset_id,module=module)
+        initial.update(preset_input(preset))
     if request.method=='GET' and request.GET.get('product'):
         from care.inventory.supplies import visible_products
         try:
@@ -169,22 +202,26 @@ def entry(request,room_id,module):
         initial['product']=str(product.pk)
         if module=='medication':initial['routine_title']=product.name
     form=RecordForm(request.POST or None,room=room,module=module,member=member,simple=True,initial=initial)
+    if preset:
+        form.fields["preset_version"] = forms.IntegerField(required=False, min_value=1, initial=preset.version, widget=forms.HiddenInput)
     if module in record_actions.TIMERS:
         form.fields['status'].choices=[('done','완료'),('active','진행 중')]
     status=200
     if request.method=='POST' and form.is_valid():
         try:
             if preset:
-                from care.services.presets import snapshot
-                form.server_metadata['_preset']=snapshot(preset)
-            record,created=services.save_activity(member,module,form)
+                record,created=save_preset_entry(member,module,form,preset)
+            else:
+                record,created=services.save_activity(member,module,form)
             if ui_forms.in_dialog(request):
                 return ui_forms.saved(request,'기록을 저장했어요.' if created else '이미 저장된 기록이에요.',reverse('record_detail',args=[room.pk,record.pk]),id=str(record.pk),created=created)
             messages.success(request,'기록을 저장했어요.' if created else '이미 저장된 기록이에요.')
             return redirect('record_detail',room_id=room.pk,activity_id=record.pk)
         except ValidationError as exc:form.add_error(None,' '.join(exc.messages));status=409 if isinstance(exc,services.Conflict) else 422
         except OperationalError:form.add_error(None,'지금은 저장할 수 없어요. 다시 시도해 주세요.');status=503
-    return ui_forms.render_input(request,'care/records/entry.html',{'title':MODULES[module].name+' 기록','active_tab':'modules','spec':MODULES[module],
+    elif request.method == 'POST':
+        status = 422
+    return ui_forms.render_input(request,'care/records/entry.html',{'reuse_note':reuse_note,'title':MODULES[module].name+' 기록','active_tab':'modules','spec':MODULES[module],
         'form':form,'preset':preset,'is_timer':module in record_actions.TIMERS,'back_url':reverse('modules',args=[room.pk])},status=status)
 
 
@@ -222,9 +259,16 @@ def routines(request,room_id):
     entries=schedule.opportunities(member,day,day)
     relative=cadences.schedule(member,include_paused=True)
     for row in relative:row['timing']=schedule.relative_date(row['next_due'],day)
-    from care.services.routines import definitions
+    from care.services.routines import definitions, suggested_activity
+    rows = definitions(member)
+    suggestion = None
+    if member.can_manage and not rows:
+        enabled = {item.key for item in services.read_module_settings(room) if item.enabled}
+        key = suggested_activity(room, enabled)
+        suggestion = MODULES[key] if key else None
     return render(request,'care/routines/schedules.html',{'title':'루틴·반복 알림','active_tab':'routines','schedule_entries':entries,
-        'definitions':definitions(member),'cadences':relative,'day':day})
+        'definitions':rows,'suggestion':suggestion,'cadences':relative,'day':day,
+        'schedule_changes_at':schedule.next_schedule_change(room, day, entries)})
 
 
 @require_POST

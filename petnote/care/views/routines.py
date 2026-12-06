@@ -15,7 +15,7 @@ from care.forms import RoutineForm
 from care.models import Routine, RoutineItem
 from care.presentation import forms as ui_forms
 from care.presentation.records import record_cards
-from care.services.routines import link_candidates
+from care.services.routines import link_candidates, suggested_activity
 from care.views.common import add_form_error, error
 
 
@@ -25,6 +25,11 @@ def routine_edit(request, room_id, routine_id=None):
     services.require_manager(member)
     instance = get_object_or_404(Routine, pk=routine_id, room=room) if routine_id else None
     form = RoutineForm(request.POST or None, room=room, visible_keys=services.visible_modules(member), instance=instance)
+    if request.method == "GET" and instance is None and request.GET.get("suggested") == "1":
+        choices = dict(form.fields["modules"].choices)
+        key = suggested_activity(room, choices)
+        if key:
+            form.initial.update(name=choices[key], modules=[key])
     if ui_forms.in_dialog(request) and instance is None:
         form.fields["request_token"].required=True
     # Present the actual task first, rather than starting a long form with dates.

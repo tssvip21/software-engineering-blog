@@ -197,7 +197,7 @@ def input_dialog_recovery(page, root, flows, passed):
             route.continue_()
     page.route("**" + post_url, lose_response)
     form.locator('button[type="submit"]').click()
-    expect(form.locator("[data-input-status]")).to_contain_text("응답")
+    expect(form.locator("[data-input-status]")).to_contain_text("저장됐는지 다시 확인해 주세요")
     expect(note).to_be_disabled()
     passed("저장 응답 유실 때 원래 입력과 요청 보존")
     page.unroute("**" + post_url, lose_response)
@@ -387,7 +387,7 @@ def gps_controls(browser, root, cookie, flows, passed):
         expect(scope.locator("[data-gps-status7]")).to_contain_text("위치 1개")
         passed("허용한 브라우저 위치로 산책 GPS 측정")
         scope.locator("[data-gps-start7]").click()
-        expect(scope.locator("[data-gps-start7]")).to_contain_text("측정")
+        expect(scope.locator("[data-gps-start7]")).to_have_text("GPS로 거리 재기")
         scope.locator("[data-distance7]").fill("0.25")
         expect(scope.locator("[data-distance7]")).to_have_value("0.25")
         passed("GPS 중단 후 산책 거리 직접 입력")
@@ -475,7 +475,7 @@ def dirty_form_redirects(browser, passed):
                 expect(page.get_by_role("button", name="저장", exact=True)).to_be_enabled()
                 assert page.url == origin + "/form"
             else:
-                expect(page.locator(".save-status")).to_contain_text("입력은 남아 있으니")
+                expect(page.locator(".save-status")).to_contain_text("입력은 그대로 있으니 다시 저장해 주세요")
                 expect(page.locator('input[name="note"]')).to_have_value("입력 보존")
                 expect(page.get_by_role("button", name="저장", exact=True)).to_be_enabled()
                 assert page.url == origin + "/form"

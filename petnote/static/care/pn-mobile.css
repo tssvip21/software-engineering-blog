@@ -50,6 +50,8 @@ body:has(.pn-stack) .pn-carers span {border-color: var(--fill)}
 .pn-row-text {flex: 1; min-width: 0; display: grid; gap: .0625rem}
 .pn-row-text strong {font-size: .9375rem; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap}
 .pn-row-text small {font-size: .8125rem; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap}
+.pn-row-text .pn-assigned-time {white-space: normal; overflow-wrap: anywhere}
+.pn-assigned-time > span {display: block}
 .pn-row-text time, .pn-time {font-family: var(--num); font-variant-numeric: tabular-nums}
 .pn-time {flex: none; width: 2.75rem; font-size: .8125rem; font-weight: 650; color: var(--ink-3)}
 .pn-row.is-skipped strong {color: var(--ink-3)}

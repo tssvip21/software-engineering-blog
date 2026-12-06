@@ -107,6 +107,15 @@ def save_routine(member, form, routine_id=None, *, _receipt=False):
     return routine
 
 
+def suggested_activity(room, enabled):
+    from care.modules import DEFAULT_MODULES
+
+    first = {"dog": "walk", "cat": "toilet", "bird": "cleaning",
+             "reptile": "environment", "amphibian": "environment", "other": "water"}
+    candidates = (first.get(room.species), *DEFAULT_MODULES.get(room.species, ()))
+    return next((key for key in candidates if key in enabled), None)
+
+
 def definitions(member, *, routine_id=None):
     from care.modules import MODULES
     from care.services import visible_modules

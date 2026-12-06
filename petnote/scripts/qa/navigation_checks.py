@@ -144,6 +144,12 @@ def hub_and_dialog(page, root, flows, passed):
 def desktop_groups(page, root, flows, passed):
     page.set_viewport_size({"width": 1440, "height": 950})
     flows.go(page, root + "?layout=desktop")
+    for width in (320, 390, 768, 1279):
+        page.set_viewport_size({"width": width, "height": 844})
+        rail = page.locator(".schedule-rail")
+        expect(rail).to_be_visible()
+        assert rail.evaluate("el => el.getBoundingClientRect().right <= innerWidth + 1"), width
+    page.set_viewport_size({"width": 1440, "height": 950})
     expect(page.locator(".mobile-dock")).not_to_be_visible()
     expect(page.locator("#sidebar")).to_be_visible()
     primary = page.locator('#sidebar nav[aria-label="돌봄 탐색"]')

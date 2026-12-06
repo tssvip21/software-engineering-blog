@@ -121,11 +121,11 @@ class QuickMutationTests(CareCase):
         self.assertEqual(record_actions.perform(self.owner, finish)["status"], "done")
 
     def test_reused_member_is_rechecked_for_new_action_and_receipt_replay(self):
-        payload = self.payload("medication", fields={"routine_title": "기록 확인"})
+        payload = self.payload("medication", fields={"routine_title": "기록 확인", "result": "given"})
         record_actions.perform(self.admin, payload)
         before = self.snapshot()
         Membership.objects.filter(pk=self.admin.pk).update(role="guest")
-        for request in (payload, self.payload("medication", fields={"routine_title": "기록 확인"})):
+        for request in (payload, self.payload("medication", fields={"routine_title": "기록 확인", "result": "given"})):
             with self.subTest(replay=request is payload), self.assertRaises(PermissionDenied):
                 record_actions.perform(self.admin, request)
         self.assertEqual(self.snapshot(), before)

@@ -94,6 +94,7 @@ def schedule_entry(entry):
     row = {key: entry[key] for key in ("key", "item_id", "routine_id", "date", "at", "name", "note", "module",
                                       "active", "done", "automatic", "skipped", "paused", "due", "state")}
     activity = entry["activity"]
+    row.update(assignee=entry["assignee_name"], performed_by=entry["performed_by"], performed_at=entry["performed_at"])
     row["activity_id"] = activity.pk if activity else None
     occurrence = getattr(activity, "automatic_occurrence", None) if activity and entry["automatic"] else None
     row["confirm_occurrence_id"] = occurrence.pk if occurrence and entry["can_confirm"] else None
