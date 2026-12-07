@@ -273,6 +273,13 @@
     }
     const state = event.state?.petnoteNavigation;
     if (!state || !Number.isInteger(state.index) || !pageURL(location.href)) {
+      // A same-document entry (same path and query) needs no reload. Replacing it
+      // would fire popstate again synchronously and recurse without end.
+      if (previousURL.pathname === nextURL.pathname && previousURL.search === nextURL.search) {
+        cancel();
+        displayedURL = location.href;
+        return;
+      }
       fallback(location.href, true); return;
     }
     rememberPosition();
