@@ -8,6 +8,6 @@
 {% if v.median %}<p class="ev-note">{{ v.median }}</p>{% endif %}
 {% if v.tip %}<p class="ev-tip">{{ v.tip }}</p>{% endif %}
 {% if v.happenings %}<div class="ev-happenings"><h4>기간 내 주요 이력</h4><ul>{% for item in v.happenings|slice:':5' %}<li><time>{{ item.date }}</time>{% if item.url %}<a href="{{ item.url }}">{{ item.label }}</a>{% else %}<span>{{ item.label }}</span>{% endif %}</li>{% endfor %}</ul></div>{% endif %}
-{% if card.key == 'weight' %}{% include 'care/statistics/_weight_reference_simple.html' with benchmarks=card.weight_benchmarks only %}{% endif %}
+{% if card.key == 'weight' %}{% include 'care/statistics/_weight_reference_simple.html' with benchmarks=card.weight_benchmarks geometry=report.weight_reference only %}{% endif %}
 {% if v.records %}<details class="ev-records"><summary>관련 기록 {{ v.record_count }}건</summary><ul>{% for item in v.records %}<li><a href="{{ item.url }}"><time>{{ item.date }}</time><span>{{ item.label }}{% if item.automatic %}<small class="ev-auto">자동</small>{% endif %}</span>{% if item.value %}<b>{{ item.value }}</b>{% endif %}</a></li>{% endfor %}</ul>{% if v.more_records %}<p class="ev-note">나머지 {{ v.more_records }}건은 기록 보기에서 볼 수 있어요.</p>{% endif %}{% for note in v.notes %}<p class="ev-note">{{ note }}</p>{% endfor %}</details>{% endif %}
 {% if not card.has_data %}<p class="ev-note">아직 비교할 기록이 없어요.</p>{% endif %}{% endwith %}

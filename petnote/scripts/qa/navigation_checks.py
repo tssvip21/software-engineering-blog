@@ -275,10 +275,10 @@ def layout_preferences(browser, root, cookie, flows, passed):
         flows.go(page, root + "?layout=desktop")
         expect(page.locator("#sidebar")).to_have_count(1)
         expect(page.locator(".phone-header")).to_have_count(0)
-        expect(page.locator(".mobile-dock a")).to_have_text(["오늘", "기능", "기록", "루틴", "통계"])
-        page.locator(".mobile-dock").get_by_role("link", name="기능", exact=True).click()
+        expect(page.locator(".mobile-dock a")).to_have_text(["오늘", "항목", "기록", "루틴", "통계"])
+        page.locator(".mobile-dock").get_by_role("link", name="항목", exact=True).click()
         expect(page.locator("#sidebar")).to_have_count(1)
-        expect(page.locator(".mobile-dock a[aria-current=page]")).to_have_text("기능")
+        expect(page.locator(".mobile-dock a[aria-current=page]")).to_have_text("항목")
         flows.go(page, root + "?layout=auto")
         expect(page.locator(".phone-header")).to_be_visible()
         page.set_viewport_size({"width": 1440, "height": 950})
@@ -454,6 +454,78 @@ def restore_fetch(page):
     }""")
 
 
+def same_page_refresh_order(page, root, flows, passed):
+    flows.go(page, root + "?layout=mobile")
+    value = page.evaluate("""async () => {
+      const html = document.documentElement.outerHTML;
+      const original = window.fetch;
+      const pending = [];
+      const response = marker => {
+        const parsed = new DOMParser().parseFromString(html, "text/html");
+        parsed.getElementById("main").dataset.refreshOrder = marker;
+        return new Response(parsed.documentElement.outerHTML, {headers: {"Content-Type": "text/html"}});
+      };
+      try {
+        window.fetch = (url, ...args) => String(url) === location.href
+          ? new Promise(resolve => pending.push(resolve)) : original(url, ...args);
+        const first = window.TailyUI.refresh();
+        const second = window.TailyUI.refresh();
+        pending[1](response("newer"));
+        await second;
+        pending[0](response("older"));
+        await first;
+        return document.getElementById("main").dataset.refreshOrder;
+      } finally { window.fetch = original; }
+    }""")
+    assert value == "newer", value
+    passed("같은 화면의 나중 갱신 결과가 늦은 이전 응답 뒤에도 유지됨")
+
+
+def form_history_restore(page, root, flows, passed):
+    flows.go(page, root + "?layout=mobile")
+    result = page.evaluate("""async () => {
+      const form = document.createElement("form");
+      form.method = "post";
+      form.innerHTML = '<input type="hidden" name="request_token"><button type="submit"></button>' +
+        '<button type="submit" disabled></button><p data-submit-state7 hidden></p>';
+      document.getElementById("main").append(form);
+      const event = () => new SubmitEvent("submit", {bubbles: true, cancelable: true});
+      const cancelled = event();
+      cancelled.preventDefault();
+      form.dispatchEvent(cancelled);
+      await new Promise(resolve => setTimeout(resolve, 5));
+      const skipped = !form.querySelector("button").disabled && !form.dataset.saving;
+      form.dispatchEvent(event());
+      await new Promise(resolve => setTimeout(resolve, 5));
+      const guarded = form.querySelector("button").disabled && form.dataset.saving === "1";
+      window.dispatchEvent(new PageTransitionEvent("pageshow"));
+      const result = {skipped, guarded, restored: !form.querySelector("button").disabled &&
+        !form.dataset.saving && form.querySelector("[data-submit-state7]").hidden,
+        restricted: form.querySelectorAll("button")[1].disabled};
+      form.remove();
+      return result;
+    }""")
+    assert all(result.values()), result
+    passed("취소한 폼 제출과 방문 기록 복귀 때 저장 상태 및 버튼 권한 유지")
+
+
+def drawer_after_navigation(page, root, flows, passed):
+    page.set_viewport_size({"width": 390, "height": 844})
+    flows.go(page, root + "?layout=desktop")
+    dock = page.locator(".mobile-dock")
+    page.evaluate("window.initialDock = document.querySelector('.mobile-dock')")
+    dock.locator('a[href="' + root + 'records/"]').click()
+    page.wait_for_function("() => window.initialDock !== document.querySelector('.mobile-dock')")
+    page.locator(".sidebar-restore").click()
+    expect(page.locator("#sidebar")).to_have_attribute("aria-hidden", "false")
+    expect(dock).to_have_attribute("inert", "")
+    expect(dock).to_have_attribute("aria-hidden", "true")
+    page.keyboard.press("Escape")
+    expect(page.locator("#sidebar")).to_have_attribute("aria-hidden", "true")
+    assert not dock.evaluate("el => el.inert || el.hasAttribute('aria-hidden')")
+    passed("화면 전환 후 좁은 데스크톱 메뉴가 열리면 하단바 초점 차단 및 복구")
+
+
 def accelerated_races(page, root, flows, passed):
     flows.go(page, root + "?layout=mobile")
     delayed_fetch(page, {root + "modules/": 450})
@@ -522,7 +594,7 @@ def accelerated_fallbacks(page, root, flows, passed):
     expect(page).to_have_url(flows.BASE + root + "modules/")
     expect(page.locator("#main")).to_be_visible()
     assert page.evaluate("typeof window.navigationDocumentMarker === 'undefined'")
-    assert_scope(page, "care", "기능")
+    assert_scope(page, "care", "항목")
     passed("부분 조회 실패 시 일반 페이지 이동으로 복구")
 
     flows.go(page, root + "settings/?layout=mobile")
@@ -584,7 +656,7 @@ def accelerated_session_boundary(page, root, flows, passed):
         page.locator('.mobile-dock a[href="' + root + 'modules/"]').click()
         expect(page).to_have_url(target)
         assert page.evaluate("typeof window.navigationDocumentMarker === 'undefined'")
-        assert_scope(page, "care", "기능")
+        assert_scope(page, "care", "항목")
     finally:
         page.unroute(target, changed_context)
     passed("탐색 권한 문맥이 달라진 응답은 기존 화면에 끼우지 않고 새 문서로 확인")
@@ -605,6 +677,9 @@ def exercise_navigation(browser, root, cookie, flows, passed, failed):
         ("Accelerated tab navigation", lambda: accelerated_tabs(page, root, flows, passed)),
         ("Navigation history", lambda: accelerated_history(page, root, flows, passed)),
         ("Navigation races", lambda: accelerated_races(page, root, flows, passed)),
+        ("Same-page refresh", lambda: same_page_refresh_order(page, root, flows, passed)),
+        ("Drawer focus after navigation", lambda: drawer_after_navigation(page, root, flows, passed)),
+        ("Form history", lambda: form_history_restore(page, root, flows, passed)),
         ("Navigation fallbacks", lambda: accelerated_fallbacks(page, root, flows, passed)),
         ("Session boundary", lambda: accelerated_session_boundary(page, root, flows, passed)),
         ("기본·영역별 하단바", lambda: global_and_context(page, root, flows, passed)),

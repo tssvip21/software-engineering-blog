@@ -14,16 +14,4 @@
   }, true);
   document.addEventListener('taily:refresh', refreshLabels);
   refreshLabels();
-
-  const dock = document.querySelector('.mobile-dock');
-  if (dock) {
-    const syncMenu = () => {
-      const menuOpen = document.body.classList.contains('mobile-menu-open');
-      dock.inert = menuOpen;
-      if (menuOpen) dock.setAttribute('aria-hidden', 'true');
-      else dock.removeAttribute('aria-hidden');
-    };
-    new MutationObserver(syncMenu).observe(document.body, {attributes: true, attributeFilter: ['class']});
-    syncMenu();
-  }
 })();

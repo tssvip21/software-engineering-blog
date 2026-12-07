@@ -35,6 +35,8 @@ def opportunities(member, start, end, *, now=None, include_links=True):
     initial = RoutineVersion.objects.filter(routine_id=OuterRef('pk'), effective_on__lte=start)
     routines = list(room.routines.filter(start_date__lte=end).annotate(
         initial_snapshot=Subquery(initial.values('snapshot')[:1])).values_list('pk', 'start_date', 'initial_snapshot'))
+    if not routines:
+        return []
     snapshots = {key: snapshot for key, _, snapshot in routines}
     changes = defaultdict(list)
     if start < end and routines:
@@ -209,7 +211,7 @@ def stock_notices(member):
                    "url": reverse("supplies", args=[member.room_id]) + "?tab=stock#stock-" + item["id"], "kind": "재고 안내"}
 
 
-def notices(member,*,include_dismissed=False, entries=None, only_type=None):
+def notices(member,*,include_dismissed=False, entries=None, only_type=None, has_planned=True):
     """In-app heads-up only. Closing does not complete, snooze, or delete a schedule."""
     if not member.active or not member.notices_enabled:
         return []
@@ -239,7 +241,7 @@ def notices(member,*,include_dismissed=False, entries=None, only_type=None):
     upper = datetime.combine(today + timedelta(days=8), time.min, zone)
     planned = Activity.objects.filter(room=member.room, module__in=allowed, status="planned",
                                       voided=False, occurred_at__lt=upper).only("id", "room_id", "module", "payload", "note", "created_at", "occurred_at", "version")
-    for record in filter_rows(member, planned) if "record" in enabled else ():
+    for record in filter_rows(member, planned) if has_planned and "record" in enabled else ():
         due=record.occurred_at.astimezone(zone).date();stage=notice_stage((due-today).days)
         if stage is None:continue
         key=f'planned:{record.pk}:{record.version}:{due.isoformat()}'

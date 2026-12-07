@@ -13,7 +13,7 @@ from django.conf import settings
 from django.core import signing
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.serializers.json import DjangoJSONEncoder
-from django.db import models, transaction
+from django.db import connections, models, transaction
 
 from care import models as db
 from care import services
@@ -147,10 +147,13 @@ class Export:
         tables = {}
         for name, t in TABLES.items():
             output = tables[name] = []
-            columns = [*t.columns, *(k + "_id" for k, _ in t.links)]
+            if not self.ids[name]:
+                continue
+            fields = t.columns
+            columns = [*fields, *(k + "_id" for k, _ in t.links)]
             query = t.model.objects.filter(**{t.scope: self.room}).order_by("pk").values(*columns)
             for row in query.iterator(chunk_size=128):
-                data = {k: self.clean(row[k]) for k in t.columns}
+                data = {k: self.clean(row[k]) for k in fields}
                 data.update((k, self.ref(group, row[k + "_id"])) for k, group in t.links)
                 self.size += len(encoded(data)) + 1
                 if self.size > MAX_BYTES:
@@ -296,6 +299,22 @@ def preview_proof(user, checksum):
     return signing.dumps([str(user.pk), checksum], salt="care.room-preview.v1")
 
 
+def _restore_timestamps(model, objects, fields, rows, using):
+    """Bulk inserts set automatic timestamps to now. Restore the original values in this transaction."""
+    connection = connections[using]
+    quote = connection.ops.quote_name
+    assignments = ", ".join(f"{quote(field.column)} = %s" for field in fields)
+    pk = model._meta.pk
+    sql = f"UPDATE {quote(model._meta.db_table)} SET {assignments} WHERE {quote(pk.column)} = %s"
+    parameters = [
+        [*(field.get_db_prep_save(field.to_python(row[field.name]), connection) for field in fields),
+         pk.get_db_prep_save(obj.pk, connection)]
+        for obj, row in zip(objects, rows, strict=True)
+    ]
+    with connection.cursor() as cursor:
+        cursor.executemany(sql, parameters)
+
+
 class Import:
     def __init__(self, data, room, owner):
         self.room, self.owner = room, owner
@@ -334,12 +353,13 @@ class Import:
         db.Membership.objects.bulk_create(actors, batch_size=100)
         for name, spec in TABLES.items():
             rows = self.data["tables"][name]
-            times = [key for key in spec.columns if getattr(spec.model._meta.get_field(key), "auto_now", False)
-                     or getattr(spec.model._meta.get_field(key), "auto_now_add", False)]
+            columns = spec.columns
+            fields = [spec.model._meta.get_field(key) for key in columns]
+            times = [field for field in fields if getattr(field, "auto_now", False) or getattr(field, "auto_now_add", False)]
             for start in range(0, len(rows), 128):
                 objs = []
                 for i, row in enumerate(rows[start:start + 128], start):
-                    attrs = {k: self.resolve(row[k]) for k in spec.columns}
+                    attrs = {k: self.resolve(row[k]) for k in columns}
                     for key, target in spec.links:
                         ref = row[key]
                         if ref is not None and (not isinstance(ref, str) or not ref.startswith(target + ":")):
@@ -363,10 +383,8 @@ class Import:
                         previous = self.latest_versions.get(obj.rule_id)
                         if previous is None or previous.number < obj.number:
                             self.latest_versions[obj.rule_id] = obj
-                    for key in times:
-                        setattr(obj, key, spec.model._meta.get_field(key).to_python(rows[i][key]))
                 if times:
-                    spec.model.objects.bulk_update(objs, times, batch_size=100)
+                    _restore_timestamps(spec.model, objs, times, rows[start:start + len(objs)], self.room._state.db)
                 budget(self.started)
         # Record the receiving space's off state even if the newest source version
         # was on. A later opt-in creates a fresh version at the user's local instant.

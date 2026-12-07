@@ -67,6 +67,16 @@ class WeightBenchmarkTests(CareCase):
         self.assertEqual(full.context['report']['weight_benchmarks'], facts)
         self.assertContains(full, '측정한 날 2일')
 
+    def test_overview_draws_latest_measurement_against_an_available_breed_range(self):
+        self.record(self.end, weight="4", unit="kg")
+        reference = {"available": True, "value": Decimal("4"), "low": Decimal("3"),
+                     "high": Decimal("6"), "message": "품종의 성체 범위예요."}
+        with patch("care.reporting.module_reports.reference_for", return_value=reference):
+            response = self.client.get(reverse("overview", args=[self.room.pk]), {"end": self.end})
+        self.assertContains(response, 'aria-label="품종 참고 범위와 최근 체중 4 kg의 위치"')
+        marker = response.context["report"]["weight_reference"]["value_x"]
+        self.assertContains(response, f'<path d="M {marker} 7 V 34"')
+
     def test_graph_first_measurement_is_the_value_plotted_on_its_first_date(self):
         first_day = self.start - timedelta(days=1)
         self.record(first_day, hour=8, weight=12, unit='kg')

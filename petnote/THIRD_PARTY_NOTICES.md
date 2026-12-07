@@ -39,7 +39,7 @@ WSAVA Global Nutrition Committee의 Body Condition Score 자료에서 적용 대
 
 ## 자체 제작 요소
 
-화면에 사용하는 단순 선형 SVG 아이콘과 애플리케이션 HTML·CSS·JavaScript는 이 프로젝트에서 작성했다. 외부 폰트 파일이나 유료 이미지·동영상은 포함하지 않았다.
+화면에 사용하는 단순 선형 SVG 아이콘과 애플리케이션 HTML·CSS·JavaScript는 이 프로젝트에서 작성했다. 함께 제공하는 웹 서체의 출처와 라이선스는 [서체 출처](static/care/fonts/README.md)에 있다.
 
 
 ### 4차 개선 적용 — 2026-11-05

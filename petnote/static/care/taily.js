@@ -56,6 +56,12 @@
     });
     const overlay = $('#sidebar-overlay');
     if (overlay) overlay.hidden = !mobile.matches || !open;
+    const dock = $('.mobile-dock');
+    if (dock) {
+      dock.inert = mobile.matches && open;
+      if (dock.inert) dock.setAttribute('aria-hidden', 'true');
+      else dock.removeAttribute('aria-hidden');
+    }
     if (separator) separator.tabIndex = !mobile.matches && open ? 0 : -1;
   }
   function toggleSidebar(force) {
@@ -74,6 +80,7 @@
   }
   setSidebarWidth(sidebarWidth);
   applySidebar();
+  document.addEventListener('taily:refresh', applySidebar);
   mobile.addEventListener('change', () => { document.body.classList.remove('mobile-menu-open'); applySidebar(); });
   separator?.addEventListener('pointerdown', event => {
     if (event.button !== 0 || mobile.matches) return;
@@ -155,6 +162,11 @@
     }
   });
   async function refreshSurface() {
+    if (window.TailyUI) {
+      await window.TailyUI.refresh();
+      if (quickHref) $$('a[data-quick]').find(link => link.getAttribute('href') === quickHref)?.focus({preventScroll: true});
+      return;
+    }
     const navigation = window.PetnoteNavigation?.snapshot();
     const url = location.href;
     const response = await request(url);
@@ -170,7 +182,6 @@
     const people = $('.sidebar-members', page);
     if (people && $('.sidebar-members')) $('.sidebar-members').replaceWith(document.importNode(people, true));
     document.dispatchEvent(new Event('taily:refresh'));
-    updateTimers();
     if (quickHref) $$('a[data-quick]').find(link => link.getAttribute('href') === quickHref)?.focus({preventScroll: true});
     window.scrollTo({top: y, behavior: 'instant'});
   }
@@ -260,15 +271,6 @@
       }
     }
   });
-  function updateTimers() {
-    if (document.hidden) return;
-    $$('[data-elapsed]').forEach(node => {
-      const seconds = Math.max(0, Math.floor((Date.now()-Date.parse(node.dataset.elapsed))/1000));
-      if (Number.isFinite(seconds)) node.textContent = `· ${Math.floor(seconds/60)}분 ${String(seconds%60).padStart(2,'0')}초`;
-    });
-  }
-  updateTimers(); setInterval(updateTimers, 1000);
-
   // Two-list configuration. Save requests are serialized; failure never discards the working order.
   const config = $('[data-module-config]');
   let configDirty = false;

@@ -1,6 +1,7 @@
 """Build a source archive from an allowlist; never include local DBs or secrets."""
 import sys
 import tarfile
+from tempfile import TemporaryDirectory
 from pathlib import Path
 
 ROOT = next(parent for parent in Path(__file__).resolve().parents if (parent / "manage.py").is_file())
@@ -26,11 +27,14 @@ def main():
     relative_paths.update(Path("deploy") / name for name in DEPLOY_FILES)
     relative_paths.update(application_files(ROOT))
     paths = [safe_source_file(ROOT, relative) for relative in sorted(relative_paths)]
-    with tarfile.open(output, "w:gz") as archive:
-        for path in paths:
-            archive.add(path, arcname=str(path.relative_to(ROOT)), recursive=False)
-            if path == ROOT / "compose.production.yaml":
-                archive.add(path, arcname="compose.yaml", recursive=False)
+    with TemporaryDirectory(dir=output.parent) as staging:
+        candidate = Path(staging) / output.name
+        with tarfile.open(candidate, "w:gz") as archive:
+            for path in paths:
+                archive.add(path, arcname=str(path.relative_to(ROOT)), recursive=False)
+                if path == ROOT / "compose.production.yaml":
+                    archive.add(path, arcname="compose.yaml", recursive=False)
+        candidate.replace(output)
     print(f"Packaged {len(paths)} application files: {output.name} ({output.stat().st_size} bytes)")
 
 

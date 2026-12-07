@@ -262,6 +262,19 @@ class CadenceTests(TailyCase):
         cadence.refresh_from_db()
         self.assertEqual(cadences.state(cadence,self.room,today=date(2026,1,31))["next_due"],date(2026,2,28))
 
+    def test_same_day_future_history_advances_only_when_completion_is_reached(self):
+        zone = ZoneInfo(self.room.timezone)
+        clock = datetime(2026, 2, 10, 12, tzinfo=zone)
+        with patch("django.utils.timezone.now", return_value=clock):
+            cadence = self.cadence()
+            row = self.make("hygiene", task="teeth")
+            later = clock + timedelta(hours=2)
+            Activity.objects.filter(pk=row.pk).update(occurred_at=later)
+            self.assertTrue(cadences.state(cadence, self.room)["due"])
+            self.assertTrue(cadences.schedule(self.owner)[0]["due"])
+        with patch("django.utils.timezone.now", return_value=later):
+            self.assertFalse(cadences.state(cadence, self.room)["due"])
+
     def test_disabled_module_stops_reminders_without_deletion(self):
         cadence=self.cadence()
         self.room.module_settings.filter(key="hygiene").update(enabled=False)

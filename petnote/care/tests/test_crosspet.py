@@ -109,6 +109,25 @@ class CrossPetTests(CareCase):
             self.assertEqual(self.client.get(reverse("notice_preferences", args=[self.other_room.pk])).status_code, 404)
             self.assertIn("no-store", first["Cache-Control"])
 
+    def test_preview_counts_and_links_remain_scoped_with_more_than_three_active_records(self):
+        Membership.objects.create(room=self.other_room, user=self.owner_user, role="guest", display_name="참여자")
+        now = timezone.now() - timedelta(minutes=10)
+        shown = []
+        private = self.other_room.members.get(role="owner")
+        for index in range(6):
+            at = now + timedelta(seconds=index)
+            shown.append(Activity.objects.create(room=self.room, author=self.owner, module="walk",
+                                                 status="active", occurred_at=at))
+            Activity.objects.create(room=self.other_room, author=private, module="medication",
+                                    status="active", occurred_at=at)
+        response = self.client.get(reverse("crosspet_today"))
+        cards = {row["member"].room_id: row for row in response.context["cards"]}
+        self.assertEqual(cards[self.room.pk]["ongoing_count"], 6)
+        self.assertEqual([link["url"] for link in cards[self.room.pk]["ongoing"]],
+                         [reverse("record_detail", args=[self.room.pk, record.pk]) for record in shown[:-4:-1]])
+        self.assertEqual(cards[self.other_room.pk]["ongoing_count"], 0)
+        self.assertEqual(cards[self.other_room.pk]["ongoing"], [])
+
     def test_bad_form_database_failure_no_cross_space_or_partial_save(self):
         url = reverse("notice_preferences", args=[self.room.pk])
         self.assertEqual(self.client.post(url, {"previous": "11111", "types": ["unknown"]}).status_code, 422)

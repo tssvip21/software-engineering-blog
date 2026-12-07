@@ -1,6 +1,6 @@
 # 펫노트 (PetNote)
 
-가족이 한 반려동물의 돌봄 기록과 일정을 공유하는 웹 서비스입니다. 급여·산책·체중 등 18개 기능의 기록, 루틴, 기간별 통계와 물품 관리를 제공합니다. 공간별 역할과 민감 기록의 공개 범위를 구분합니다.
+가족이 한 반려동물의 돌봄 기록과 일정을 공유하는 웹 서비스입니다. 급여·산책·체중 등 18개 기능의 기록, 루틴, 기간별 통계와 물품 관리를 제공합니다. 공간별 역할과 민감 기록의 공개 범위를 구분합니다. 여러 반려동물의 오늘 일정은 한 화면에서 볼 수 있습니다. 공간별로 기록을 내려받거나 진료 때 보여 줄 보고서를 만들 수 있습니다. [데이터 관리와 보고서](docs/data-and-statistics.md#보호자가-자료를-가져가는-방법)
 
 ## Docker로 시작하기
 
@@ -39,6 +39,7 @@ Python 3.13 개발 환경과 브라우저 설치 방법은 [개발·실행·백�
 | `care/api/`, `static/care/api-client.mjs` | 등록·기록·루틴·재고·통계의 v1 데이터 인터페이스와 브라우저 연결 모듈. [화면 연결 예제](docs/api/README.md) |
 | `care/views/`, `care/services/` | HTTP 요청 처리와 권한·기록·공간·루틴 업무 |
 | `care/inventory/`, `care/reporting/`, `care/presentation/` | 물품·재고, 통계, 화면에 전달할 데이터 |
+| `care/portability/` | 기록 CSV 내보내기, 공간 백업·복원, 취소한 기록 복구 |
 | `care/models.py`, `care/migrations/`, `care/tests/`, `config/` | DB 구조·서버 테스트·Django 설정 |
 | `templates/`, `static/` | 화면과 브라우저 동작 |
 | `deploy/docker/`, `deploy/vercel/`, `deploy/backup/`, `compose*.yaml` | 실행 환경별 배포와 백업·복원 |

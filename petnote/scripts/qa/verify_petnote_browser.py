@@ -116,13 +116,28 @@ def fill(form, name, value):
         field.fill(value)
 
 
+def check_start_actions(page):
+    for container in (".topbar nav", ".hero .ctas"):
+        form = page.locator(container).locator("form")
+        expect(form).to_have_attribute("method", "post")
+        expect(form).to_have_attribute("action", "/demo/login/")
+        button = form.get_by_role("button", name="시작하기", exact=True)
+        expect(button).to_be_visible()
+        expect(button).to_be_enabled()
+        expect(button).to_have_attribute("name", "identity")
+        expect(button).to_have_attribute("value", "admin")
+
+
 def check_landing(page, passed):
     page.emulate_media(reduced_motion="reduce")
     for width in (320, 390, 768, 1440):
         page.set_viewport_size({"width": width, "height": 950})
         go(page, "/")
-        expect(page.get_by_role("button", name="시작하기")).to_be_visible()
-        expect(page.locator(".win .card")).to_have_count(5)
+        check_start_actions(page)
+        expect(page.locator(".win .main > .wgrid h4")).to_have_text(
+            ["체중 변화", "식사·활동", "생활 패턴", "몸 상태", "병원·관리 이력"]
+        )
+        expect(page.locator(".win .wnext h4")).to_have_text(["남은 일", "물품"])
         expect(page.locator(".guide-card")).to_have_count(3)
         expect(page.locator(".spaces-empty")).to_be_visible()
         expect(page.locator(".cover-story.is-pinned")).to_have_count(0)
@@ -141,7 +156,8 @@ def check_landing(page, passed):
         assert all(b["bottom"] <= following["top"] + 1 for b, following in zip(bounds, bounds[1:]))
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), width
         page.locator("#cover-stats-title").scroll_into_view_if_needed()
-        expect(page.locator(".win .card:visible")).to_have_count(5)
+        expect(page.locator(".win .main > .wgrid .card:visible")).to_have_count(5)
+        expect(page.locator(".win .wnext .card:visible")).to_have_count(2)
         assert page.locator(".cover-story").evaluate("el => el.getAnimations({subtree:true}).length") == 0
     passed("모바일에서 표지·통계·안내·돌봄 공간 순서로 바로 스크롤")
     page.set_viewport_size({"width": 1280, "height": 720})
@@ -202,7 +218,7 @@ def check_korean_breed_picker(form):
 
 def open_account(page, passed):
     check_landing(page, passed)
-    expect(page.get_by_role("button", name="시작하기")).to_be_visible()
+    check_start_actions(page)
     passed("비로그인 첫 화면")
     go(page, "/rooms/new/")
     assert page.url == BASE + "/"
@@ -472,7 +488,11 @@ def check_summary_viewport(page, root, passed, *, empty=False):
             page.get_by_role("link", name="체중 변화", exact=True).click()
             evidence = page.locator("#integrated-dialog")
             expect(evidence).to_be_visible()
-            expect(evidence.locator(".integrated-evidence-period")).to_be_visible()
+            expect(evidence.get_by_role("heading", name="체중 변화", exact=True)).to_be_visible()
+            comparison = evidence.get_by_role("table").first
+            expect(comparison.get_by_role("columnheader", name="지난번", exact=True)).to_be_visible()
+            expect(comparison.get_by_role("columnheader", name="이번", exact=True)).to_be_visible()
+            expect(evidence.get_by_text(re.compile(r"최근 \d+일"), exact=False).first).to_be_visible()
             evidence.get_by_role("button", name="기록 근거 닫기").click()
             expect(evidence).not_to_be_visible()
             if width == 1366:
@@ -566,7 +586,7 @@ def check_summary(page, root, passed):
     passed("반려동물 프로필 다시 열기")
     go(page, "/")
     page.get_by_role("button", name="로그아웃").click()
-    expect(page.get_by_role("button", name="시작하기")).to_be_visible()
+    check_start_actions(page)
     passed("로그아웃 후 첫 화면")
 
 

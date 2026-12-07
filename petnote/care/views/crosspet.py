@@ -15,10 +15,8 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods
 
 from care import services
-from care.inventory.supplies import filter_rows, visible_records
-from care.models import Activity
 from care.modules import MODULES
-from care.reporting.stats import bounds
+from care.presentation.crosspet import record_preview, with_activity_flags
 from care.services import schedule
 from care.services.access import my_memberships
 from care.services.automation import catch_up_room
@@ -44,28 +42,12 @@ def overview_state(request):
     return JsonResponse({"state": _state(page, page.object_list), "time": int(timezone.now().timestamp())})
 
 
-def _record_links(query, member, zone):
-    fields = ("pk", "module", "occurred_at", "payload___provenance__source", "payload__result")
-    links = []
-    for pk, module, at, source, result in query.values_list(*fields)[:3]:
-        label = MODULES[module].name
-        if source == "automatic":
-            label += " · 자동 기록(확인 전)"
-        elif source == "confirmed":
-            label += " · 직접 확인됨"
-        if module == "medication" and result == "skipped":
-            label += " · 미투약"
-        links.append({"title": label, "local": at.astimezone(zone).strftime("%m.%d %H:%M %Z"),
-                      "url": reverse("record_detail", args=[member.room_id, pk])})
-    return links
-
-
 @never_cache
 @require_GET
 def overview(request):
     page = _spaces(request)
-    members = list(page.object_list.prefetch_related("room__module_settings"))
     now = timezone.now()
+    members = list(with_activity_flags(page.object_list, now).prefetch_related("room__module_settings"))
     cards, pending, deadlines = [], [], []
     for member in members:
         room = member.room
@@ -73,6 +55,8 @@ def overview(request):
         if member.has_due_automatic_records:
             catch_up_room(room.pk)
             room.refresh_from_db()
+            # A catch-up can add or change activities after the initial status probes.
+            member.has_active = member.has_recent = member.has_planned = True
         zone = ZoneInfo(room.timezone)
         day = now.astimezone(zone).date()
         entries = schedule.opportunities(member, day, day, now=now, include_links=False)
@@ -85,12 +69,9 @@ def overview(request):
                             "at": row["at"].astimezone(datetime_timezone.utc), "state": row["state"],
                             "local": row["at"].strftime("%m.%d %H:%M %Z"),
                             "url": reverse("routines", args=[room.pk]) + "#item-" + row["item_id"]})
-        alerts = schedule.notices(member, entries=entries)
-        records = visible_records(member, Activity.objects.filter(voided=False))
-        lower, upper = bounds(room, day, day)
-        planned = records.filter(status="planned", occurred_at__gte=lower, occurred_at__lt=upper)
-        planned = planned.only("pk", "room_id", "module", "payload", "note", "created_at", "occurred_at")
-        for activity in filter_rows(member, planned.order_by("occurred_at", "pk")[:4]):
+        alerts = schedule.notices(member, entries=entries, has_planned=member.has_planned)
+        preview = record_preview(member, day, now)
+        for activity in preview["planned"]:
             label = MODULES[activity.module].name
             title = str(activity.payload.get("routine_title") or activity.payload.get("detail") or label)[:100]
             local = activity.occurred_at.astimezone(zone)
@@ -99,12 +80,9 @@ def overview(request):
                                  "local": local.strftime("%m.%d %H:%M %Z"),
                                  "url": reverse("record_detail", args=[room.pk, activity.pk])})
         pending.extend(sorted(room_pending, key=lambda row: (row["at"], row["name"]))[:4])
-        records = records.filter(occurred_at__lte=now)
-        ongoing = records.filter(status="active").order_by("-occurred_at", "pk")
         cards.append({"member": member, "day": day, "remaining": len(remaining), "alerts": alerts[:4],
-                      "alert_count": len(alerts), "ongoing_count": ongoing.count(),
-                      "ongoing": _record_links(ongoing, member, zone),
-                      "recent": _record_links(records.filter(status="done").order_by("-occurred_at", "pk"), member, zone)})
+                      "alert_count": len(alerts), "ongoing_count": preview["ongoing_count"],
+                      "ongoing": preview["ongoing"], "recent": preview["recent"]})
     request.crosspet_summary = True
     return render(request, "care/crosspet_today.html", {"title": "전체 오늘 일정", "page": page, "cards": cards,
                   "pending": sorted(pending, key=lambda row: (row["at"], row["pet"], row["name"])),

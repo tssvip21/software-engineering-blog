@@ -119,8 +119,9 @@ def possible_completions(since):
 
 
 def state(cadence, room, *, today=None, records=None, enabled=None):
-    today = today or services.local_date(room)
+    now = timezone.now()
     tz = ZoneInfo(room.timezone)
+    today = today or now.astimezone(tz).date()
     if records is None:
         records = Activity.objects.filter(room=room, module=cadence.module, voided=False, status="done").filter(
             possible_completions(cadence.configured_at)
@@ -131,7 +132,7 @@ def state(cadence, room, *, today=None, records=None, enabled=None):
         completed_at = activity.ended_at or activity.occurred_at
         if not matches(cadence, activity):
             continue
-        if completion_evidence_time(activity) < cadence.configured_at:
+        if not cadence.configured_at <= completion_evidence_time(activity) <= now:
             continue
         day = completed_at.astimezone(tz).date()
         if cadence.configured_at.astimezone(tz).date() <= day <= today:
@@ -160,7 +161,10 @@ def schedule(member, *, include_paused=False):
     room = member.room
     enabled = {setting.key for setting in services.read_module_settings(room) if setting.enabled}
     visible = set(services.visible_modules(member))
-    cadences = list(room.cadences.filter(module__in=visible))
+    eligible = room.cadences.filter(module__in=visible)
+    if not include_paused:
+        eligible = eligible.filter(active=True, module__in=enabled)
+    cadences = list(eligible)
     if not cadences:
         return []
     first_configured = min(c.configured_at for c in cadences)
@@ -174,8 +178,6 @@ def schedule(member, *, include_paused=False):
     for activity in records:
         by_module[activity.module].append(activity)
     result = [state(c, room, records=by_module[c.module], enabled=c.module in enabled) for c in cadences]
-    if not include_paused:
-        result = [row for row in result if not row["paused"]]
     return sorted(result, key=lambda row: (row["paused"], row["next_due"], row["cadence"].title))
 
 

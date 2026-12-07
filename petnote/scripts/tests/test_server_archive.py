@@ -58,6 +58,19 @@ class ServerArchiveTests(unittest.TestCase):
                 self.assertTrue(names.isdisjoint(excluded))
                 self.assertTrue(all(member.isfile() for member in archive.getmembers()))
 
+    def test_failed_archive_write_preserves_last_complete_package(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = self.fixture(folder)
+            output = root / "tmp/deploy/petnote-source.tar.gz"
+            with mock.patch.object(package_deploy, "ROOT", root):
+                package_deploy.main()
+                previous = output.read_bytes()
+                with mock.patch.object(tarfile.TarFile, "add", side_effect=OSError("read failed")):
+                    with self.assertRaises(OSError):
+                        package_deploy.main()
+            self.assertEqual(output.read_bytes(), previous)
+            self.assertEqual(list(output.parent.iterdir()), [output])
+
     def test_missing_runtime_input_stops_before_writing_archive(self):
         for name in ("docker/start-local.sh", "docker/init-db.py", "docker/postgres.Dockerfile",
                      "docker/caddy.Dockerfile", "backup/backup-common.sh"):

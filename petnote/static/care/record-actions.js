@@ -71,17 +71,18 @@
     if(previous.agendaOpened){document.querySelectorAll('[data-schedule-disclosure]').forEach(d=>{d.open=previous.agendaOpened.includes(d.dataset.scheduleDisclosure);});}
     if(previous.agendaScroll!==undefined){const panel=document.querySelector('.schedule-panel-content');if(panel)panel.scrollTop=previous.agendaScroll;}
     if(previous.scroll!==undefined)requestAnimationFrame(()=>window.scrollTo({top:previous.scroll,behavior:'instant'}));
-    tick();
     return parsed;
   }
+  let refreshSequence = 0, appliedSequence = 0;
   async function refreshSurface(stillEligible, signal) {
+    const sequence = ++refreshSequence;
     const navigation = window.PetnoteNavigation?.snapshot();
     const url = location.href;
     const response = await fetch(url, {credentials:'same-origin',cache:'no-store',signal});
     if (!response.ok) throw new Error('저장했지만 화면을 새로 불러오지 못했어요. 새로고침해 주세요.');
     const html=await response.text();
     if (url !== location.href || (navigation && !window.PetnoteNavigation.isCurrent(navigation))) return;
-    if (stillEligible && !stillEligible()) return;
+    if (sequence < appliedSequence || (stillEligible && !stillEligible())) return;
     const parsed = new DOMParser().parseFromString(html, 'text/html');
     if (parsed.body.dataset.navigationContext !== body.dataset.navigationContext ||
         parsed.body.dataset.roomState !== body.dataset.roomState) {
@@ -90,6 +91,7 @@
       return;
     }
     const updated=replaceMain(parsed);
+    appliedSequence = sequence;
     const sidebar=updated.querySelector('.sidebar-members'),current=document.querySelector('.sidebar-members');
     if(sidebar&&current)current.replaceWith(sidebar);
     for(const selector of ['.workspace-name','.topbar-role','.room-switch>.meta']){
@@ -198,9 +200,18 @@
     },error=>{state.error=error.code===1?'위치 권한이 없어요. 거리를 직접 입력해 주세요.':'위치를 받지 못했어요. 시간은 계속 재고 있어요.';state.gaps++;gpsNotice(id);},
     {enableHighAccuracy:true,maximumAge:0,timeout:15000});gpsNotice(id);
   }
-  function tick() {
+  let timerNodes = [], timerHandle;
+  function syncTimers() {
+    clearInterval(timerHandle);
     if (document.hidden) return;
-    document.querySelectorAll('[data-timer-id]').forEach(scope=>{
+    timerNodes = document.querySelectorAll('[data-timer-id]');
+    if (timerNodes.length) {
+      tick();
+      timerHandle = setInterval(tick, 1000);
+    }
+  }
+  function tick() {
+    timerNodes.forEach(scope=>{
       const start=Date.parse(scope.dataset.startedAt);if(!Number.isFinite(start))return;
       const elapsed=Math.max(0,Math.floor((Date.now()-start)/1000)),minutes=Math.floor(elapsed/60),seconds=elapsed%60;
       const label=scope.querySelector('[data-elapsed7]');if(label)label.textContent=minutes+'분 '+String(seconds).padStart(2,'0')+'초';gpsNotice(scope.dataset.timerId);
@@ -244,7 +255,7 @@
     else if(!event.shiftKey&&(active===last||!memberDialog.contains(active))){event.preventDefault();first.focus();}
   });
   memberDialog?.addEventListener('close',()=>{++memberGeneration;memberController?.abort();memberController=null;delete memberDialog.dataset.dirty;body.classList.remove('has-member-panel7');if(memberTrigger?.isConnected)memberTrigger.focus({preventScroll:true});else{const next=[...document.querySelectorAll('[data-member-open7]')].find(a=>a.href===memberDialog.dataset.url);next?.focus({preventScroll:true});}});
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden){tick();return;}gps.forEach((s,id)=>{if(s.watch!==null){s.hidden=true;s.gaps++;s.last=null;persist('gps:'+id,{metres:s.metres,samples:s.samples,gaps:s.gaps,hidden:true});}});});
+  document.addEventListener('visibilitychange',()=>{syncTimers();if(!document.hidden)return;gps.forEach((s,id)=>{if(s.watch!==null){s.hidden=true;s.gaps++;s.last=null;persist('gps:'+id,{metres:s.metres,samples:s.samples,gaps:s.gaps,hidden:true});}});});
   document.addEventListener('input',e=>{if(e.target.matches('[data-distance7]')){const s=gps.get(e.target.closest('[data-timer-id]')?.dataset.timerId);if(s)s.manuallyEdited=true;}});
   document.addEventListener('click',async e=>{
     const action=e.target.closest('[data-action7]');if(action){e.preventDefault();runAction(action);return;}
@@ -282,18 +293,39 @@
       catch(err){announce(err.message,{error:true});buttons.forEach(b=>b.disabled=false);delete memberForm.dataset.saving;}
       return;
     }
+    if (e.defaultPrevented) return;
     const form=e.target.closest('[data-safe-submit7]') || (e.target.querySelector('input[name="request_token"]') ? e.target : null);
     if(form){
       if(form.dataset.saving==='1'){e.preventDefault();return;}
       form.dataset.saving='1';
+      form.dataset.nativeSubmitPending='';
       const state=form.querySelector('[data-submit-state7]');
       if(state){state.hidden=false;state.textContent='저장 중이에요.';}
       // Synchronous disabling of the submitter can cancel the browser's native form submission.
       // Let the current submit event commit first; subsequent submits are blocked above.
-      setTimeout(()=>{if(form.isConnected)form.querySelectorAll('button[type=submit]').forEach(b=>{b.disabled=true;b.setAttribute('aria-busy','true');});},0);
+      setTimeout(() => {
+        if (!form.isConnected || !form.hasAttribute('data-native-submit-pending')) return;
+        form.querySelectorAll('button[type=submit]:enabled').forEach(button => {
+          button.dataset.nativeSubmitLocked = '';
+          button.disabled = true;
+          button.setAttribute('aria-busy', 'true');
+        });
+      }, 0);
     }
   });
-  window.addEventListener('pageshow',()=>{document.querySelectorAll('[data-safe-submit7]').forEach(form=>{delete form.dataset.saving;form.querySelectorAll('button[type=submit]').forEach(b=>{b.disabled=false;b.removeAttribute('aria-busy');});});});
-  document.addEventListener('taily:refresh',tick);
-  tick();setInterval(tick,1000);
+  window.addEventListener('pageshow', () => {
+    document.querySelectorAll('form[data-native-submit-pending]').forEach(form => {
+      delete form.dataset.nativeSubmitPending;
+      delete form.dataset.saving;
+      const status = form.querySelector('[data-submit-state7]');
+      if (status) status.hidden = true;
+      form.querySelectorAll('[data-native-submit-locked]').forEach(button => {
+        delete button.dataset.nativeSubmitLocked;
+        button.disabled = false;
+        button.removeAttribute('aria-busy');
+      });
+    });
+  });
+  document.addEventListener('taily:refresh', syncTimers);
+  syncTimers();
 })();
