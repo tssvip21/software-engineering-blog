@@ -134,7 +134,7 @@ def save_completion(member,item_id,day,form):
     if form.cleaned_data['routine_version']!=item.routine.version:
         raise services.Conflict('루틴 설정이 바뀌었어요. 최신 일정을 확인해 주세요.')
     if form.cleaned_data['completion_preset']!=(str(preset.pk) if preset else '') or form.cleaned_data['preset_version']!=(preset.version if preset else 0):
-        raise services.Conflict('연결된 저장 설정이 바뀌었어요. 최신 설정을 확인해 주세요.')
+        raise services.Conflict('연결된 프리셋이 바뀌었어요. 최신 설정을 확인해 주세요.')
     from care.services.record_actions import response_for
     run=RoutineRun.objects.filter(item=item,date=day).select_related('activity').first()
     if run and run.activity_id and not run.activity.voided:

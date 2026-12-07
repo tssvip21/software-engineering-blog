@@ -153,7 +153,7 @@ def catalogue_errors(member, previous, data):
                 room=member.room, product=previous).values_list('module', flat=True)
             if any(category not in ((module, 'both') if module in ('meal', 'treat') else USES.get(module, ()))
                    for module in linked_modules):
-                errors['category'] = '연결된 저장 설정에서 사용할 수 없는 종류예요. 저장 설정의 물품 연결을 먼저 바꿔 주세요.'
+                errors['category'] = '연결된 프리셋에서 사용할 수 없는 종류예요. 프리셋의 물품 연결을 먼저 바꿔 주세요.'
         def family(value):
             return 'food' if value in FOOD else 'private' if value in PRIVATE else value
         if (family(previous.category) != family(category)

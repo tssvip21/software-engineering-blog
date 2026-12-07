@@ -94,7 +94,7 @@ def _save_activity_locked(member, module, form, activity_id=None):
     if performer:
         valid_performer = member if performer.pk == member.pk else Membership.objects.filter(pk=performer.pk, room=member.room).first()
         if valid_performer is None or (not valid_performer.active and (activity is None or activity.performer_id != performer.pk)):
-            raise ValidationError("이 공간의 구성원 중 돌본 사람을 골라 주세요.")
+            raise ValidationError("함께하는 사람 중에서 담당자를 골라 주세요.")
     raw = json_safe({"module": module, "payload": payload, "status": data["status"], "occurred_at": data["occurred_at"],
                      "ended_at": data.get("ended_at"), "performer": performer.pk if performer else None, "note": data.get("note", ""),
                      "routine_item": data.get("routine_item"), "routine_date": data.get("routine_date")})

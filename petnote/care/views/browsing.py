@@ -34,7 +34,7 @@ def category_config(request, room_id, category):
         return JsonResponse(category_state(room, category))
     try:
         result = apply_category(member, category, load_json(request.body))
-        result["message"] = "선택한 기능을 적용했어요."
+        result["message"] = "선택한 항목을 적용했어요."
         return JsonResponse(result)
     except services.Conflict as exc:
         return JsonResponse({"ok": False, "message": " ".join(exc.messages)}, status=409)

@@ -64,7 +64,7 @@ def records_csv(member, start, end, module):
                 if field.key in data and data[field.key] is not None:
                     value = data[field.key]
                     fields[field.label] = dict(field.choices).get(str(value), value) if field.choices else value
-            for key, label in (("routine_title", "돌봄 이름"), ("used_quantity", "사용량"), ("used_unit", "사용 단위")):
+            for key, label in (("routine_title", "루틴 이름"), ("used_quantity", "사용량"), ("used_unit", "사용 단위")):
                 if data.get(key) is not None:
                     fields[label] = data[key]
             prov = data.get("_provenance") or {}

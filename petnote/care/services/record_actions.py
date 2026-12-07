@@ -149,10 +149,10 @@ def perform(member,request):
         preset_id=entry.get('preset_id')
     if preset_id:
         try:preset=RecordPreset.objects.select_related('product').get(pk=preset_id,room=member.room,module=module,active=True)
-        except (RecordPreset.DoesNotExist,ValueError,ValidationError):raise ValidationError('이 공간의 사용 중인 저장 설정을 골라 주세요.')
+        except (RecordPreset.DoesNotExist,ValueError,ValidationError):raise ValidationError('이 공간의 사용 중인 프리셋을 골라 주세요.')
         expected=request.get('preset_version')
         if expected is not None and (type(expected) is not int or expected!=preset.version):
-            raise services.Conflict('저장 설정이 바뀌었어요. 적용할 내용을 다시 확인해 주세요.')
+            raise services.Conflict('프리셋이 바뀌었어요. 적용할 내용을 다시 확인해 주세요.')
     elif operation in ('quick','start') and 'preset_id' not in request:
         preset=RecordPreset.objects.filter(room=member.room,module=module,active=True,is_default=True).select_related('product').first()
     if operation == 'quick' and module == 'medication' and fields.get('result') not in ('given', 'skipped'):
@@ -184,7 +184,7 @@ def perform(member,request):
                     occurred_at=record.occurred_at.isoformat(),ended_at=at.isoformat(),note=fields.get('note',record.note),
                     performer=fields.get('performer', str(record.performer_id) if record.performer_id else ''))
     if operation=='quick' and not preset and module not in QUICK_WITHOUT_PRESET and not fields:
-        raise ValidationError('저장 설정을 만들거나 내용을 입력해 주세요.')
+        raise ValidationError('프리셋을 만들거나 내용을 입력해 주세요.')
     form=RecordForm(data,room=member.room,module=module,member=member,instance=record,simple=True)
     if not form.is_valid():
         from care.services.completion import NeedsInput, errors_with_labels

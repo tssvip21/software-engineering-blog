@@ -60,7 +60,7 @@ class WeightBenchmarkTests(CareCase):
         self.assertEqual(card['breakdown'][0]['value'], '4')
         html = self.client.get(reverse('overview', args=[self.room.pk]), {'end': self.end})
         self.assertEqual(html.context['report']['weight_benchmarks'], facts)
-        self.assertContains(html, '8kg · 2일 잰 값의 가운데')
+        self.assertContains(html, '8kg · 2일 측정')
         self.assertContains(html, '40kg 줄었어요')
         self.assertContains(html, 'class="weight-period-median"')
         full = self.client.get(reverse('statistics', args=[self.room.pk, 'weight']), {'start': self.start, 'end': self.end})

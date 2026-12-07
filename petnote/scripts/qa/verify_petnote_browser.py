@@ -211,7 +211,7 @@ def open_account(page, passed):
     page.context.add_cookies([cookie])
     go(page, "/")
     expect(page.get_by_role("link", name="반려동물 등록", exact=True)).to_be_visible()
-    expect(page.locator(".spaces-empty")).to_contain_text("아직 돌봄 공간이 없어요")
+    expect(page.locator(".spaces-empty")).to_contain_text("아직 등록한 반려동물이 없어요")
     passed("새 계정의 빈 공간 목록")
     page.get_by_role("link", name="반려동물 등록", exact=True).click()
     pet = page.locator("form[data-pet-profile]")
@@ -281,17 +281,17 @@ def enable_modules(browser, root, cookie, passed):
     plain.add_cookies([cookie])
     editor = plain.new_page()
     go(editor, root + "modules/settings/")
-    form = editor.locator("form").filter(has=editor.get_by_role("button", name="기능 저장"))
+    form = editor.locator("form").filter(has=editor.get_by_role("button", name="항목 저장"))
     options = form.locator('[name="enabled"]')
     modules = options.evaluate_all("items => items.map(e => e.value)")
     assert set(modules) == set(SAMPLE_FIELDS) - {"grooming", "reproduction"}
     for option in options.all():
         option.check()
-    form.get_by_role("button", name="기능 저장").click()
+    form.get_by_role("button", name="항목 저장").click()
     go(editor, root + "modules/settings/")
     assert editor.locator('form input[name=enabled]:checked').count() == len(modules)
     plain.close()
-    passed("돌봄 기능 선택 저장과 재조회")
+    passed("기록 항목 선택 저장과 재조회")
     return modules
 
 
@@ -522,7 +522,7 @@ def check_summary(page, root, passed):
         expect(board).to_have_attribute("data-layout", "A")
         expect(board.get_by_role("link", name="체중 변화", exact=True)).to_be_visible()
         expect(board.locator("[data-focus]")).to_have_count(5)
-        for title in ("체중 변화", "생활 균형", "생활 패턴", "몸 상태", "돌봄 변화"):
+        for title in ("체중 변화", "식사·활동", "생활 패턴", "몸 상태", "병원·관리 이력"):
             expect(board.get_by_role("heading", name=title, exact=True)).to_be_visible()
         passed(f"최근 {days}일 통계 기간 선택")
     check_summary_viewport(page, root, passed)

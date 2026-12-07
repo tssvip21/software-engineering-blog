@@ -19,7 +19,7 @@ from .recovery import recover
 
 def require_login(request):
     if not request.user.is_authenticated:
-        raise PermissionDenied("로그인한 뒤 자료 관리를 사용할 수 있어요.")
+        raise PermissionDenied("로그인한 뒤 데이터 관리를 사용할 수 있어요.")
 
 
 def attachment(body, content_type, filename):
@@ -43,7 +43,7 @@ def data_page(request, room_id):
     room, member = services.get_room(request, room_id)
     today = services.local_date(room)
     return render(request, "care/portability/data.html", {
-        "room": room, "member": member, "title": "자료 관리", "active_tab": "records",
+        "room": room, "member": member, "title": "데이터 관리", "active_tab": "records",
         "start": (today - timedelta(days=29)).isoformat(), "end": today.isoformat(),
         "modules": [(k, MODULES[k].name) for k in services.visible_modules(member)]})
 

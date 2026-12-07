@@ -8,7 +8,7 @@ from playwright.sync_api import expect
 
 
 GROUPS = {
-    "care": ("돌봄", (("modules/", "기능"), ("routines/", "루틴"), ("supplies/", "물품"))),
+    "care": ("항목", (("modules/", "항목"), ("routines/", "루틴"), ("supplies/", "물품"))),
     "history": ("기록", (("records/", "기록"), ("overview/", "통계"))),
     "manage": ("관리", (("members/", "구성원"), ("settings/", "반려동물"), ("preferences/", "설정"))),
 }
@@ -43,7 +43,7 @@ def assert_scope(page, scope, label=None):
 def global_and_context(page, root, flows, passed):
     flows.go(page, root + "?layout=mobile")
     dock = assert_scope(page, "global", "오늘")
-    expect(dock.locator(".dock-items a.dock-link")).to_have_text(["오늘", "돌봄", "기록", "관리", "전체"])
+    expect(dock.locator(".dock-items a.dock-link")).to_have_text(["오늘", "항목", "기록", "관리", "전체"])
     passed("모바일 오늘 화면에 다섯 개 기본 메뉴 표시")
     for scope, (entry, destinations) in GROUPS.items():
         flows.go(page, root + "?layout=mobile")
@@ -63,28 +63,28 @@ def global_and_context(page, root, flows, passed):
 
 def history_and_refresh(page, root, flows, passed):
     flows.go(page, root + "?layout=mobile")
-    page.locator(".mobile-dock").get_by_role("link", name="돌봄", exact=True).click()
+    page.locator(".mobile-dock").get_by_role("link", name="항목", exact=True).click()
     page.locator(".mobile-dock").get_by_role("link", name="루틴", exact=True).click()
     expect(page).to_have_url(flows.BASE + root + "routines/")
     page.wait_for_function("() => !document.body.hasAttribute('data-navigation-pending')")
     page.go_back(wait_until="domcontentloaded")
-    assert_scope(page, "care", "기능")
+    assert_scope(page, "care", "항목")
     page.go_back(wait_until="domcontentloaded")
     assert_scope(page, "global", "오늘")
     page.go_forward(wait_until="domcontentloaded")
-    assert_scope(page, "care", "기능")
+    assert_scope(page, "care", "항목")
     page.reload(wait_until="domcontentloaded")
-    assert_scope(page, "care", "기능")
+    assert_scope(page, "care", "항목")
     passed("브라우저 뒤로·앞으로·새로고침에서 메뉴 상태 복원")
     page.evaluate("() => window.TailyUI.refresh()")
-    assert_scope(page, "care", "기능")
-    passed("실시간 본문 갱신 후 현재 돌봄 메뉴 유지")
+    assert_scope(page, "care", "항목")
+    passed("실시간 본문 갱신 후 현재 항목 메뉴 유지")
 
 
 def deep_links(page, root, flows, passed):
     for suffix, scope, label in (
-        ("modules/water/", "care", "기능"),
-        ("modules/water/new/", "care", "기능"),
+        ("modules/water/", "care", "항목"),
+        ("modules/water/new/", "care", "항목"),
         ("modules/water/statistics/", "history", "통계"),
         ("routines/new/", "care", "루틴"),
         ("products/new/", "care", "물품"),
@@ -129,7 +129,7 @@ def hub_and_dialog(page, root, flows, passed):
     dialog.get_by_role("link", name="기록", exact=True).click()
     assert_scope(page, "history", "기록")
     for suffix, name, label in (
-        ("settings/", "반려동물 상태", "반려동물"), ("preferences/", "일반 설정", "설정")
+        ("settings/", "반려동물 정보", "반려동물"), ("preferences/", "일반 설정", "설정")
     ):
         trigger.click()
         expect(dialog).to_be_visible()
@@ -152,15 +152,15 @@ def desktop_groups(page, root, flows, passed):
     page.set_viewport_size({"width": 1440, "height": 950})
     expect(page.locator(".mobile-dock")).not_to_be_visible()
     expect(page.locator("#sidebar")).to_be_visible()
-    primary = page.locator('#sidebar nav[aria-label="돌봄 탐색"]')
-    expect(primary.locator("a")).to_have_text(["오늘", "돌봄 기능", "전체 기록", "루틴", "물품 관리", "최근 통계"])
+    primary = page.locator('#sidebar nav[aria-label="주요 메뉴"]')
+    expect(primary.locator("a")).to_have_text(["오늘", "기록 항목", "전체 기록", "루틴", "물품 관리", "최근 통계"])
     expect(page.locator(".sidebar-members")).to_be_visible()
     expect(page.locator(".sidebar-settings")).to_be_visible()
     expect(page.locator(".sidebar-nav-group")).to_have_count(0)
     expect(page.locator('link[href*="/care/navigation.css"]')).to_have_count(0)
     expect(page.locator('script[src*="mobile-menu.js"]')).to_have_count(0)
     passed("PC 기존 사이드바 순서와 구성원·설정 영역 보존")
-    for suffix, current in (("modules/", "돌봄 기능"), ("overview/", "최근 통계"), ("records/", "전체 기록")):
+    for suffix, current in (("modules/", "기록 항목"), ("overview/", "최근 통계"), ("records/", "전체 기록")):
         destination = flows.BASE + root + suffix
         requests = []
 
@@ -397,7 +397,7 @@ def accelerated_tabs(page, root, flows, passed):
         page.locator(nav + ' a[href="' + root + '"]').first.click()
         expect(page).to_have_url(flows.BASE + root)
         page.wait_for_function("() => !document.body.hasAttribute('data-navigation-pending')")
-        active = '.mobile-dock a[aria-current="page"]' if layout == "mobile" else '#sidebar nav[aria-label="돌봄 탐색"] a[aria-current="page"]'
+        active = '.mobile-dock a[aria-current="page"]' if layout == "mobile" else '#sidebar nav[aria-label="주요 메뉴"] a[aria-current="page"]'
         expect(page.locator(active)).to_have_text("오늘")
         passed(f"{layout} 탭 클릭 즉시 대기 표시·공통 메뉴 유지·본문 교체")
 

@@ -53,7 +53,7 @@ def invitation_revoke(request, room_id, invite_id):
 
 @require_GET
 def join_entry(request):
-    return render(request, "care/join_entry.html", {"title": "돌봄 공간에 참여", "autofocus_join": True})
+    return render(request, "care/join_entry.html", {"title": "공간 참여", "autofocus_join": True})
 
 
 @require_POST
@@ -68,7 +68,7 @@ def join_preview(request):
     except ValidationError as exc:
         return error(request, "초대를 확인하지 못했어요", " ".join(exc.messages), 410)
     form = JoinForm(initial={"token": token, "display_name": request.user.first_name[:40] if request.user.is_authenticated else ""})
-    return render(request, "care/join.html", {"title": "돌봄 공간에 참여", "invited_room": invite.room, "form": form, "expires_at": invite.expires_at})
+    return render(request, "care/join.html", {"title": "공간 참여", "invited_room": invite.room, "form": form, "expires_at": invite.expires_at})
 
 
 @require_POST
@@ -87,7 +87,7 @@ def join_confirm(request):
         invite = services.get_invitation(request.POST.get("token", ""))
     except ValidationError as exc:
         return error(request, "초대를 확인하지 못했어요", " ".join(exc.messages), 410)
-    return render(request, "care/join.html", {"title": "돌봄 공간에 참여", "invited_room": invite.room, "form": form, "expires_at": invite.expires_at}, status=400)
+    return render(request, "care/join.html", {"title": "공간 참여", "invited_room": invite.room, "form": form, "expires_at": invite.expires_at}, status=400)
 
 
 @require_POST

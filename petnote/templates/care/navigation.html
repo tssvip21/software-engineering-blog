@@ -2,11 +2,11 @@
 {% block content %}{% navigation as navigation %}
   <div class="navigation-hub" data-page-navigation>
     <header class="page-heading">
-      <div><p class="eyebrow">{{ room.name }}의 돌봄 공간</p><h1>전체 메뉴</h1><p class="meta">어디로 갈까요?</p></div>
+      <div><p class="eyebrow">{{ room.name }}</p><h1>전체 메뉴</h1></div>
     </header>
     <a class="navigation-link navigation-today" href="{{ navigation.today.url }}">
       <span class="navigation-link-icon">{% icon 'today' %}</span>
-      <span><strong>오늘</strong><small>오늘의 돌봄과 할 일 한눈에 보기</small></span>
+      <span><strong>오늘</strong><small>오늘의 기록과 할 일 한눈에 보기</small></span>
       {% icon 'arrow' %}
     </a>
     <div class="navigation-grid">
@@ -26,19 +26,19 @@
       {% endfor %}
     </div>
     <section class="navigation-spaces" aria-labelledby="navigation-spaces-title">
-      <h2 id="navigation-spaces-title">돌봄 공간 바꾸기</h2>
-      <nav class="navigation-links" aria-label="내 돌봄 공간">
+      <h2 id="navigation-spaces-title">반려동물 전환</h2>
+      <nav class="navigation-links" aria-label="내 반려동물">
         {% for m in nav_memberships %}
           <a class="navigation-link" href="{% url 'today' m.room_id %}">
             <span class="navigation-link-icon">{% icon 'paw' %}</span>
-            <span><strong>{{ m.room.name }}</strong><small>{{ m.room.get_species_display }}{% if m.room_id == room.id %} · 현재 공간{% endif %}</small></span>
+            <span><strong>{{ m.room.name }}</strong><small>{{ m.room.get_species_display }}{% if m.room_id == room.id %} · 현재 선택{% endif %}</small></span>
             {% icon 'arrow' %}
           </a>
         {% endfor %}
       </nav>
     </section>
     <footer class="navigation-footer">
-      <a class="quiet-link" href="{% url 'home' %}">모든 돌봄 공간</a>
+      <a class="quiet-link" href="{% url 'home' %}">전체 반려동물</a>
       <form data-sign-out action="{% url 'logout' %}" method="post">{% csrf_token %}<button class="text-button">로그아웃</button></form>
     </footer>
   </div>

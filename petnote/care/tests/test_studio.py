@@ -81,7 +81,7 @@ class StudioBoardTests(CareCase):
         response = self.client_for(self.guest).get(reverse("modules", args=[self.room.pk]))
         self.assertNotContains(response, "비공개 구매 내역")
         self.assertNotContains(response, "비공개 약 이름")
-        self.assertNotContains(response, "보드 편집")
+        self.assertNotContains(response, "항목 편집")
 
     def test_tiles_exclude_cancelled_and_future_values(self):
         row = self.make("walk", minutes="90")

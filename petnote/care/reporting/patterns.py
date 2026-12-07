@@ -14,13 +14,13 @@ MINIMUMS = {"weight": (3, 2)}
 # These are engineering noise floors, not clinical normal ranges.
 SPECS = {
     "weight": ("체중", "kg", "weight", ("weight",), .03, .01),
-    "food_actual": ("확인한 섭취 열량", "kcal/기록일", "food", ("meal", "treat"), .20, 1),
-    "food_offered": ("준 양 기준 예상 열량", "kcal/기록일", "food", ("meal", "treat"), .20, 1),
-    "food_mass": ("기록한 제공량", "g/기록일", "food", ("meal", "treat"), .20, 1),
-    "meal_gap": ("같은 날 기록한 식사 간격", "시간", "timing", ("meal",), .25, .25),
-    "activity": ("기록한 활동 시간", "분/기록일", "activity", ("walk", "play", "training"), .25, 1),
-    "rest": ("관찰한 수면·휴식", "분/관찰일", "rest", ("sleep",), .20, 1),
-    "water": ("실측 음수량", "ml/기록일", "water", ("water",), .25, 1),
+    "food_actual": ("섭취 열량", "kcal/기록일", "food", ("meal", "treat"), .20, 1),
+    "food_offered": ("예상 섭취 열량", "kcal/기록일", "food", ("meal", "treat"), .20, 1),
+    "food_mass": ("급여량", "g/기록일", "food", ("meal", "treat"), .20, 1),
+    "meal_gap": ("식사 간격", "시간", "timing", ("meal",), .25, .25),
+    "activity": ("활동 시간", "분/기록일", "activity", ("walk", "play", "training"), .25, 1),
+    "rest": ("수면·휴식 시간", "분/관찰일", "rest", ("sleep",), .20, 1),
+    "water": ("마신 물", "ml/기록일", "water", ("water",), .25, 1),
 }
 
 

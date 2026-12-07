@@ -1,16 +1,16 @@
 {% extends 'care/base.html' %}
 {% block content %}
-<div class="page-heading"><div><h1>자료 관리</h1><p class="lead">{{ room.name }}의 돌봄 자료를 보관할 수 있어요.</p></div>
+<div class="page-heading"><div><h1>데이터 관리</h1><p class="lead">{{ room.name }}의 기록 데이터를 보관할 수 있어요.</p></div>
 <a class="button secondary" href="{% url 'records' room.pk %}">기록으로</a></div>
 <section class="panel"><h2>기록 CSV</h2>
 <p>{{ room.timezone }} 기준으로 현재 볼 수 있는 기록을 내려받아요. 기간별 최대 10,000건이며 취소한 기록도 상태가 표시돼요.</p>
 <form method="get" action="{% url 'data_csv' room.pk %}" target="_self">
 <div class="field"><label for="csv-start">시작일</label><input type="date" name="start" id="csv-start" value="{{ start }}" required></div>
 <div class="field"><label for="csv-end">종료일</label><input type="date" name="end" id="csv-end" value="{{ end }}" required></div>
-<div class="field"><label for="csv-module">돌봄 기능</label><select id="csv-module" name="module"><option value="">볼 수 있는 전체 기능</option>{% for key,label in modules %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></div>
+<div class="field"><label for="csv-module">기록 항목</label><select id="csv-module" name="module"><option value="">볼 수 있는 전체 항목</option>{% for key,label in modules %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></div>
 <button class="button primary" type="submit">CSV 내려받기</button></form></section>
 {% if member.role == 'owner' %}
-<section class="panel section"><h2>공간 백업</h2><p>방장은 모든 기능과 취소한 기록, 민감한 돌봄 자료를 하나의 JSON 파일로 보관할 수 있어요. 파일을 받은 사람은 내용을 읽고 자신의 계정으로 복원할 수 있어요.</p>
+<section class="panel section"><h2>공간 백업</h2><p>방장은 모든 항목과 취소한 기록, 민감한 기록을 하나의 JSON 파일로 보관할 수 있어요. 파일을 받은 사람은 내용을 읽고 자신의 계정으로 복원할 수 있어요.</p>
 <a class="button secondary" download href="{% url 'data_backup' room.pk %}">백업 파일 내려받기</a></section>
 {% endif %}
 {% if not public_demo %}<section class="panel section"><h2>백업에서 새 공간 만들기</h2>

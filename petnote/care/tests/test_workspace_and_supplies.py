@@ -426,7 +426,7 @@ class WorkspaceScopeTests(WorkspaceCase):
 
     def test_sidebar_has_supplies_and_two_settings_without_old_link(self):
         r=self.client.get(reverse('today',args=[self.room.pk]))
-        self.assertContains(r,'물품 관리');self.assertContains(r,'반려동물 상태');self.assertContains(r,'일반 설정')
+        self.assertContains(r,'물품 관리');self.assertContains(r,'반려동물 정보');self.assertContains(r,'일반 설정')
         self.assertNotContains(r,'공간 설정</a>')
         html=r.content.decode();self.assertLess(html.index('물품 관리'),html.index('sidebar-members'))
 

@@ -81,7 +81,7 @@ class PortabilityTests(CareCase):
         restore_url = reverse("data_restore")
         recipient = self.client_for(self.other_room.members.get(role="owner"))
         preview = recipient.post(restore_url, {"step": "preview", "backup": upload(payload.content)})
-        self.assertContains(preview, "복원할 자료 확인")
+        self.assertContains(preview, "복원할 내용 확인")
         proof = preview.context["proof"]
         self.assertEqual(Room.objects.count(), 2)
         wrong = self.client.post(restore_url, {"step": "apply", "confirm": "yes", "proof": proof, "backup": upload(payload.content)})

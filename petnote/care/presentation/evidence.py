@@ -8,7 +8,7 @@ from care.reporting.overview_charts import day, number
 
 STATE_CHIPS = {
     'ready': '기록 충분', 'unchanged': '비슷해요',
-    'partial': '기록 조금 부족', 'insufficient': '기록 부족',
+    'partial': '일부 기록', 'insufficient': '기록 부족',
 }
 DIRECTION_WORDS = {
     'increase': '늘었어요', 'decrease': '줄었어요', 'unchanged': '비슷해요',
@@ -16,36 +16,14 @@ DIRECTION_WORDS = {
 }
 # Ordered: longer phrases first so shorter ones do not split them.
 LABEL_WORDS = (
-    ('같은 급여의 제공량', '한 번에 준 양'),
-    ('같은 급여의 확인 섭취', '한 번에 먹은 양'),
-    ('같은 급여의 남긴 양', '한 번에 남긴 양'),
-    ('같은 날 기록된 급여 간격', '밥 주는 간격'),
-    ('겹침을 뺀 활동 시간', '움직인 시간'),
-    ('직접 관찰한 수면·휴식', '잠·휴식 시간'),
-    ('직접 측정한 음수', '마신 물'),
-    ('변화 관찰일 비율', '평소와 다른 날 비율'),
-    ('관심 적음 비율 · ', '관심 적은 비율 · '),
-    ('훈련 성공/시도 · ', '훈련 성공 비율 · '),
-    ('주식·간식 확인 섭취', '먹이 전체 먹은 양'),
-    ('주식·간식 제공', '먹이 전체 준 양'),
-    ('확인 섭취', '먹은 양'),
-    ('자동 설정 ', '자동 '),
-    (' 첫 기록', ' 처음 기록한 시각'),
-    ('실측 체중', '몸무게'),
+    (' 첫 기록', ' 첫 기록 시각'),
+    (' 증가', ' 늘어남'),
+    (' 감소', ' 줄어듦'),
 )
 PENDING_WORDS = {
-    '하루 두 번 이상의 실제 급여 시각이 필요해요': '하루에 두 번 이상 밥 준 시각을 남기면 볼 수 있어요.',
+    '하루에 두 번 이상 밥 준 시각을 남기면 볼 수 있어요.': '하루에 두 번 이상 밥 준 시각을 남기면 볼 수 있어요.',
 }
 SUMMARY_WORDS = (
-    ('비교 가능한 기록의 양은 이전과 같아요.', '기록한 양이 그 전과 비슷해요.'),
-    ('한쪽 기간의 자료가 없거나 기록 종류가 달라 변화를 비교하지 않았어요.', '한쪽 기간의 기록이 없어서 아직 비교할 수 없어요.'),
-    ('제공량이나 실제 활동 시간이 기록되면 서로의 변화를 함께 볼 수 있어요.', '밥 준 양이나 움직인 시간을 남기면 볼 수 있어요.'),
-    ('기록된 주식·간식의 총량은 같고, 제공 또는 확인 섭취의 구성이 바뀌었어요.', '먹은 총량은 같지만 밥과 간식의 비율이 바뀌었어요.'),
-    ('기록된 전체 활동 시간은 같고, 활동 종류의 구성이 바뀌었어요.', '움직인 시간은 같지만 활동 종류가 바뀌었어요.'),
-    ('비교 가능한 첫 기록의 시간대는 같아요.', '처음 기록한 시각이 그 전과 비슷해요.'),
-    ('시각이 적힌 첫 기록을 기준으로 해요.', '시각을 함께 남기면 하루 흐름을 볼 수 있어요.'),
-    (' 첫 기록 시각이 더 들쭉날쭉해졌어요.', ' 시각이 들쭉날쭉해졌어요.'),
-    (' 첫 기록 시각의 편차가 줄었어요.', ' 시각이 더 일정해졌어요.'),
     (' 첫 기록 시각', ' 시각'),
     (' 증가', ' 늘어남'),
     (' 감소', ' 줄어듦'),
@@ -56,8 +34,6 @@ def plain_label(text):
     text = str(text or '')
     for old, new in LABEL_WORDS:
         text = text.replace(old, new)
-    for old, new in (('제공량', '준 양'), (' 제공', ' 준 양')):
-        text = text.replace(old, new)
     return text
 
 
@@ -65,7 +41,7 @@ def plain_summary(text):
     text = str(text or '')
     for old, new in SUMMARY_WORDS:
         text = text.replace(old, new)
-    return plain_label(text)
+    return text
 
 
 def korean_date(value):
@@ -124,7 +100,6 @@ PIECE_VERBS = {'늘어남': '늘었어요', '줄어듦': '줄었어요', '늦어
 def sentence(text):
     """Turn "A 늘어남 · B 줄어듦." lists and MM.DD dates into short sentences."""
     text = re.sub(r'\b(\d{2})\.(\d{2})\b', lambda m: f'{int(m[1])}월 {int(m[2])}일', text)
-    text = text.replace('돌봄 전후', '돌봄 앞뒤').replace('전후 기록', '앞뒤 기록')
     out = []
     for part in re.split(r'(?<=[.])\s+', text.strip()):
         pieces = [p.strip() for p in part.rstrip('.').split(' · ')]
@@ -136,9 +111,9 @@ def sentence(text):
     return ' '.join(out)
 
 
-QUESTION_TITLES = {'weight': '몸무게가 변했어요?', 'balance': '잘 먹고 놀았어요?', 'pattern': '하루 일과가 일정해요?',
-                   'condition': '평소와 달랐어요?', 'care': '어떤 돌봄을 했어요?'}
-BIG_LABELS = {'condition': '평소와 다른 날', 'care': '돌봄 기록'}
+QUESTION_TITLES = {'weight': '체중 변화', 'balance': '식사·활동', 'pattern': '생활 패턴',
+                   'condition': '몸 상태', 'care': '병원·관리 이력'}
+BIG_LABELS = {'condition': '평소와 다른 날', 'care': '주요 이력'}
 ROW_LIMIT = 5
 
 
@@ -155,11 +130,11 @@ def evidence_view(card, report):
 
     if event:
         span = event.get('window_days') or 0
-        view['columns'] = (f'돌봄 전 {span}일', f'돌봄 뒤 {span}일')
+        view['columns'] = (f'전 {span}일', f'후 {span}일')
     elif key == 'weight':
         view['columns'] = ('지난번', '이번')
     else:
-        view['columns'] = (f'그 전 {days}일', f'최근 {days}일') if days else ('그 전', '최근')
+        view['columns'] = (f'이전 {days}일', f'최근 {days}일') if days else ('이전', '최근')
 
     rows = []
     for item in chart.get('comparisons') or []:
@@ -175,7 +150,7 @@ def evidence_view(card, report):
                      'recent': item.get('recent_text') if unit == '시각' else amount(item.get('recent'), unit),
                      'change': words, 'moved': direction not in (None, 'unchanged', 'insufficient')})
     if event and rows:
-        view['period'] = f'{korean_date(event.get("date"))} 돌봄 앞뒤로 비교했어요.'
+        view['period'] = f'{korean_date(event.get("date"))} 전후 비교'
 
     unit = '' if card.get('unit') in ('시각', None) else card.get('unit')
     raw = card.get('raw_value')
@@ -191,34 +166,34 @@ def evidence_view(card, report):
                                         number(comparison.get('recent')))
             measured = [p for p in card.get('points') or [] if p.get('group') == 'weight']
             if len(measured) >= 2 and comparison.get('comparable'):
-                rows.insert(0, {'label': '잰 날', 'before': korean_date(measured[-2]['date']),
+                rows.insert(0, {'label': '측정일', 'before': korean_date(measured[-2]['date']),
                                 'recent': korean_date(measured[-1]['date']), 'change': '', 'moved': False})
         for row in rows:
             row['change'] = ''
         for item in card.get('breakdown') or []:
             label = str(item.get('label') or '')
             if item.get('state') == 'observed':
-                view['score'] = f'몸매 점수 9점 중 {item.get("value")}점 · {korean_date(str(item.get("change"))[:10])}'
-            elif label.startswith('두 측정 사이 '):
-                name = plain_label(label.replace('두 측정 사이 ', '').replace('겹침을 뺀 활동', '움직인 시간'))
+                view['score'] = f'체형 점수(BCS) 9점 중 {item.get("value")}점 · {korean_date(str(item.get("change"))[:10])}'
+            elif label.startswith('직전 측정 이후 '):
+                name = plain_label(label.replace('직전 측정 이후 ', ''))
                 view['context'].append(f'{name} {amount(item.get("value"), item.get("unit"))}')
         if view['context']:
-            view['context_title'] = '지난번에 잰 뒤'
+            view['context_title'] = '직전 측정 이후'
         period = (card.get('weight_benchmarks') or {}).get('period') or {}
         measured_days = period.get('measurement_days')
         if measured_days is not None and days:
             if measured_days == 0:
-                view['tip'] = f'최근 {days}일 동안 몸무게를 재지 않았어요.'
+                view['tip'] = f'최근 {days}일 동안 체중 기록이 없어요.'
             elif measured_days == 1:
-                view['tip'] = f'최근 {days}일 동안 몸무게를 하루만 쟀어요. 자주 잴수록 더 정확해져요.'
+                view['tip'] = f'최근 {days}일 동안 체중을 하루만 쟀어요. 자주 잴수록 추이를 정확히 볼 수 있어요.'
             else:
-                view['median'] = f'최근 {days}일 평소 몸무게 {period.get("median_text")}kg (잰 날들의 가운데 값)'
+                view['median'] = f'최근 {days}일 체중 중앙값 {period.get("median_text")}kg'
     elif card.get('has_data') and not event and days:
         observed, compared = coverage.get('observed_days') or 0, coverage.get('comparison_days') or 0
         if observed <= 1:
-            view['tip'] = f'최근 {days}일 중 {observed}일만 기록이 있어요. 자주 남길수록 더 정확해져요.'
+            view['tip'] = f'최근 {days}일 중 {observed}일만 기록이 있어요. 기록이 쌓일수록 정확해져요.'
         elif compared == 0:
-            view['tip'] = '그 전 기간 기록이 없어서 아직 비교할 수 없어요.'
+            view['tip'] = '이전 기간 기록이 없어 아직 비교할 수 없어요.'
     # Changed rows first, then the rest in their original order; long tables fold.
     rows.sort(key=lambda row: not row['moved'])
     view['rows'], view['more_rows'] = rows[:ROW_LIMIT], rows[ROW_LIMIT:]

@@ -67,7 +67,7 @@ def get_room(request, room_id, *, navigation=True):
     else:
         member = my_memberships(request).filter(room_id=room_id).first()
     if member is None:
-        raise Http404("참여 중인 돌봄 공간을 찾지 못했어요.")
+        raise Http404("참여 중인 반려동물 공간을 찾지 못했어요.")
     if request.method in ("GET", "HEAD") and not hasattr(member.room, "_care_read_cache"):
         member.room._care_read_cache = {}
     timezone.activate(ZoneInfo(member.room.timezone))
@@ -92,11 +92,11 @@ def visible_modules(member):
 
 def require_module(member, key, *, adding=False):
     if not isinstance(key, str) or key not in MODULES:
-        raise Http404("이 돌봄 기능을 찾지 못했어요.")
+        raise Http404("이 기록 항목을 찾지 못했어요.")
     if key not in visible_modules(member):
         raise PermissionDenied("이 기록은 방장과 관리자만 볼 수 있어요.")
     if adding and not ModuleSetting.objects.filter(room=member.room, key=key, enabled=True).exists():
-        raise ValidationError("꺼 둔 기능이에요. 방장이나 관리자에게 켜 달라고 요청해 주세요.")
+        raise ValidationError("사용 안 하는 항목이에요. 방장이나 관리자에게 켜 달라고 요청해 주세요.")
 
 
 def require_manager(member):
@@ -140,7 +140,7 @@ def _lock_member(member):
         raise RuntimeError("A member lock requires an active transaction.")
     room = Room.objects.select_for_update().filter(pk=member.room_id, archived_at__isnull=True).first()
     if room is None:
-        raise PermissionDenied("이 돌봄 공간에 참여하고 있지 않아요.")
+        raise PermissionDenied("이 공간에 참여하고 있지 않아요.")
     fresh = Membership.objects.select_related("room").filter(pk=member.pk, room=room, active=True).first()
     if fresh is None or (fresh.user_id != member.user_id) or (fresh.guest_key != member.guest_key):
         raise PermissionDenied("참여 권한이 바뀌었어요. 새로고침해서 확인해 주세요.")

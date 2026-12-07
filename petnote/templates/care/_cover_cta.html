@@ -1,0 +1,9 @@
+{% if user.is_authenticated %}
+  <a class="{{ cta_class }}" href="#spaces">시작하기</a>
+{% elif public_demo %}
+  <a class="{{ cta_class }}" href="{% url 'public_demo_enter' %}">시작하기</a>
+{% elif demo_mode and local_mode %}
+  <form action="{% url 'demo_login' %}" method="post">{% csrf_token %}<button class="{{ cta_class }}" name="identity" value="admin">시작하기</button></form>
+{% else %}
+  <form action="{% url 'google_start' %}" method="post">{% csrf_token %}<button class="{{ cta_class }}" {% if not google_configured %}disabled{% endif %}>시작하기</button></form>
+{% endif %}

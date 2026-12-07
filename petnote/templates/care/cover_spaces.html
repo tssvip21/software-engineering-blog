@@ -1,11 +1,11 @@
 {% load static %}
 <section class="care-guide" aria-labelledby="guide-heading">
   <div class="spaces-wrap">
-    <h2 class="guide-title" id="guide-heading">돌봄 공간은 이렇게 써요</h2>
+    <h2 class="guide-title" id="guide-heading">이렇게 사용해요</h2>
     <div class="guide-cards">
       <details class="guide-card guide-record" name="care-guide">
         <summary>
-          <span class="guide-label">하루의 돌봄을 기록해요</span>
+          <span class="guide-label">하루의 기록을 남겨요</span>
           <svg class="guide-art" aria-hidden="true"><use href="{% static 'care/space-illustrations.svg' %}#cat"/></svg>
         </summary>
         <p>밥을 얼마나 먹었는지, 산책은 얼마나 했는지 남겨요. 기록이 쌓이면 최근 통계에서 체중과 생활이 어떻게 달라졌는지 함께 볼 수 있어요.</p>
@@ -31,11 +31,11 @@
 <section class="my-spaces" id="spaces" aria-labelledby="spaces-heading" tabindex="-1">
   <div class="spaces-wrap">
     <div class="spaces-head">
-      <h2 id="spaces-heading">내 돌봄 공간</h2>
+      <h2 id="spaces-heading">내 반려동물</h2>
       <div class="spaces-actions">
         {% if not public_demo %}<a href="{% url 'join' %}">초대로 참여</a>{% endif %}
         {% if user.is_authenticated %}
-          {% if memberships %}<a href="{% url 'crosspet_today' %}">모든 공간의 오늘</a>{% endif %}
+          {% if memberships %}<a href="{% url 'crosspet_today' %}">전체 오늘 일정</a>{% endif %}
           {% if not public_demo %}<a class="space-add" href="{% url 'room_new' %}">반려동물 등록</a>{% endif %}
           <script src="{% static 'care/session-requests.js' %}" defer></script><form data-sign-out method="post" action="{% url 'logout' %}">{% csrf_token %}<button>로그아웃</button></form>
         {% endif %}
@@ -53,8 +53,8 @@
       </div>
     {% else %}
       <div class="spaces-empty">
-        {% if user.is_authenticated %}<p>아직 돌봄 공간이 없어요.</p><span>반려동물을 등록하거나 초대 코드로 참여해 보세요.</span>
-        {% else %}<p>아직 표시할 돌봄 공간이 없어요.</p><span>로그인하면 내가 돌보는 반려동물이 여기에 모여요.</span>{% endif %}
+        {% if user.is_authenticated %}<p>아직 등록한 반려동물이 없어요.</p><span>반려동물을 등록하거나 초대 코드로 참여해 보세요.</span>
+        {% else %}<p>아직 표시할 반려동물이 없어요.</p><span>로그인하면 내가 관리하는 반려동물이 여기에 모여요.</span>{% endif %}
       </div>
     {% endif %}
   </div>

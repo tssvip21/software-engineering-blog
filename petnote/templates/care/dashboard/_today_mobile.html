@@ -25,16 +25,16 @@
   {% for card in cards %}
   <div class="pn-qrow" data-module="{{ card.spec.key }}" data-action-scope="{{ card.spec.key }}">
     <a class="pn-qrow-open" href="{{ card.quick_url }}"><span class="pn-icon">{% icon card.spec.icon %}</span><span class="pn-row-text"><strong>{{ card.spec.name }}</strong><small>{% if not card.tile.empty %}{{ card.tile.display.value }}{{ card.tile.display.unit }}{% if card.default_preset %} · {{ card.default_preset.title }}{% endif %}{% elif card.latest %}<time>{{ card.latest.at|date:'n.j' }}</time>{% if card.latest.text %} · {{ card.latest.text }}{% endif %}{% elif card.default_preset %}{{ card.default_preset.title }}{% else %}아직 기록 없음{% endif %}</small></span><span class="sr-only">자세히 기록</span></a>
-    {% if card.instant %}<button type="button" class="pn-go" data-action7="{% if card.is_timer %}start{% else %}quick{% endif %}" data-module="{{ card.spec.key }}" {% if card.default_preset %}data-preset="{{ card.default_preset.pk }}" data-preset-version="{{ card.default_preset.version }}"{% endif %} aria-label="{{ card.spec.name }} {% if card.default_preset %}{{ card.default_preset.title }}로 {% endif %}바로 {{ card.action_label }}">{{ card.action_label }}</button>{% elif card.repeat_url %}<a class="pn-go is-quiet" href="{{ card.repeat_url }}" aria-label="{{ card.spec.name }} 지난 제공량 가져오기">지난 양</a>{% else %}<a class="pn-go is-quiet" href="{{ card.quick_url }}">입력</a>{% endif %}
+    {% if card.instant %}<button type="button" class="pn-go" data-action7="{% if card.is_timer %}start{% else %}quick{% endif %}" data-module="{{ card.spec.key }}" {% if card.default_preset %}data-preset="{{ card.default_preset.pk }}" data-preset-version="{{ card.default_preset.version }}"{% endif %} aria-label="{{ card.spec.name }} {% if card.default_preset %}{{ card.default_preset.title }}로 {% endif %}바로 {{ card.action_label }}">{{ card.action_label }}</button>{% elif card.repeat_url %}<a class="pn-go is-quiet" href="{{ card.repeat_url }}" aria-label="{{ card.spec.name }} 지난 급여량 가져오기">지난 양</a>{% else %}<a class="pn-go is-quiet" href="{{ card.quick_url }}">입력</a>{% endif %}
     <p class="flow-feedback" data-action-feedback7 role="status" hidden></p>
   </div>
   {% empty %}
-  <p class="pn-empty-line">오늘 화면에 띄울 기능이 없어요. <a href="{% url 'modules' room.id %}">기능 고르기</a></p>
+  <p class="pn-empty-line">오늘 화면에 띄울 항목이 없어요. <a href="{% url 'modules' room.id %}">항목 선택</a></p>
   {% endfor %}
 </section>
 
 {% if upcoming_notices %}<section class="pn-card" aria-labelledby="pn-next-title">
-  <div class="pn-card-head"><h2 id="pn-next-title">돌봄 알림</h2></div>
+  <div class="pn-card-head"><h2 id="pn-next-title">다가오는 알림</h2></div>
   {% for notice in upcoming_notices %}<article class="pn-row" data-notice7><a class="pn-row-text" href="{{ notice.url }}"><strong>{{ notice.title }}</strong><small>{{ notice.due|date:'n.j' }} · {{ notice.timing }}</small></a><button class="icon-button" type="button" data-dismiss-notice7 data-key="{{ notice.key }}" data-stage="{{ notice.stage }}" aria-label="{{ notice.title }} 안내 닫기">{% icon 'close' %}</button><p class="flow-feedback" data-action-feedback7 role="status" hidden></p></article>{% endfor %}
 </section>{% endif %}
 

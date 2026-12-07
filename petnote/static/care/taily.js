@@ -316,7 +316,7 @@
     async function save() {
       if (saving || blocked || drag || keyboard || !configDirty) return;
       const payload = {...current(), version}, sentEpoch = epoch;
-      saving = true; announce('기능 설정을 저장하고 있어요…');
+      saving = true; announce('항목 설정을 저장하고 있어요…');
       try {
         const response = await request(config.dataset.endpoint, {method: 'POST', headers: {...headers(), 'Content-Type': 'application/json'}, body: JSON.stringify(payload)});
         const result = await jsonResponse(response);
@@ -329,7 +329,7 @@
         if (configDirty) await save();
       } catch (error) {
         saving = false; blocked = true;
-        announce(error.status === 409 ? '다른 구성원이 구성을 바꿨어요. 최신 구성을 먼저 확인해 주세요.' : (error.message === 'Failed to fetch' || error.name === 'AbortError') ? '연결이 불안정해요. 연결되면 다시 저장해 주세요.' : error.message, true);
+        announce(error.status === 409 ? '다른 사람이 설정을 바꿨어요. 최신 설정을 먼저 확인해 주세요.' : (error.message === 'Failed to fetch' || error.name === 'AbortError') ? '연결이 불안정해요. 연결되면 다시 저장해 주세요.' : error.message, true);
         retry.hidden = error.status === 409 || error.status === 403 || error.status === 404;
         reload.hidden = false;
       }

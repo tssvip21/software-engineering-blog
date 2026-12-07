@@ -23,7 +23,7 @@ def record_card(activity, member, *, hidden_names=None, versions=None):
         activity.brief = activity.brief.removesuffix("투약함") + "투약 예정"
     activity.display_status = "취소됨" if activity.voided else activity.get_status_display()
     origin = payload.get('_provenance') or {}
-    activity.origin_label = {'automatic': '자동 기록 · 설정값', 'confirmed': '자동 기록 · 수행 확인'}.get(origin.get('source'), '')
+    activity.origin_label = {'automatic': '자동 기록 · 확인 전', 'confirmed': '자동 기록 · 직접 확인됨'}.get(origin.get('source'), '')
     activity.scheduled_time = origin.get('time_basis') == 'scheduled'
     if activity.origin_label and not activity.voided:
         activity.display_status = activity.origin_label

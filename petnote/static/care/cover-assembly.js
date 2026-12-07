@@ -39,7 +39,7 @@
     cover.inert = scene !== 'cover';
     destination.inert = scene !== 'window';
     title.style.opacity = scene === 'moving' ? 1 - fade(progress / .55) : '';
-    nav.style.opacity = scene === 'moving' ? 1 - fade((progress - .2) / .6) : '';
+    if (nav) nav.style.opacity = scene === 'moving' ? 1 - fade((progress - .2) / .6) : '';
     for (const pair of pairs) {
       const {start, end, dx, dy, sourceScale, endScale, offsetX, offsetY} = pair;
       if (!enabled || !sourceScale || scene === 'window') {

@@ -11,11 +11,11 @@ from care.reporting.statistics_data import integrated_module_details
 register = template.Library()
 
 TITLES = OrderedDict((
-    ('weight', '체중 변화'), ('balance', '생활 균형'),
-    ('pattern', '생활 패턴'), ('condition', '몸 상태'), ('care', '돌봄 변화'),
+    ('weight', '체중 변화'), ('balance', '식사·활동'),
+    ('pattern', '생활 패턴'), ('condition', '몸 상태'), ('care', '병원·관리 이력'),
 ))
 GROUP_NAMES = {key: value.name for key, value in MODULES.items()}
-GROUP_NAMES.update({'observations': '관찰된 변화', 'care': '실제 돌봄', 'weight': '체중'})
+GROUP_NAMES.update({'observations': '상태 변화', 'care': '관리 기록', 'weight': '체중'})
 
 
 def clean_points(card):

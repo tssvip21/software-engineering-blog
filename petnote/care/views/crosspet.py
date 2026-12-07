@@ -52,7 +52,7 @@ def _record_links(query, member, zone):
         if source == "automatic":
             label += " · 자동 기록(확인 전)"
         elif source == "confirmed":
-            label += " · 수행 확인"
+            label += " · 직접 확인됨"
         if module == "medication" and result == "skipped":
             label += " · 미투약"
         links.append({"title": label, "local": at.astimezone(zone).strftime("%m.%d %H:%M %Z"),
@@ -106,7 +106,7 @@ def overview(request):
                       "ongoing": _record_links(ongoing, member, zone),
                       "recent": _record_links(records.filter(status="done").order_by("-occurred_at", "pk"), member, zone)})
     request.crosspet_summary = True
-    return render(request, "care/crosspet_today.html", {"title": "모든 공간의 오늘", "page": page, "cards": cards,
+    return render(request, "care/crosspet_today.html", {"title": "전체 오늘 일정", "page": page, "cards": cards,
                   "pending": sorted(pending, key=lambda row: (row["at"], row["pet"], row["name"])),
                   "state": _state(page, members), "deadline": int(min(deadlines).timestamp()) if deadlines else 0})
 

@@ -11,7 +11,7 @@
   {% navigation as navigation %}
   <header class="phone-header{% if room %} has-room{% endif %}">
     {% if room %}
-      <a href="{{ navigation.menu.url }}" class="phone-menu-trigger pn-pet" aria-haspopup="dialog" aria-controls="phone-menu" aria-expanded="false" aria-label="{{ room.name }} · 돌봄 공간 바꾸기와 메뉴">
+      <a href="{{ navigation.menu.url }}" class="phone-menu-trigger pn-pet" aria-haspopup="dialog" aria-controls="phone-menu" aria-expanded="false" aria-label="{{ room.name }} · 반려동물 전환 및 메뉴">
         <span class="workspace-name">{{ room.name }}</span>{% icon 'down' %}
       </a>
       <a class="pn-carers" href="{% url 'members' room.id %}" aria-label="함께 돌보는 사람 {{ sidebar_people_count }}명">{% for person in sidebar_people|slice:':3' %}<span class="{% if person == member %}is-me{% endif %}">{{ person.display_name|slice:':1' }}</span>{% endfor %}{% if sidebar_people_count > 3 %}<span class="is-more">+{{ sidebar_people_count|add:'-3' }}</span>{% endif %}</a>
@@ -27,10 +27,10 @@
   {% if room %}
     <dialog id="phone-menu" aria-labelledby="phone-menu-title" data-page-navigation>
       <header>
-        <h2 id="phone-menu-title">돌봄 메뉴</h2>
+        <h2 id="phone-menu-title">메뉴</h2>
         <form method="dialog"><button class="icon-button" aria-label="메뉴 닫기">{% icon 'close' %}</button></form>
       </header>
-      <label for="room-switch">돌봄 공간</label>
+      <label for="room-switch">반려동물</label>
       <select id="room-switch" data-navigate>
         {% for m in nav_memberships %}<option value="{% url 'today' m.room_id %}" {% if m.room_id == room.id %}selected{% endif %}>{{ m.room.name }}</option>{% endfor %}
       </select>
@@ -47,7 +47,7 @@
         </section>
       {% endfor %}
       <footer>
-        <a class="quiet-link" href="{% url 'home' %}">모든 돌봄 공간</a>
+        <a class="quiet-link" href="{% url 'home' %}">전체 반려동물</a>
         <form data-sign-out action="{% url 'logout' %}" method="post">{% csrf_token %}<button class="text-button">로그아웃</button></form>
       </footer>
     </dialog>

@@ -200,8 +200,8 @@ def decorate_report(report):
         item['threshold_display']=measure(item['minimum'],item['unit'],fixed_unit=item['balance_display'].unit)
     if report.get('weight_interval'):
         for item in report['weight_interval']['facts']:
-            unit=item['unit'];item['display']=measure(item.get('_raw_value',item['value']),'g' if unit=='g 제공' else unit)
-            item['basis']='제공량' if unit=='g 제공' else '기록한 시간'
+            unit=item['unit'];item['display']=measure(item.get('_raw_value',item['value']),'g' if unit=='g 급여' else unit)
+            item['basis']='급여량' if unit=='g 급여' else '활동 시간'
     return report
 
 
@@ -233,7 +233,7 @@ def display_payload(module,payload,*,status=None):
     if supply.get('name'):rows.append(('사용한 물품',str(supply['name'])))
     if payload.get('used_quantity') is not None:rows.append(('실제 사용량',field_measure(module,'used_quantity',payload['used_quantity'],payload).text))
     if payload.get('routine_title'):rows.append(('알림 이름',str(payload['routine_title'])))
-    if payload.get('_preset',{}).get('title'):rows.append(('사용한 저장 설정',str(payload['_preset']['title'])))
+    if payload.get('_preset',{}).get('title'):rows.append(('사용한 프리셋',str(payload['_preset']['title'])))
     numeric=[f for f in MODULES[module].fields if f.kind=='number']
     paired_units={field_unit(module,f.key,payload) for f in numeric if payload.get(f.key) is not None}
     for spec in MODULES[module].fields:
@@ -284,6 +284,6 @@ def summary(module,payload):
         pack=receipt_text(p.get('_package'))
         return f"{p.get('item','')} · {choice('movement')} "+(pack+' · 합계 ' if pack else '')+fact('quantity')
     if module=='expense':return f"{p.get('item','')} · {fact('amount')}"
-    if module=='environment':return f"{choice('metric')} · {fact('value')} · {p.get('location','생활공간')}"
+    if module=='environment':return f"{choice('metric')} · {fact('value')} · {p.get('location','기본 공간')}"
     if module=='medication' and p.get('_entry_kind')!='routine':return f"{p.get('medicine','')} · {fact('dose')} · {choice('result')}"
     return _legacy_record_summary(module,p)

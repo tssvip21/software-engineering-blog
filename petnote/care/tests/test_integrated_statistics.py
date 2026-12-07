@@ -48,7 +48,7 @@ class IntegratedStatisticsTests(CareCase):
     def test_contract_has_five_cards_and_only_serializable_evidenced_points(self):
         a = self.record("weight", END, weight="8.1", unit="kg")
         result = self.result()
-        self.assertEqual([c["title"] for c in result["cards"]], ["체중 변화", "생활 균형", "생활 패턴", "몸 상태", "돌봄 변화"])
+        self.assertEqual([c["title"] for c in result["cards"]], ["체중 변화", "식사·활동", "생활 패턴", "몸 상태", "병원·관리 이력"])
         json.dumps(result, ensure_ascii=False)
         p = result["cards"][0]["series"][0]
         self.assertEqual((p["value"], p["unit"], p["ids"]), (8.1, "kg", [str(a.pk)]))
@@ -101,7 +101,7 @@ class IntegratedStatisticsTests(CareCase):
         self.assertFalse(cards["care"]["has_data"])
         self.assertFalse(cards["pattern"]["has_data"])
         self.assertIn(str(feed.pk), cards["balance"]["evidence_ids"])
-        self.assertTrue(any("자동 설정" in x["label"] for x in cards["balance"]["breakdown"]))
+        self.assertTrue(any("자동 " in x["label"] for x in cards["balance"]["breakdown"]))
         for row in (weight, observation, medicine):
             self.assertNotIn(str(row.pk), result["integrated"]["evidence_ids"])
         self.assertEqual(result["integrated"]["advice"], [])
@@ -169,7 +169,7 @@ class IntegratedStatisticsTests(CareCase):
             self.record("play", day, hour=10, minutes=play, kind="공")
         card = self.card("balance")
         self.assertEqual(card["changes"], ["composition"])
-        self.assertIn("전체 활동 시간은 같고", card["summary"])
+        self.assertIn("전체 활동 시간은 같지만", card["summary"])
         self.assertEqual(self.result()["advice"], [])
 
     def test_food_composition_only_is_detected_without_nutritional_equivalence(self):
@@ -179,7 +179,7 @@ class IntegratedStatisticsTests(CareCase):
             self.record("treat", day, hour=10, quantity=treat, unit="g")
         card = self.card("balance")
         self.assertEqual(card["changes"], ["composition"])
-        self.assertIn("총량은 같고", card["summary"])
+        self.assertIn("총량은 같지만", card["summary"])
         self.assertNotIn("영양", card["summary"])
 
     def test_new_activity_module_makes_total_comparison_partial(self):
@@ -208,7 +208,7 @@ class IntegratedStatisticsTests(CareCase):
             self.record("meal", END-timedelta(days=i), hour=8, quantity=100, unit="g")
         card = self.card("pattern")
         self.assertEqual(card["coverage"]["meal_interval_days"], 0)
-        self.assertEqual(next(b for b in card["breakdown"] if b["label"] == "급여 간격")["value"], "보류")
+        self.assertEqual(next(b for b in card["breakdown"] if b["label"] == "식사 간격")["value"], "보류")
         self.assertTrue(card["series"])
 
     def test_midnight_circular_time_is_small_shift_not_noon(self):
@@ -271,7 +271,7 @@ class IntegratedStatisticsTests(CareCase):
         card = self.card("care")
         self.assertEqual(card["event"]["window_days"], 2)
         self.assertIn("decrease", card["changes"])
-        self.assertIn("돌봄 전후", card["summary"]);self.assertNotIn("때문", card["summary"]);self.assertNotIn("효과가", card["summary"])
+        self.assertIn("전후", card["summary"]);self.assertNotIn("때문", card["summary"]);self.assertNotIn("효과가", card["summary"])
 
     def test_planned_and_skipped_medication_are_not_actual_care_events(self):
         self.record("medication", END, status="planned", result="given")
@@ -407,7 +407,7 @@ class IntegratedStatisticsTests(CareCase):
         self.record("walk", END, hour=8, minute=50, minutes=30)
         self.record("training", END, hour=9, minutes=30, skill="기다려")
         self.record("play", END, hour=9, minute=50, minutes=30, reaction="unknown")
-        row = next(b for b in self.card("weight")["breakdown"] if "겹침을 뺀" in b["label"])
+        row = next(b for b in self.card("weight")["breakdown"] if "직전 측정 이후 활동 시간" in b["label"])
         self.assertEqual(row["value"], "40")
 
     def test_pattern_variability_can_change_with_same_representative_time(self):
@@ -426,7 +426,7 @@ class IntegratedStatisticsTests(CareCase):
             self.record("meal", day, hour=second, quantity=50, unit="g")
         card = self.card("pattern")
         self.assertEqual(card["value"], "08:00")
-        self.assertEqual(card["change"], "급여 간격 변화")
+        self.assertEqual(card["change"], "식사 간격 변화")
         gap = next(c for c in card["chart"]["comparisons"] if c["key"] == "meal_gaps")
         self.assertEqual((gap["before"], gap["recent"]), (240, 600))
 

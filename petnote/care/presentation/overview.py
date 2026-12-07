@@ -38,7 +38,7 @@ def integrated_context(member):
     if foods:
         known = [a for a in foods if a.nutrition.get("kcal") is not None]
         text = f"식사·간식을 {len(foods)}번 기록했어요."
-        for basis, label in (("consumed", "섭취량을 확인한 기록"), ("provided", "제공량 기준 예상치")):
+        for basis, label in (("consumed", "섭취량 기준"), ("provided", "급여량 기준 예상")):
             selected = [a for a in known if a.nutrition.get("basis") == basis]
             if selected:
                 kcal = sum((decimal(a.nutrition["kcal"]) for a in selected), Decimal(0))
@@ -66,7 +66,7 @@ def integrated_context(member):
     if care:
         names = Counter(MODULES[a.module].name for a in care)
         description = ", ".join(f"{name} {n}건" for name, n in names.items())
-        story("생활을 돌본 기록", description + "을 남겼어요.", "관리 활동을 한 횟수예요.", care[0].module, modules=[a.module for a in care])
+        story("위생·청소 관리", description + "을 남겼어요.", "관리 활동을 한 횟수예요.", care[0].module, modules=[a.module for a in care])
     for key in ("medication", "veterinary", "inventory"):
         card = lookup.get(key)
         if not card or not card["current"]["has_data"]:
@@ -77,7 +77,7 @@ def integrated_context(member):
             note = "지금까지의 입고·사용 기록을 반영한 양이에요."
         else:
             text = f"최근 7일의 완료 기록이 {card['current']['count']}건 있어요."
-            note = "실제로 다녀오거나 투약한 기록만 셌어요."
+            note = "완료한 기록만 집계했어요."
         story(MODULES[key].name + " 확인", text, note, key)
     columns = [today-timedelta(days=d) for d in reversed(range(7))]
     distribution = []

@@ -106,7 +106,7 @@ class RoomForm(PetClassificationForm):
     size_origin = forms.ChoiceField(label="체격 선택 방법", choices=[("auto", "품종 자료로 제안"), ("manual", "직접 선택")], required=False)
 
     timezone = forms.ChoiceField(label="기록에 사용할 시간대", choices=TIMEZONES, initial="Asia/Seoul")
-    use_defaults = forms.BooleanField(label="동물 종류에 맞는 돌봄 기능을 미리 선택", required=False, initial=True)
+    use_defaults = forms.BooleanField(label="동물 종류에 맞는 기본 항목 미리 선택", required=False, initial=True)
     version = forms.IntegerField(widget=forms.HiddenInput, required=False)
     class Meta:
         model = Room
@@ -201,7 +201,7 @@ class RecordForm(forms.Form):
     version = forms.IntegerField(widget=forms.HiddenInput, required=False)
     routine_item = forms.UUIDField(widget=forms.HiddenInput, required=False)
     routine_date = forms.DateField(widget=forms.HiddenInput, required=False)
-    occurred_at = RecordDateTimeField(label="돌봄하거나 측정한 시각", widget=LocalDateTimeInput(), input_formats=["%Y-%m-%dT%H:%M", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S"])
+    occurred_at = RecordDateTimeField(label="기록 시각", widget=LocalDateTimeInput(), input_formats=["%Y-%m-%dT%H:%M", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S"])
     status = forms.ChoiceField(label="상태")
     def __init__(self, *args, room, module, member, instance=None, quick=False, simple=False, catalogue_picker=True, **kwargs):
         if instance:
@@ -259,7 +259,7 @@ class RecordForm(forms.Form):
             self.fields.pop("bcs_adult", None)
         participants = Membership.objects.filter(room=room)
         participants = participants.filter(Q(active=True) | Q(pk=instance.performer_id)) if instance and instance.performer_id else participants.filter(active=True)
-        self.fields["performer"] = forms.ModelChoiceField(label="돌본 사람 (선택)", queryset=participants.order_by("display_name"), required=False, empty_label="지정하지 않음", help_text="비워 두면 내 이름으로 남아요.")
+        self.fields["performer"] = forms.ModelChoiceField(label="담당자 (선택)", queryset=participants.order_by("display_name"), required=False, empty_label="지정하지 않음", help_text="비워 두면 내 이름으로 남아요.")
         self.fields["note"] = forms.CharField(label="메모 (선택)", max_length=2000, required=False, widget=forms.Textarea(attrs={"rows": 3}))
         if instance:
             self.fields["edit_reason"] = forms.CharField(label="수정 이유 (선택)", max_length=300, required=False)
@@ -275,7 +275,7 @@ class RecordForm(forms.Form):
             for key in optional:
                 self.fields[key].required = False
             self.fields["occurred_at"].label = "기록 시각"
-            self.fields["performer"].label = "돌본 사람"
+            self.fields["performer"].label = "담당자"
         if self.simple:
             if module == "water" and not instance:
                 self.initial.setdefault("kind", "replace")
@@ -388,7 +388,7 @@ class RecordForm(forms.Form):
                 self.add_error("consumed", "먹은 양이 준 양보다 많아요. 두 값을 다시 확인해 주세요.")
             if ('confirm_performed' in self.fields and data.get('consumed') is not None
                     and not data.get('confirm_performed')):
-                self.add_error('confirm_performed', '실제로 먹은 양을 남기려면 수행 여부와 시각도 확인해 주세요.')
+                self.add_error('confirm_performed', '실제로 먹은 양을 남기려면 직접 확인 체크와 시각도 함께 입력해 주세요.')
         if key in ("walk", "play", "training") and status == "done":
             if occurred and ended and ended >= occurred:
                 duration = Decimal(str((ended.astimezone(utc_timezone.utc) - occurred.astimezone(utc_timezone.utc)).total_seconds())) / Decimal(60)
@@ -418,7 +418,7 @@ class RecordForm(forms.Form):
         if key == "water" and data.get("kind") == "measured" and data.get("amount") is None:
             self.add_error("amount", "마신 물의 양을 입력해 주세요.")
         if key == 'water' and data.get('kind') == 'measured' and 'confirm_performed' in self.fields and not data.get('confirm_performed'):
-            self.add_error('confirm_performed', '직접 측정한 음수량을 남기려면 수행 여부와 시각도 확인해 주세요.')
+            self.add_error('confirm_performed', '마신 물의 양을 남기려면 직접 확인 체크와 시각도 함께 입력해 주세요.')
         if key == "sleep" and occurred and data.get("minutes"):
             if occurred.astimezone(utc_timezone.utc) + timedelta(minutes=float(data["minutes"])) > now + timedelta(minutes=1):
                 self.add_error("minutes", "입력한 대로면 아직 끝나지 않은 수면·휴식이에요. 시작 시각과 시간을 확인해 주세요.")
@@ -445,7 +445,7 @@ class RecordForm(forms.Form):
             limit = {"humidity": (0, 100), "light": (0, 24), "ph": (0, 14)}.get(metric)
             if limit and value is not None and not limit[0] <= value <= limit[1]:
                 self.add_error("value", "이 항목에 넣을 수 있는 값이 아니에요. 값과 단위를 다시 확인해 주세요.")
-            data["location"] = data.get("location") or "생활공간"
+            data["location"] = data.get("location") or "기본 공간"
         if key == "reproduction":
             if data.get("kind") not in (None, "heat", "egg") and not data.get("detail"):
                 self.add_error("detail", "무엇이 달라졌는지 짧게 남겨 주세요.")
@@ -562,7 +562,7 @@ class RoutineForm(forms.Form):
             ).values_list("preset_id", flat=True).first()
         presets = RecordPreset.objects.filter(room=room, module__in=allowed).filter(
             Q(product__isnull=True) | Q(product__room=room)).filter(Q(active=True) | Q(pk=current_preset))
-        self.fields["preset"] = forms.ModelChoiceField(label="함께 쓸 저장 설정 (선택)", queryset=presets, required=False, empty_label="완료할 때 선택", initial=current_preset, help_text="여러 활동을 묶으면 선택한 설정과 같은 활동에만 적용해요.")
+        self.fields["preset"] = forms.ModelChoiceField(label="함께 쓸 프리셋 (선택)", queryset=presets, required=False, empty_label="완료할 때 선택", initial=current_preset, help_text="여러 활동을 묶으면 선택한 프리셋과 같은 활동에만 적용해요.")
         self.initial.setdefault("start_date", instance.start_date if instance else local_date(room))
         self.initial.setdefault("end_date", instance.end_date if instance else None)
         self.initial.setdefault("note", instance.note if instance else "")
@@ -590,7 +590,7 @@ class RoutineForm(forms.Form):
         if data.get("end_date") and data["end_date"] < data["start_date"]:
             self.add_error("end_date", "종료일은 시작일과 같거나 뒤여야 해요.")
         if data.get("preset") and data["preset"].module not in values:
-            self.add_error("preset", "선택한 활동에 맞는 저장 설정을 골라 주세요.")
+            self.add_error("preset", "선택한 활동에 맞는 프리셋을 골라 주세요.")
         return data
 
 

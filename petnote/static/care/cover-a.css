@@ -106,11 +106,11 @@ body .original-style-29{left:-3%;top:74%;--c:#D4614C}
 .cover-story .go { text-decoration: none; }
 .cover-destination { container-type: inline-size; overflow-x: clip; }
 .window-surface {
-  /* Fit the 1200 × 880 dashboard and its top margin inside the viewport. */
-  --frame-unit: min(1px, calc((100cqw - 144px) / 1200), calc((100svh - 32px) / 1080));
+  /* Fit the 1200 × 960 dashboard and its top margin inside the viewport. */
+  --frame-unit: min(1px, calc((100cqw - 144px) / 1200), calc((100svh - var(--topbar-h) - 32px) / 1160));
   width: calc(1200 * var(--frame-unit));
   margin-inline: auto;
-  padding-top: max(0px, calc(200 * var(--frame-unit) - 8px));
+  padding-top: max(0px, calc(120 * var(--frame-unit) - 8px));
 }
 .window-surface .after {
   width: calc(100% / .72);
@@ -119,7 +119,7 @@ body .original-style-29{left:-3%;top:74%;--c:#D4614C}
   padding: 0;
   background: transparent;
 }
-.window-surface .win { height: 52.8cqw; aspect-ratio: 1200 / 880; font-size: .96cqw; }
+.window-surface .win { height: 57.6cqw; aspect-ratio: 1200 / 960; font-size: .96cqw; }
 .cover-story .copy h1 { font-size: 3.44cqw; }
 .cover-story .copy p { font-size: max(11.2px, 1.04cqw); }
 
@@ -157,12 +157,12 @@ body .original-style-29{left:-3%;top:74%;--c:#D4614C}
 
 .cover-story.is-pinned {
   --cover-run: 0px;
-  height: calc(100svh - 2 * var(--cover-inset) + var(--cover-run));
+  height: calc(100svh - var(--topbar-h) - 2 * var(--cover-inset) + var(--cover-run));
 }
 .is-pinned .cover-viewport {
   position: sticky;
-  top: var(--cover-inset);
-  height: calc(100svh - 2 * var(--cover-inset));
+  top: calc(var(--cover-inset) + var(--topbar-h));
+  height: calc(100svh - var(--topbar-h) - 2 * var(--cover-inset));
   overflow: clip;
   isolation: isolate;
 }
@@ -183,7 +183,7 @@ body .original-style-29{left:-3%;top:74%;--c:#D4614C}
 .copy > small { display: block; margin-top: .8rem; color: var(--t2); }
 .spaces-wrap { max-width: 1180px; margin-inline: auto; padding-inline: clamp(16px, 4vw, 48px); box-sizing: content-box; }
 .care-guide, .my-spaces { color: var(--t1); }
-.care-guide { padding-block: clamp(54px, 8vw, 112px); background: #fff; }
+.care-guide { padding-block: clamp(120px, 16vw, 240px) clamp(54px, 8vw, 112px); background: #fff; }
 .guide-title, .spaces-head h2 { margin: 0; font: 600 clamp(32px, 4vw, 52px)/1.16 var(--serif); letter-spacing: -.035em; }
 .guide-title { text-align: center; }
 .guide-cards { display: flex; gap: clamp(12px, 2vw, 28px); align-items: end; margin-top: clamp(32px, 5vw, 72px); min-height: clamp(360px, 34vw, 440px); }
@@ -232,3 +232,36 @@ body .original-style-29{left:-3%;top:74%;--c:#D4614C}
 @media (max-width: 1023px), (hover: none) and (pointer: coarse), (prefers-reduced-motion: reduce) {
   .guide-card { transition: none; }
 }
+
+/* The dashboard continues below its fold, like a real long page. */
+.window-surface .main{display:flex;flex-direction:column;padding-bottom:0}
+.window-surface .wnext{flex:1 1 0;min-height:0;overflow:hidden}
+.wsec{display:flex;align-items:center;gap:.7cqw;margin:2.6cqw 0 1.3cqw;font-size:1.45cqw;font-weight:600}
+.wsec-badge{display:grid;place-items:center;width:2cqw;height:2cqw;border-radius:.5cqw;background:var(--w-bg);color:var(--w-ink);font-size:1cqw}
+.k-todo{--bg-c:var(--w-bg);--ink:var(--w-ink);--mid:var(--w-mid)}
+.k-stock{--bg-c:var(--b-bg);--ink:var(--b-ink);--mid:var(--b-mid)}
+.wgrid .k-todo{grid-column:span 2}
+.todo-rows{display:grid;gap:.9cqw;margin-top:1.3cqw}
+.todo-rows div{display:flex;align-items:center;gap:.7cqw}
+.todo-rows .box{flex:none;width:1cqw;height:1cqw;border:1.5px solid currentColor;border-radius:.25cqw;opacity:.45}
+.todo-rows .sk{height:.55cqw}.todo-rows .end{margin-left:auto}
+.todo-rows .w4{width:4cqw}.todo-rows .w5{width:5cqw}.todo-rows .w6{width:6cqw}.todo-rows .w9{width:9cqw}.todo-rows .w10{width:10cqw}.todo-rows .w12{width:12cqw}.todo-rows .w14{width:14cqw}
+@media (max-width: 1023px), (hover: none) and (pointer: coarse) {
+  .window-surface .main{display:block;padding-bottom:clamp(14px, 3vw, 24px)}
+  .window-surface .wnext{overflow:visible}
+  .wsec{gap:8px;margin:18px 0 10px;font-size:clamp(14px,3.4vw,18px)}
+  .wsec-badge{width:22px;height:22px;border-radius:6px;font-size:12px}
+  .win .wgrid .k-todo{grid-column:1 / -1}
+  .wnext .fig b{font-size:clamp(18px,5vw,24px)}.wnext .fig b small{font-size:12px}
+  .todo-rows{gap:8px;margin-top:10px}.todo-rows div{gap:8px}
+  .todo-rows .box{width:12px;height:12px}.todo-rows .sk{height:6px}
+  .todo-rows .w4{width:14%}.todo-rows .w5{width:16%}.todo-rows .w6{width:30%}.todo-rows .w9{width:50%}.todo-rows .w10{width:38%}.todo-rows .w12{width:44%}.todo-rows .w14{width:52%}
+}
+
+/* A white top bar keeps the name and the start button on screen while the page scrolls. */
+:root{--topbar-h:64px}
+.topbar{position:sticky;top:0;z-index:50;height:var(--topbar-h);background:#fff;border-bottom:1px solid var(--hair)}
+.topbar .nav{height:100%}
+.topbar .nav form{margin:0}
+.topbar .cta{display:inline-grid;place-items:center;min-height:36px;padding:0 18px;border:0;border-radius:999px;background:var(--t1);color:#fff;font:inherit;font-size:14px;font-weight:600;text-decoration:none;cursor:pointer}
+.topbar .cta:disabled{opacity:.55;cursor:default}

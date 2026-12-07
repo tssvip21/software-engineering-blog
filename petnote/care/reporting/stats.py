@@ -179,8 +179,8 @@ def get_statistics(room, module, start, end, all_records=None, *, member=None, i
         add("automatic_records", "자동 기록 · 확인 전", len(automatic), "건", "자동 기록은 실제 기록 합계에 넣지 않아요.")
         if module in ("meal", "treat"):
             for unit, name, n in offered_quantities(automatic):
-                label = "자동 설정 제공량" + (" · " + name if name else "")
-                add("automatic_offered_quantity", label, n, UNIT_LABELS.get(unit, unit), "루틴에 저장된 제공 설정량", product=name)
+                label = "자동 급여량" + (" · " + name if name else "")
+                add("automatic_offered_quantity", label, n, UNIT_LABELS.get(unit, unit), "루틴에 저장된 급여량", product=name)
                 stats["automatic_summary"].append({"label": label, "value": compact(n), "unit": UNIT_LABELS.get(unit, unit)})
         stats["notes"].append("자동 기록은 직접 확인하기 전까지 그래프에 넣지 않아요.")
     if module in ("meal", "treat"):
@@ -191,23 +191,23 @@ def get_statistics(room, module, start, end, all_records=None, *, member=None, i
         if known and len(bases) == 1 and bases <= {"consumed", "provided"}:
             primary(kcal, "kcal")
             stats["nutrition_basis"] = next(iter(bases))
-            stats["primary_label"] = "먹은 양으로 계산한 열량" if "consumed" in bases else "준 양 기준 예상 열량"
+            stats["primary_label"] = "섭취량 기준 열량" if "consumed" in bases else "급여량 기준 예상 열량"
             add("known_energy", "확인된 열량", kcal, "kcal", stats["primary_label"] + (f" · 열량 모름 {missing}건" if missing else ""))
         elif known:
             primary("기준별 보기")
-            stats["primary_label"] = "섭취량·제공량 기준을 나눠 표시"
+            stats["primary_label"] = "섭취량·급여량 기준 나눠 표시"
             stats["nutrition_basis"] = "mixed"
         else:
             stats["primary_label"] = "급여 완료 · 열량 모름"
             add("known_energy", "확인된 열량", None, "kcal", "제품 정보나 양을 몰라 계산하지 않았어요.")
         provided = Counter(a.nutrition.get("basis", "provided") for a in rows)
-        for basis, label in (("consumed", "먹은 양 기준 열량"), ("provided", "준 양 기준 예상 열량")):
+        for basis, label in (("consumed", "섭취량 기준 열량"), ("provided", "급여량 기준 예상 열량")):
             selected = [a for a in known if a.nutrition.get("basis") == basis]
-            add("energy_by_basis", label, sum((decimal(a.nutrition["kcal"]) for a in selected), ZERO) if selected else None, "kcal", "확인된 해당 기준의 기록만 합산", basis=basis)
-        add("consumed_basis_records", "실제 섭취량을 확인한 기록", provided["consumed"] if rows else None, "건")
-        add("offered_basis_records", "제공량 기준 기록", provided["provided"] if rows else None, "건")
+            add("energy_by_basis", label, sum((decimal(a.nutrition["kcal"]) for a in selected), ZERO) if selected else None, "kcal", "해당 기준의 기록만 합산", basis=basis)
+        add("consumed_basis_records", "섭취량 기록", provided["consumed"] if rows else None, "건")
+        add("offered_basis_records", "급여량 기준 기록", provided["provided"] if rows else None, "건")
         for unit, name, amount in offered_quantities(rows):
-            add("offered_quantity", "제공량 합계" + (" · " + name if name else ""), amount, UNIT_LABELS.get(unit, unit), product=name)
+            add("offered_quantity", "급여량 합계" + (" · " + name if name else ""), amount, UNIT_LABELS.get(unit, unit), product=name)
         if rows:
             add("missing_quantity", "양 없음", sum(a.payload.get("quantity") is None for a in rows), "건", "양을 모르는 기록은 열량 계산에서 빠져요.")
         for nutrient, label in (("protein", "단백질"), ("fat", "지방")):
@@ -218,10 +218,10 @@ def get_statistics(room, module, start, end, all_records=None, *, member=None, i
                     nutrient_groups[(a.nutrition.get("basis", "unknown"), detail["kind"])] += decimal(detail["grams"])
             for (basis, kind), amount in nutrient_groups.items():
                 prefix = {"min": "최소 보증값", "max": "최대 보증값", "exact": "표시값"}[kind]
-                basis_label = "섭취 확인" if basis == "consumed" else "제공량 예상" if basis == "provided" else "기준 모름"
+                basis_label = "섭취량 기준" if basis == "consumed" else "급여량 예상" if basis == "provided" else "기준 모름"
                 add("nutrient_grams", label + " · " + basis_label, amount, "g", prefix + "끼리 합산",
                     nutrient=nutrient, basis=basis, bound=kind)
-        for basis, label in (("consumed", "먹은 양 기준 열량"), ("provided", "준 양 기준 예상 열량")):
+        for basis, label in (("consumed", "섭취량 기준 열량"), ("provided", "급여량 기준 예상 열량")):
             daily = defaultdict(lambda: ZERO)
             for a in known:
                 if a.nutrition.get("basis") == basis:
@@ -245,7 +245,7 @@ def get_statistics(room, module, start, end, all_records=None, *, member=None, i
         add("measured_water", "마신 물의 양", total, "ml")
         if daily:
             primary(total, "ml")
-            stats["primary_label"] = "실제로 측정한 음수량"
+            stats["primary_label"] = "마신 물의 양"
         kinds = Counter(a.payload.get("kind") for a in rows)
         add("water_replacements", "물 교체", kinds["replace"] if rows else None, "회")
         add("water_refills", "물 보충", kinds["refill"] if rows else None, "회")
@@ -375,7 +375,7 @@ def get_statistics(room, module, start, end, all_records=None, *, member=None, i
         if intervals:
             stats["has_data"] = True
             primary(observed, "분")
-            stats["primary_label"] = "겹침을 뺀 관찰 시간"
+            stats["primary_label"] = "수면·휴식 시간"
         add("observed_minutes", "관찰 구간 합계", observed if intervals else None, "분", "서로 겹치는 구간은 한 번만 계산")
         for kind, values in intervals.items():
             add("observed_minutes_by_kind", "수면" if kind == "sleep" else "휴식", union_seconds(values) / 60, "분", kind=kind)
@@ -402,7 +402,7 @@ def get_statistics(room, module, start, end, all_records=None, *, member=None, i
             if p["metric"] == "temperature" and unit == "F":
                 value = (value - 32) * Decimal(5) / 9
                 unit = "C"
-            dimensions[(p["metric"], p.get("location", "생활공간"), unit)].append((a, value))
+            dimensions[(p["metric"], p.get("location", "기본 공간"), unit)].append((a, value))
         for (kind, location, unit), readings in dimensions.items():
             name = str(label_choice(module, "metric", kind)) + " · " + location
             values = [v for _, v in readings]
@@ -465,7 +465,7 @@ def get_statistics(room, module, start, end, all_records=None, *, member=None, i
             low += int(item["low"])
             stats["breakdown"].append({"label": item["name"] + (" · 구매 필요" if item["low"] else ""), "value": amount, "_raw_value": item["balance"], "_minimum_value":item["minimum"], "_complete":item["complete"], "unit": unit,
                 "note": ("사용자 기준 " + compact(item["minimum"]) if item["minimum"] is not None else "구매 기준 없음") + (" · 사용량 빠진 기록 있음" if not item["complete"] else "") + (" · 자동 기록 포함 예상 잔량" if item.get('estimated') else "")})
-            add("stock_used", item["name"] + " 기간 사용량", movement["used"], unit, "연결된 제공·사용량을 한 번씩 합산" + (" · 자동 기록 포함" if movement.get('automatic_records') else ""), item=item["name"])
+            add("stock_used", item["name"] + " 기간 사용량", movement["used"], unit, "연결된 급여·사용량을 한 번씩 합산" + (" · 자동 기록 포함" if movement.get('automatic_records') else ""), item=item["name"])
             if item["unit"] == "g":
                 add("stock_balance", item["name"] + " kg 잔량", item["balance"] / 1000, "kg", item=item["name"])
             if not for_tile and len(stats["charts"]) < 12:

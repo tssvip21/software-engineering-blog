@@ -20,7 +20,7 @@ class PetProfileForm(PetClassificationForm):
     size_origin=forms.ChoiceField(choices=(('auto','제안값'),('manual','직접 입력')),widget=forms.HiddenInput,required=False)
     version=forms.IntegerField(widget=forms.HiddenInput,required=False)
     request_token=forms.UUIDField(widget=forms.HiddenInput,initial=uuid.uuid4)
-    use_defaults=forms.BooleanField(label='동물 종류에 맞는 돌봄 기능으로 시작',required=False,initial=True)
+    use_defaults=forms.BooleanField(label='동물 종류에 맞는 기본 항목으로 시작',required=False,initial=True)
 
     class Meta:
         model=Room
@@ -84,7 +84,7 @@ def register_pet_with_result(request, form):
         if previous:
             if (previous.request_hash != digest or not previous.actor.active
                     or previous.room.archived_at is not None):
-                raise services.Conflict("이 등록 요청은 이미 처리됐어요. 내 돌봄 공간을 확인해 주세요.")
+                raise services.Conflict("이미 처리된 등록 요청이에요. 내 반려동물 목록을 확인해 주세요.")
             return previous.room, False
     if not services.rate_limit(request, "room-create", 10, 3600):
         return None, False

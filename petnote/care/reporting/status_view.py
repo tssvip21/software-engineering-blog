@@ -14,10 +14,10 @@ from .insights import evidence_url
 from .stats import bounds, get_statistics
 
 NAMES = {
-    "weight": ("체중", "kg"), "food_actual": ("먹은 음식의 열량", "kcal"),
-    "food_offered": ("준 음식의 예상 열량", "kcal"), "food_mass": ("준 먹이의 양", "g"),
-    "meal_gap": ("기록한 식사 사이의 간격", "시간"), "activity": ("기록한 활동 시간", "분"),
-    "rest": ("기록한 수면·휴식 시간", "분"), "water": ("마신 물의 양", "ml"),
+    "weight": ("체중", "kg"), "food_actual": ("섭취 열량", "kcal"),
+    "food_offered": ("예상 섭취 열량", "kcal"), "food_mass": ("급여량", "g"),
+    "meal_gap": ("식사 간격", "시간"), "activity": ("활동 시간", "분"),
+    "rest": ("수면·휴식 시간", "분"), "water": ("마신 물", "ml"),
 }
 
 
@@ -30,7 +30,7 @@ def describe_metric(metric):
         state = "recording"
     elif direction:
         # Korean subjects, not a generic English-to-Korean suffix concatenation.
-        stems = {"weight": "체중이", "food_actual": "먹은 음식의 열량이", "food_offered": "준 음식의 예상 열량이", "food_mass": "준 먹이의 양이", "meal_gap": "기록한 식사 간격이", "activity": "기록한 활동 시간이", "rest": "기록한 수면·휴식 시간이", "water": "마신 물의 양이"}
+        stems = {"weight": "체중이", "food_actual": "섭취 열량이", "food_offered": "예상 섭취 열량이", "food_mass": "급여량이", "meal_gap": "식사 간격이", "activity": "활동 시간이", "rest": "수면·휴식 시간이", "water": "마신 물이"}
         title = stems[metric["key"]] + (" 늘었어요" if direction > 0 else " 줄었어요")
         detail = "최근 기록에서 같은 방향의 변화가 이어졌어요."
         state = "up" if direction > 0 else "down"

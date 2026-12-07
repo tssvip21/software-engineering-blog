@@ -31,7 +31,7 @@ class VetReportTests(CareCase):
         result = self.preview()
         self.assertContains(result, '+0.2 kg')
         self.assertEqual(len(result.context['rows']), 3)
-        self.assertContains(result, '자동 기록 · 설정값 · 수행 미확인')
+        self.assertContains(result, '자동 기록 · 확인 전')
         self.assertEqual(result.headers['Cache-Control'], 'no-store, private')
 
     def test_selected_details_zero_missing_medication_and_notes(self):
@@ -77,7 +77,7 @@ class VetReportTests(CareCase):
         walk.payload['_gps'] = {'complete': False}
         walk.save()
         result = self.preview(modules=['walk', 'sleep'])
-        self.assertContains(result, '선택 기간 안의 관찰 시간')
+        self.assertContains(result, '선택 기간 안의 시간')
         self.assertContains(result, '1시간')
-        self.assertContains(result, '일부 측정 거리 · 전체 거리 미확인')
+        self.assertContains(result, '일부 구간 거리 · 전체 거리 미확인')
         self.assertContains(result, '+0900')

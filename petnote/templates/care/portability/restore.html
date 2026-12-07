@@ -1,11 +1,11 @@
 {% extends 'care/base.html' %}{% load static %}
 {% block content %}
-<div class="page-heading"><div><h1>백업 복원</h1></div><a class="button secondary" href="{% url 'home' %}">공간 목록으로</a></div>
-<section class="panel" data-backup-result><h2>{% if proof %}복원할 자료 확인{% else %}백업 파일 선택{% endif %}</h2>
+<div class="page-heading"><div><h1>백업 복원</h1></div><a class="button secondary" href="{% url 'home' %}">목록으로</a></div>
+<section class="panel" data-backup-result><h2>{% if proof %}복원할 내용 확인{% else %}백업 파일 선택{% endif %}</h2>
 {% if proof %}<p><strong>{{ name }}</strong>의 기록 {{ records }}건, 루틴 {{ routines }}개, 물품 {{ products }}개를 새 독립 공간에 복원해요.</p>{% endif %}
-<p>이 서비스에서 발급한 버전 1 JSON 파일을 사용할 수 있어요. 한도는 {{ limit_mib }} MiB이며 발급 당시 서명 키를 확인할 수 있어야 해요.</p>
-<p>반려동물 정보, 기능 설정, 돌봄 기록과 수정 이력, 루틴과 회차, 프리셋, 물품과 재고 연결을 복원해요. 본문에 적힌 이메일 주소는 가려져요.</p>
-<p>로그인한 계정이 새 방장이 돼요. 과거 작성자와 수행자는 번호로 표시돼요. 다른 사람의 계정과 초대, 접근 권한, 개인 알림, 운영 감사 로그는 옮겨지지 않아요. 루틴 담당자는 다시 지정하고 자동 기록은 설정에서 다시 켜 주세요.</p>
+<p>펫노트에서 내보낸 백업 파일(JSON, 최대 {{ limit_mib }} MiB)만 복원할 수 있어요.</p>
+<p>반려동물 정보, 항목 설정, 기록과 수정 이력, 루틴, 프리셋, 물품과 재고 연결을 복원해요. 본문에 적힌 이메일 주소는 가려져요.</p>
+<p>로그인한 계정이 새 방장이 돼요. 과거 작성자와 담당자는 번호로 표시돼요. 다른 사람의 계정, 초대 링크, 개인 알림 설정은 옮겨지지 않아요. 루틴 담당자는 다시 지정하고 자동 기록은 설정에서 다시 켜 주세요.</p>
 <form method="post" enctype="multipart/form-data"{% if not proof %} data-backup-preview{% endif %}>{% csrf_token %}
 <input type="hidden" name="step" value="{% if proof %}apply{% else %}preview{% endif %}">
 {% if proof %}<input type="hidden" name="proof" value="{{ proof }}">{% endif %}

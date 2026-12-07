@@ -1,7 +1,7 @@
 {% extends 'care/base.html' %}
 {% block content %}
 <div class="page-heading"><div><p class="eyebrow">{{ room.name }}</p><h1>진료 참고 보고서</h1></div></div>
-<p>진료에 가져갈 보호자의 관측 기록을 골라 주세요. 공간의 날짜를 기준으로 최대 366일, 500건까지 한 번에 출력할 수 있어요.</p>
+<p>진료에 가져갈 기록을 골라 주세요. 최대 366일, 500건까지 한 번에 출력할 수 있어요.</p>
 <form method="get" class="settings-standalone">
   <input type="hidden" name="preview" value="1">
   {% if form.errors %}<div class="form-errors" role="alert">{{ form.errors }}</div>{% endif %}

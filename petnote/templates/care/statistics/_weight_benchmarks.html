@@ -29,7 +29,7 @@
         <p><a href="{{ guide.url }}" target="_blank" rel="noopener noreferrer">{{ guide.source }}</a>{% if guide.checked %} · 확인 {{ guide.checked }}{% endif %}</p>
       {% endif %}
     {% endwith %}
-    {% if benchmarks.external.available or benchmarks.external.observation or benchmarks.external.frame_guide %}<p>우리 아이의 적정 체중은 체형과 건강 상태를 함께 살펴 정해요.</p>{% endif %}
+    {% if benchmarks.external.available or benchmarks.external.observation or benchmarks.external.frame_guide %}<p>적정 체중은 체형과 건강 상태를 함께 보고 판단해요.</p>{% endif %}
     {% with obs=benchmarks.external.observation %}
       {% if obs %}
         <p>{% if obs.region_label %}{{ obs.region_label }} · {% endif %}<strong>조사 개체의 {{ obs.statistic_label }} {{ obs.value_text }} kg</strong></p>

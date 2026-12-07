@@ -44,7 +44,7 @@ def activity_options(keys):
 
 
 class CadenceForm(forms.Form):
-    activity = forms.ChoiceField(label="반복해서 할 돌봄")
+    activity = forms.ChoiceField(label="반복할 항목")
     title = forms.CharField(label="알림 이름 (선택)", max_length=80, required=False)
     interval = forms.IntegerField(label="반복 간격", min_value=1, max_value=366, widget=forms.NumberInput(attrs={"inputmode": "numeric", "placeholder": "직접 정해 주세요"}))
     unit = forms.ChoiceField(label="간격 단위", choices=[("days", "일"), ("weeks", "주"), ("months", "개월")])

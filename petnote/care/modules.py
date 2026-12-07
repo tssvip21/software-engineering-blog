@@ -50,14 +50,14 @@ FOOD = (
     number("consumed", "실제로 먹은 양", False, help="준 양과 같은 단위로 적어요. 먹지 않았다면 0, 모르면 빈칸으로 남겨 주세요."),
 )
 MODULE_LIST = (
-    ModuleSpec("meal", "먹이·급여", "일상 돌봄", "bowl", "언제 어떤 먹이를 얼마나 줬는지 남겨요.", FOOD),
-    ModuleSpec("treat", "간식", "일상 돌봄", "treat", "준 간식과 양을 남겨요. 식사 기록과 따로 볼 수 있어요.", FOOD + (text("reason", "급여 이유", False),)),
-    ModuleSpec("water", "물 관리", "일상 돌봄", "drop", "물을 갈았는지, 마신 양을 쟀는지 구분해 남겨요.", (
-        choice("kind", "기록 종류", (("replace", "물 교체"), ("refill", "물 보충"), ("measured", "마신 물의 양 측정"))),
+    ModuleSpec("meal", "먹이·급여", "기본 생활", "bowl", "언제 어떤 먹이를 얼마나 줬는지 남겨요.", FOOD),
+    ModuleSpec("treat", "간식", "기본 생활", "treat", "준 간식과 양을 남겨요. 식사 기록과 따로 볼 수 있어요.", FOOD + (text("reason", "급여 이유", False),)),
+    ModuleSpec("water", "물 관리", "기본 생활", "drop", "물을 갈았는지, 마신 양을 쟀는지 구분해 남겨요.", (
+        choice("kind", "기록 종류", (("replace", "물 교체"), ("refill", "물 보충"), ("measured", "마신 물 측정"))),
         text("container", "물그릇·급수기", False), number("amount", "측정하거나 보충한 양", False),
         choice("unit", "단위", (("ml", "ml"), ("l", "L"))),
     )),
-    ModuleSpec("toilet", "배변", "일상 돌봄", "toilet", "대변·소변을 봤을 때의 상태를 남겨요.", (
+    ModuleSpec("toilet", "배변", "기본 생활", "toilet", "대변·소변을 봤을 때의 상태를 남겨요.", (
         choice("kind", "종류", (("stool", "대변"), ("urine", "소변"), ("observed", "구분하지 않음"))),
         choice("condition", "관찰 상태", (("usual", "평소와 같음"), ("different", "평소와 다름"), ("unknown", "확인하지 못함"))),
         text("detail", "관찰한 내용", False),
@@ -89,7 +89,7 @@ MODULE_LIST = (
         choice("task", "손질 항목", (("brush", "빗질"), ("hair", "털 손질"), ("nail", "발톱 관리"), ("other", "기타"))),
         day("next_date", "다음 손질 예정일"), text("detail", "손질 내용", False),
     )),
-    ModuleSpec("cleaning", "생활공간 청소", "생활 관리", "clean", "화장실, 케이지, 수조 등을 청소한 날을 남겨요.", (
+    ModuleSpec("cleaning", "화장실·공간 청소", "생활 관리", "clean", "화장실, 케이지, 수조 등을 청소한 날을 남겨요.", (
         choice("target", "청소 대상", (("toilet", "화장실"), ("cage", "케이지"), ("tank", "수조"), ("bedding", "침구"), ("other", "기타"))),
         text("task", "청소 내용"), day("next_date", "다음 청소 예정일"),
     )),
@@ -133,7 +133,7 @@ MODULE_LIST = (
         number("quantity", "수량"), choice("unit", "단위", (("piece", "개"), ("g", "g"), ("kg", "kg"), ("ml", "ml"), ("l", "L"))),
         number("minimum", "구매 알림 기준 수량", False, help="남은 양이 이 수량 이하가 되면 구매 알림을 보여 드려요."),
     )),
-    ModuleSpec("expense", "지출", "생활 관리", "wallet", "돌봄에 쓴 비용을 남겨요. 통화별로 따로 모아 볼 수 있어요.", (
+    ModuleSpec("expense", "지출", "생활 관리", "wallet", "반려동물 관련 지출을 남겨요. 통화별로 따로 모아 볼 수 있어요.", (
         text("item", "지출 내용"), number("amount", "금액", minimum="0.001"),
         choice("currency", "통화", (("KRW", "원 (KRW)"), ("USD", "달러 (USD)"), ("EUR", "유로 (EUR)"), ("JPY", "엔 (JPY)"), ("CNY", "위안 (CNY)"))),
         choice("category", "분류", (("food", "먹이·간식"), ("medical", "병원·건강"), ("supplies", "용품"), ("care", "돌봄 서비스"), ("other", "기타"))),
@@ -184,7 +184,7 @@ def _legacy_payload_display(module, payload, *, status=None):
     if payload.get("routine_title"):
         rows.append(("알림 이름", str(payload["routine_title"])))
     if payload.get("_preset", {}).get("title"):
-        rows.append(("사용한 저장 설정", str(payload["_preset"]["title"])))
+        rows.append(("사용한 프리셋", str(payload["_preset"]["title"])))
     for spec in MODULES[module].fields:
         value = payload.get(spec.key)
         if value is None or value == "":
@@ -233,7 +233,7 @@ def _legacy_record_summary(module, payload):
             return str(p.get("routine_title") or "관리 알림") + (" · 건너뜀" if p.get("result") == "skipped" else " · 완료")
         return f"{p.get('medicine', '')} · {value('dose')} {unit()} · {choice_name('result')}"
     if module == "environment":
-        return f"{choice_name('metric')} · {value('value')} {unit()} · {p.get('location', '생활공간')}"
+        return f"{choice_name('metric')} · {value('value')} {unit()} · {p.get('location', '기본 공간')}"
     if module == "expense":
         return f"{p.get('item', '')} · {value('amount')} {p.get('currency', '')}"
     if module == "reproduction":

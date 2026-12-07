@@ -116,7 +116,7 @@ def options(request, member, module=None, record_id=None):
     field = request.GET.get('field')
     selector = form.fields.get(field)
     if not isinstance(selector, forms.ModelChoiceField) or field not in ('product', 'performer'):
-        raise ApiProblem(400, 'invalid_query', '물품 또는 돌본 사람 선택 항목을 확인해 주세요.')
+        raise ApiProblem(400, 'invalid_query', '물품 또는 담당자 선택 항목을 확인해 주세요.')
     search = request.GET.get('q', '').strip()
     if len(search) > 100:
         raise ApiProblem(400, 'invalid_query', '검색어는 100자까지 입력해 주세요.')

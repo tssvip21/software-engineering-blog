@@ -6,8 +6,8 @@ from math import ceil, isfinite
 
 
 CLOCK_LABELS = {"meal": "급여", "treat": "간식", "walk": "산책", "play": "놀이", "training": "훈련", "sleep": "휴식"}
-EVENT_LABELS = {"medication": "투약", "veterinary": "진료", "hygiene": "손질", "cleaning": "청소",
-                "food_change": "먹이 변경", "environment_change": "환경 변경", "care_change": "돌봄 변경", "growth": "성장"}
+EVENT_LABELS = {"medication": "투약", "veterinary": "진료", "hygiene": "위생·손질", "cleaning": "청소",
+                "food_change": "먹이 변경", "environment_change": "환경 변경", "care_change": "관리 변경", "growth": "성장"}
 STATES = {"usual": "평소 같음", "different": "평소와 다름", "conflict": "관찰이 서로 다름", "unknown": "확인 안 함"}
 
 
@@ -91,7 +91,7 @@ def weight_view(card, balance, report):
         first, last = stamp(points[0]["date"]), stamp(points[-1]["date"])
         change_caption = f"그래프 첫 측정 대비 {delta:+g} kg ({first})" if delta else f"그래프 첫 측정 대비 변화 없음 ({first})"
         if delta and day(points[0]["date"]) < report["start"] <= day(points[-1]["date"]):
-            observation = f'{first}–{last} 실측 체중이 {display(abs(delta))} kg {"늘었어요" if delta > 0 else "줄었어요"}.'
+            observation = f'{first}–{last} 체중이 {display(abs(delta))} kg {"늘었어요" if delta > 0 else "줄었어요"}.'
     table = []
     related = []
     findings = {f["key"]: f for f in balance["findings"]}
@@ -99,7 +99,7 @@ def weight_view(card, balance, report):
     for series in balance.get("daily_context", []):
         daily = {day(p["date"]): p["value"] for p in series["points"] if start <= day(p["date"]) <= end}
         intake = series["unit"] == "g"
-        name = {"food_total_consumed_observed": "주식·간식 섭취", "meal_consumed_g_observed": "주식 섭취",
+        name = {"food_total_consumed_observed": "식사·간식 섭취", "meal_consumed_g_observed": "식사 섭취",
                 "treat_consumed_g_observed": "간식 섭취"}.get(series["key"], "활동 시간")
         row = cmp.get(series["key"])
         if row:
@@ -154,8 +154,8 @@ def bar_group(title, members, unit):
 def balance_view(card):
     cmp = comparisons(card)
     groups = []
-    for basis, title in (("consumed", "먹은 양"), ("provided", "제공량")):
-        members = [(label, cmp.get(f"{module}_{basis}_g_observed")) for module, label in (("meal", "주식"), ("treat", "간식"))]
+    for basis, title in (("consumed", "섭취량"), ("provided", "급여량")):
+        members = [(label, cmp.get(f"{module}_{basis}_g_observed")) for module, label in (("meal", "식사"), ("treat", "간식"))]
         if any(row for _, row in members):
             groups.append(bar_group(title, members, "g"))
             break
@@ -236,8 +236,8 @@ def overview_fallback(integrated):
     coverage = integrated["coverage"]
     if not coverage["records"]:
         if coverage["automatic_records"]:
-            return {"text": "자동 기록만 있어요. 실제 돌봄을 확인한 기록이 생기면 변화를 비교할 수 있어요."}
-        return {"text": "아직 종합해 비교할 기록이 없어요."}
+            return {"text": "자동 기록만 있어요. 직접 확인한 기록이 쌓이면 변화를 비교할 수 있어요."}
+        return {"text": "아직 비교할 기록이 없어요."}
 
     stable = None
     for card in integrated["cards"]:

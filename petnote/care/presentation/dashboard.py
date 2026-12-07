@@ -140,8 +140,8 @@ def today_tiles(member, cards, records, day=None):
             if basis=='mixed':
                 tile.update(value='기준별 표시',_raw_value='기준별 표시',unit='',caption='먹은 양과 준 양 열량은 따로 보여요')
                 for metric in stats['metrics']:
-                    if metric['label'] in ('먹은 양 기준 열량','준 양 기준 예상 열량') and metric['value']!='미기록':
-                        tile['secondary'].append({'label':'섭취 확인' if metric['label'].startswith('섭취') else '제공량 예상','value':metric['value'],'_raw_value':metric.get('_raw_value',metric['value']),'unit':metric['unit']})
+                    if metric['label'] in ('섭취량 기준 열량','급여량 기준 예상 열량') and metric['value']!='미기록':
+                        tile['secondary'].append({'label':'섭취량' if metric['label'].startswith('섭취량') else '급여량 예상','value':metric['value'],'_raw_value':metric.get('_raw_value',metric['value']),'unit':metric['unit']})
             missing=sum(a.nutrition.get('kcal') is None for a in rows)
             if missing and basis and basis!='mixed':tile['caption']+=f' · 열량 모름 {missing}건'
         elif key in ('walk','play','training'):
@@ -166,7 +166,7 @@ def today_tiles(member, cards, records, day=None):
         elif key=='observation' and rows:
             different=sum(a.payload.get('condition')=='different' for a in rows);tile['caption']=f'오늘 관찰 · 평소와 다름 {different}건'
         elif key=='environment' and rows:
-            last=max(rows,key=lambda a:(a.occurred_at,a.created_at,str(a.pk)));tile['caption']=label_choice(key,'metric',last.payload.get('metric'))+' · '+last.payload.get('location','생활공간')
+            last=max(rows,key=lambda a:(a.occurred_at,a.created_at,str(a.pk)));tile['caption']=label_choice(key,'metric',last.payload.get('metric'))+' · '+last.payload.get('location','기본 공간')
             tile['value']=compact(last.payload.get('value'));tile['_raw_value']=last.payload.get('value');tile['unit']=label_choice(key,'unit',last.payload.get('unit'))
         elif key=='inventory' and stats['breakdown']:
             items=stats['breakdown'];tile['caption']='지금 남은 양'
@@ -201,7 +201,7 @@ def latest_module_records(member):
             if row is None:
                 continue
         row = shared_record(member, row)
-        result[row.module] = {"text": record_summary(row.module, row.payload) + (" · 자동 설정" if is_automatic(row) else ""),
+        result[row.module] = {"text": record_summary(row.module, row.payload) + (" · 자동 기록" if is_automatic(row) else ""),
                               "at": row.occurred_at}
     return result
 
@@ -262,7 +262,7 @@ def board_data(member, *, module=None, enabled_only=False, pinned_only=False):
             if count:
                 tile.update(value=str(count), _raw_value=count, unit='건', caption='오늘 남긴 기록', empty=False)
         if tile['empty'] and key in ('toilet', 'shedding', 'hygiene', 'cleaning'):
-            tile.update(value='0', _raw_value=0, unit='건', caption='오늘 남긴 관찰·완료 기록', empty=False)
+            tile.update(value='0', _raw_value=0, unit='건', caption='오늘 기록', empty=False)
         decorate_tile(tile, key)
 
         presets = presets_by_module[key]
@@ -275,7 +275,7 @@ def board_data(member, *, module=None, enabled_only=False, pinned_only=False):
         elif key == 'water' and default is None:
             label = '물 교체'
         elif key in ('toilet', 'shedding'):
-            label = '관찰 +1'
+            label = '기록 +1'
         entry_url = reverse('record_entry', args=[room.pk, key])
         review = key == 'medication'
         quick_url = entry_url + '?' + urlencode({'preset': default.pk}) if review and default else entry_url

@@ -35,12 +35,12 @@ function balanceSvg(w){ // 이전과 최근의 구성: 먹는 양(g), 쓰는 시
       s+=`<text x="${w}" y="${y+11}" text-anchor="end">${parts.map(p=>p===null?'—':p).join(' · ')}</text>`;y+=20});y+=8});
   return `<svg viewBox="0 0 ${w} ${y}" aria-label="이전과 최근의 식사·간식, 활동·휴식 구성">${s}</svg>`;
 }
-function patternSvg(w){ // 24시간 위에 기능별 첫 기록 시각, 퍼짐이 규칙성
+function patternSvg(w){ // 24시간 위에 항목별 첫 기록 시각, 퍼짐이 규칙성
   const rows=Object.entries(times),rh=22,x=m=>48+m/1440*(w-56);let s='';
   [0,360,720,1080,1440].forEach(m=>s+=`<line x1="${x(m)}" x2="${x(m)}" y1="0" y2="${rows.length*rh}" stroke="currentColor" stroke-opacity=".08"/><text x="${x(m)}" y="${rows.length*rh+14}" text-anchor="middle">${m/60}시</text>`);
   rows.forEach(([n,v],r)=>{const cy=r*rh+11,mn=Math.min(...v),mx=Math.max(...v);s+=`<text x="0" y="${cy+4}" opacity=".85">${escapeText(n)}</text><rect x="${x(mn)-4}" y="${cy-6}" width="${x(mx)-x(mn)+8}" height="12" rx="6" fill="var(--mid)" fill-opacity=".45"/>`;
     v.forEach((m,i)=>s+=`<circle cx="${x(m)}" cy="${cy}" r="2.6" fill="currentColor" fill-opacity="${i>7?1:.35}"/>`)});
-  return `<svg viewBox="0 0 ${w} ${rows.length*rh+18}" aria-label="기능별 첫 기록 시각">${s}</svg>`;
+  return `<svg viewBox="0 0 ${w} ${rows.length*rh+18}" aria-label="항목별 첫 기록 시각">${s}</svg>`;
 }
 function conditionSvg(w){ // 날짜 × 항목: 평소 같음, 다름, 확인 안 함
   const rows=Object.entries(cond),cw=(w-44)/Math.max(1,...rows.map(row=>row[1].length)),ch=16;let s='';
@@ -48,7 +48,7 @@ function conditionSvg(w){ // 날짜 × 항목: 평소 같음, 다름, 확인 안
     [...str].forEach((c,i)=>s+=`<rect x="${44+i*cw}" y="${r*(ch+6)}" width="${cw-3}" height="${ch}" rx="3" fill="${c==='u'?'#7FB898':c==='d'?'#E0884F':c==='x'?'#ab643e':'currentColor'}" fill-opacity="${c==='-'?.07:1}"/>`)});
   return `<svg viewBox="0 0 ${w} ${rows.length*(ch+6)}" aria-label="날짜별 배변, 식욕, 활력 확인 상태">${s}</svg>`;
 }
-function careSvg(w){ // 돌봄 사건 띠 + 최근 사건 전후 비교
+function careSvg(w){ // 주요 이력 및 전후 비교
   let s=`<line x1="8" x2="${w-8}" y1="22" y2="22" stroke="currentColor" stroke-opacity=".15"/>`;const kinds={"medication": "#3A72C4", "hygiene": "#7FA8E0", "cleaning": "#B9C9E6", "environment_change": "#E0884F", "food_change": "#bd845b", "veterinary": "#836cb0", "growth": "#a9759c", "care_change": "#599a83"};const seen={};
   const dates=data.days.slice(boundary), at=i=>8+i*(w-16)/Math.max(1,dates.length-1);
   const counts={};care.forEach(([d])=>counts[d]=(counts[d]||0)+1);
@@ -60,7 +60,7 @@ function careSvg(w){ // 돌봄 사건 띠 + 최근 사건 전후 비교
     const i=dates.indexOf(data.marker),ex=at(i),left=at(Math.max(0,i-data.window)),right=at(Math.min(dates.length-1,i+data.window));
     s+=`<rect x="${left}" y="34" width="${ex-left}" height="22" rx="4" fill="currentColor" fill-opacity=".06"/><rect x="${ex}" y="34" width="${right-ex}" height="22" rx="4" fill="#E0884F" fill-opacity=".14"/><text x="${Math.max(42,Math.min(w-48,ex))-4}" y="49" text-anchor="end">전 ${data.window}일</text><text x="${Math.max(42,Math.min(w-48,ex))+6}" y="49">후 ${data.window}일</text>`;}
   [[0,'start'],[dates.length-1,'end']].forEach(([i,a])=>s+=`<text x="${at(i)}" y="72" text-anchor="${a}">${stamp(dates[i])}</text>`);s+='</g>';
-  return `<svg viewBox="0 0 ${w} ${76+offset}" aria-label="돌봄 전후 변화">${s}</svg>`;
+  return `<svg viewBox="0 0 ${w} ${76+offset}" aria-label="관리 전후 변화">${s}</svg>`;
 }
 
  const plots={weight:()=>[...wt,...eat,...act].some(Number.isFinite)?weightSvg(460,200):'',balance:()=>data.balance.length?balanceSvg(320):'',pattern:()=>Object.keys(times).length?patternSvg(320):'',condition:()=>conditionSvg(320),care:()=>careSvg(320)};

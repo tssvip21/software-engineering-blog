@@ -40,8 +40,8 @@ def pet_profile(request,room_id):
             messages.success(request,message);return redirect('room_settings',room_id=room.pk)
         except ValidationError as exc:form.add_error(None,' '.join(exc.messages));status=409 if isinstance(exc,services.Conflict) else 422
         except OperationalError:form.add_error(None,'지금은 저장할 수 없어요. 다시 시도해 주세요.');status=503
-    return settings_response(request,form,{'title':'반려동물 상태','active_tab':'pet','pet_form':True,'read_only':not member.can_manage,
-        'submit_label':'상태 저장','back_url':reverse('today',args=[room.pk])},status)
+    return settings_response(request,form,{'title':'반려동물 정보','active_tab':'pet','pet_form':True,'read_only':not member.can_manage,
+        'submit_label':'정보 저장','back_url':reverse('today',args=[room.pk])},status)
 
 
 @require_http_methods(['GET','POST'])

@@ -29,9 +29,9 @@ def visible_presets(member):
 
 class PresetForm(forms.Form):
     request_token = forms.UUIDField(widget=forms.HiddenInput,required=False,initial=uuid.uuid4)
-    title = forms.CharField(label='저장 설정 이름',max_length=100,help_text='예: 아침 사료 60g, 닭고기 간식, 양치, 영양제')
-    is_default = forms.BooleanField(label='이 기능의 기본 설정으로 사용',required=False)
-    active = forms.BooleanField(label='이 저장 설정 사용',required=False,initial=True)
+    title = forms.CharField(label='프리셋 이름',max_length=100,help_text='예: 아침 사료 60g, 닭고기 간식, 양치, 영양제')
+    is_default = forms.BooleanField(label='이 항목의 기본 프리셋으로 사용',required=False)
+    active = forms.BooleanField(label='이 프리셋 사용',required=False,initial=True)
     version = forms.IntegerField(widget=forms.HiddenInput,required=False)
 
     def __init__(self,*args,member,module,instance=None,**kwargs):
@@ -58,9 +58,9 @@ class PresetForm(forms.Form):
         if self.module in ('meal','treat') and not data.get('product') and not (data.get('food_name') or '').strip():
             self.add_error('food_name','등록한 제품을 고르거나 먹이 이름을 입력해 주세요.')
         if self.module=='water' and data.get('kind')=='measured':
-            self.add_error('kind','마신 물의 양은 매번 재서 기록해 주세요. 저장 설정은 물 교체·보충에 쓸 수 있어요.')
+            self.add_error('kind','마신 물의 양은 매번 재서 기록해 주세요. 프리셋은 물 교체·보충에 쓸 수 있어요.')
         if data.get('is_default') and not data.get('active'):
-            self.add_error('is_default','켜 둔 설정만 기본으로 정할 수 있어요.')
+            self.add_error('is_default','사용 중인 프리셋만 기본으로 정할 수 있어요.')
         return data
 
 
@@ -68,16 +68,16 @@ class PresetForm(forms.Form):
 def save_preset(member,module,form,instance=None,*,_receipt=False):
     member=services.fresh_member(member);services.require_manager(member)
     if module not in PRESET_MODULES or module not in SELECTABLE_MODULES:
-        raise ValidationError('이 기능에는 저장 설정을 만들 수 없어요.')
+        raise ValidationError('이 항목에는 프리셋을 만들 수 없어요.')
     services.require_module(member,module)
-    if not form.is_valid():raise ValidationError('저장 설정의 입력값을 확인해 주세요.')
+    if not form.is_valid():raise ValidationError('프리셋 입력값을 확인해 주세요.')
     data=form.cleaned_data
     if instance is None and data.get('request_token') and not _receipt:
         from care.services.idempotency import once
         return once(member,form,'preset.create',lambda:save_preset(member,module,form,_receipt=True),module=module)
     if instance:
         preset=RecordPreset.objects.select_for_update().get(pk=instance.pk,room=member.room,module=module)
-        if preset.version!=data.get('version'):raise services.Conflict('다른 사람이 저장 설정을 바꿨어요. 최신 값을 확인해 주세요.')
+        if preset.version!=data.get('version'):raise services.Conflict('다른 사람이 프리셋을 바꿨어요. 최신 값을 확인해 주세요.')
         preset.version+=1
     else:preset=RecordPreset(room=member.room,module=module)
     product=data.get('product')
@@ -121,7 +121,7 @@ def save_preset_entry(member, module, form, preset):
     else:
         current = visible_presets(member).filter(pk=preset.pk, module=module, active=True).first()
         if current is None or current.version != expected:
-            raise services.Conflict("저장 설정이 바뀌었어요. 입력창을 다시 열어 내용을 확인해 주세요.")
+            raise services.Conflict("프리셋이 바뀌었어요. 입력창을 다시 열어 내용을 확인해 주세요.")
         form.server_metadata["_preset"] = snapshot(current)
     return services._save_activity_locked(member, module, form)
 
@@ -148,7 +148,7 @@ def input_for(member,module,preset=None,*,at=None):
           'performer':str(member.pk),'note':''}
     if preset:
         if not visible_presets(member).filter(pk=preset.pk, module=module).exists():
-            raise PermissionDenied('이 저장 설정의 물품을 사용할 권한이 없어요.')
+            raise PermissionDenied('이 프리셋의 물품을 사용할 권한이 없어요.')
         data.update(preset_input(preset))
     else:
         defaults={

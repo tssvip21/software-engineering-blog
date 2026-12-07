@@ -121,7 +121,7 @@ def _endpoint(methods, *, room_scoped):
             try:
                 if room_scoped:
                     if not request.user.is_authenticated and services.guest_identity(request) is None:
-                        raise ApiProblem(401, "authentication_required", "로그인하거나 초대로 돌봄 공간에 참여해 주세요.")
+                        raise ApiProblem(401, "authentication_required", "로그인하거나 초대로 공간에 참여해 주세요.")
                     _, member = services.get_room(request, kwargs.pop("room_id"), navigation=False)
                     args = (member, *args)
                 if request.method not in ("GET", "HEAD"):

@@ -203,22 +203,22 @@ def build_measurements(room,rows,enabled,start,end,days,now):
         if module not in enabled:continue
         data=by_module[module]
         for key,name,unit,extract in [
-            ('provided_g','제공량','g',lambda a:mass_amount(a)),('consumed_g','확인한 섭취량','g',lambda a:mass_amount(a,consumed=True)),
-            ('provided_kcal','준 양 기준 예상 열량','kcal',lambda a:food_energy(a)),('consumed_kcal','먹은 양 기준 열량','kcal',lambda a:food_energy(a,consumed=True))]:
+            ('provided_g','급여량','g',lambda a:mass_amount(a)),('consumed_g','섭취량','g',lambda a:mass_amount(a,consumed=True)),
+            ('provided_kcal','급여량 기준 예상 열량','kcal',lambda a:food_energy(a)),('consumed_kcal','섭취량 기준 열량','kcal',lambda a:food_energy(a,consumed=True))]:
             series=daily_numeric(data,extract,tz)
             if series['points'] or key=='provided_g':
                 add(Definition(module+'_'+key,module,name,unit,description='같은 단위, 같은 기준의 기록만 써요.'),series)
     if 'water' in enabled:
         measured=[a for a in by_module['water'] if a.payload.get('kind')=='measured']
-        add(Definition('water_measured','water','실제로 측정한 음수량','ml',description='직접 잰 기록만 비교해요. 물 교체·보충은 빠져요.'),daily_numeric(measured,measured_water_ml,tz))
+        add(Definition('water_measured','water','마신 물','ml',description='직접 잰 기록만 비교해요. 물 교체·보충은 빠져요.'),daily_numeric(measured,measured_water_ml,tz))
     for module in ('play','training'):
         if module not in enabled:continue
-        add(Definition(module+'_minutes',module,'기록한 활동 시간','분',description='활동 종류가 바뀌면 시간만으로 비교하기 어려워요.'),daily_numeric(by_module[module],lambda a:value(a.payload.get('minutes')),tz))
+        add(Definition(module+'_minutes',module,'활동 시간','분',description='활동 종류가 바뀌면 시간만으로 비교하기 어려워요.'),daily_numeric(by_module[module],lambda a:value(a.payload.get('minutes')),tz))
     if 'sleep' in enabled:
-        add(Definition('sleep_observed','sleep','직접 관찰한 수면·휴식','분',description='겹친 시간은 한 번만 세고, 자정을 넘기면 날짜별로 나눠요.'),sleep_series([a for a in rows if a.module=='sleep'],tz,lower,upper,now))
+        add(Definition('sleep_observed','sleep','수면·휴식 시간','분',description='겹친 시간은 한 번만 세고, 자정을 넘기면 날짜별로 나눠요.'),sleep_series([a for a in rows if a.module=='sleep'],tz,lower,upper,now))
     if 'environment' in enabled:
         grouped=defaultdict(list)
-        for a in by_module['environment']:grouped[(a.payload.get('metric'),a.payload.get('location') or '생활공간')].append(a)
+        for a in by_module['environment']:grouped[(a.payload.get('metric'),a.payload.get('location') or '기본 공간')].append(a)
         for (kind,location),values in sorted(grouped.items(),key=lambda x:str(x[0])):
             if kind not in ('temperature','humidity','light','ph'):continue
             name,unit={'temperature':('온도','°C'),'humidity':('습도','%'),'light':('조명 시간','시간'),'ph':('수질 pH','pH')}[kind]
@@ -461,7 +461,7 @@ def latest_weight_context(room,rows,enabled,start,end):
             if not selected:continue
             extract=(lambda a:mass_amount(a)) if module in ('meal','treat') else (lambda a:value(a.payload.get('minutes')))
             numbers=[extract(a) for a in selected];known=[v for v in numbers if v is not None]
-            facts.append({'module':module,'name':MODULES[module].name,'value':text(sum(known,ZERO)) if known else '—','_raw_value':sum(known,ZERO) if known else None,'unit':'g 제공' if module in ('meal','treat') else '분',
+            facts.append({'module':module,'name':MODULES[module].name,'value':text(sum(known,ZERO)) if known else '—','_raw_value':sum(known,ZERO) if known else None,'unit':'g 급여' if module in ('meal','treat') else '분',
                           'records':len(selected),'missing':len(numbers)-len(known)})
         output['weight_interval']={'start':previous.occurred_at,'end':latest.occurred_at,'facts':facts,
             'notes':context_notes(room,interval,previous.occurred_at.astimezone(ZoneInfo(room.timezone)).date(),latest_day) if 'observation' in enabled else [],
@@ -480,8 +480,8 @@ def relationships(metrics,enabled,notes,inventory,weight):
         candidates=[m for m in (weight_metric,food,treat) if m and m['change']['available']]
         sufficient=bool(ready(weight_metric) and (ready(food) or ready(treat)))
         result.append({'key':'food-weight','title':'체중과 급여 기록을 함께 보기','available':sufficient,'facts':[fact(m) for m in candidates],
-                       'message':'같은 두 기간의 수치예요. 준 양과 먹은 양, 저장 설정이 바뀐 날을 함께 보세요.' if sufficient else '함께 비교할 기록이 아직 적어요. 최근 두 체중 측정 사이의 기록은 체중 항목에서 볼 수 있어요.',
-                       'action':'급여 설정과 기록을 함께 확인해 보세요.',
+                       'message':'같은 두 기간의 수치예요. 급여량과 섭취량, 프리셋이 바뀐 날을 함께 보세요.' if sufficient else '함께 비교할 기록이 아직 적어요. 최근 두 체중 측정 사이의 기록은 체중 항목에서 볼 수 있어요.',
+                       'action':'급여 프리셋과 기록을 함께 확인해 보세요.',
                        'source':'AAHA 2021 영양 평가: 체중·식이·활동 맥락을 함께 확인','source_url':'https://www.aaha.org/resources/2021-aaha-nutrition-and-weight-management-guidelines/screening-evaluation/'})
     activity=[lookup[k] for k in ('walk_minutes','play_minutes','training_minutes') if k in lookup and lookup[k]['change']['available']]
     if 'weight' in enabled and activity:

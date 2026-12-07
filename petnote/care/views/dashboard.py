@@ -74,7 +74,7 @@ def modules(request,room_id):
     sections=[{'key':key,'name':label,'rows':[x for x in enabled if x['category']==key]} for key,(label,_) in organization.CATEGORIES.items()]
     allowed=set(services.visible_modules(member))
     history=[{'spec':MODULES[s.key]} for s in services.read_module_settings(room) if s.key in allowed and (not s.enabled or s.key in RETIRED_MODULES)]
-    return render(request,'care/dashboard/modules.html',{'title':'돌봄 기능','active_tab':'modules','sections':sections,'enabled_modules':enabled,
+    return render(request,'care/dashboard/modules.html',{'title':'기록 항목','active_tab':'modules','sections':sections,'enabled_modules':enabled,
         'inactive_modules':history,'ongoing':record_cards((a for a in records if a.status=='active'), member),'live_page':True,**organization.browse_context(member),**schedule_context(member)})
 
 
@@ -229,7 +229,7 @@ def entry(request,room_id,module):
 def presets(request,room_id,module):
     room,member=services.get_room(request,room_id);services.require_module(member,module)
     if module not in PRESET_MODULES:raise Http404()
-    return render(request,'care/records/presets.html',{'title':MODULES[module].name+' 저장 설정','spec':MODULES[module],'active_tab':'modules',
+    return render(request,'care/records/presets.html',{'title':MODULES[module].name+' 프리셋','spec':MODULES[module],'active_tab':'modules',
         'presets':visible_presets(member).filter(module=module).select_related('product')})
 
 
@@ -245,12 +245,12 @@ def preset_edit(request,room_id,module,preset_id=None):
         try:
             preset=save_preset(member,module,form,instance)
             if ui_forms.in_dialog(request):
-                return ui_forms.saved(request,'저장 설정을 반영했어요.',reverse('record_presets',args=[room.pk,module]),id=str(preset.pk))
-            messages.success(request,'저장 설정을 바꿨어요.')
+                return ui_forms.saved(request,'프리셋을 저장했어요.',reverse('record_presets',args=[room.pk,module]),id=str(preset.pk))
+            messages.success(request,'프리셋을 저장했어요.')
             return redirect('record_presets',room_id=room.pk,module=module)
         except ValidationError as exc:form.add_error(None,' '.join(exc.messages));status=409 if isinstance(exc,services.Conflict) else 422
-    return ui_forms.render_input(request,'care/records/entry.html',{'title':MODULES[module].name+' 저장 설정 '+('수정' if instance else '등록'),'form':form,
-        'spec':MODULES[module],'active_tab':'modules','back_url':reverse('record_presets',args=[room.pk,module]),'submit_label':'설정 저장'},status=status)
+    return ui_forms.render_input(request,'care/records/entry.html',{'title':MODULES[module].name+' 프리셋 '+('수정' if instance else '추가'),'form':form,
+        'spec':MODULES[module],'active_tab':'modules','back_url':reverse('record_presets',args=[room.pk,module]),'submit_label':'프리셋 저장'},status=status)
 
 
 @require_GET
@@ -309,9 +309,9 @@ def member_panel(request,room_id,member_id):
                 return redirect('home')
             else:raise ValidationError('지원하지 않는 구성원 설정이에요.')
         except ValidationError as exc:problem=' '.join(exc.messages);status=422
-    roles={'owner':'기능·일정 설정, 기록 관리, 초대와 구성원 권한을 관리해요.',
-           'admin':'기능·일정과 허용된 기록을 관리해요. 권한 변경과 내보내기는 방장만 할 수 있어요.',
-           'guest':'돌봄을 기록하고 내 기록을 고칠 수 있어요. 투약·병원·지출은 공간 설정에 따라 가려질 수 있어요.'}
+    roles={'owner':'항목·일정 설정, 기록 관리, 초대와 구성원 권한을 관리해요.',
+           'admin':'항목·일정과 허용된 기록을 관리해요. 권한 변경과 내보내기는 방장만 할 수 있어요.',
+           'guest':'일상을 기록하고 내 기록을 고칠 수 있어요. 투약·병원·지출은 공간 설정에 따라 가려질 수 있어요.'}
     template='care/space/_member_panel.html' if request.headers.get('X-Taily-Panel')=='1' else 'care/space/member.html'
     return render(request,template,{'title':target.display_name+' · 구성원','active_tab':'members','target_member':target,
         'is_self':target.pk==actor.pk,'role_description':roles[target.role],'problem':problem,'success':success,

@@ -59,7 +59,7 @@ def settings_rows(member):
     for item in items:
         snapshot = item.automatic_snapshot
         rows.append({"item": item, "module_name": MODULES[item.module].name, "rule": getattr(item, "automatic_rule", None),
-                     "summary": record_summary(item.module, snapshot.get("payload", {})) if snapshot else "저장 설정을 선택해 주세요."})
+                     "summary": record_summary(item.module, snapshot.get("payload", {})) if snapshot else "프리셋을 선택해 주세요."})
     return rows
 
 
@@ -86,7 +86,7 @@ def _fixed_snapshot(member, item, preset, *, at):
         raise ValidationError("직접 재거나 확인해야 하는 기능은 자동 기록할 수 없어요.")
     if (not preset or preset.room_id != member.room_id or preset.module != item.module
             or not preset.active):
-        raise ValidationError("이 루틴에 쓸 저장 설정을 골라 주세요.")
+        raise ValidationError("이 루틴에 쓸 프리셋을 골라 주세요.")
     data = input_for(member, item.module, preset, at=at)
     data["performer"] = ""
     form = RecordForm(data, room=member.room, module=item.module, member=member, simple=True, catalogue_picker=False)
@@ -94,7 +94,7 @@ def _fixed_snapshot(member, item, preset, *, at):
         raise ValidationError(_errors(form))
     payload = form.cleaned_payload()
     if item.module in ("meal", "treat") and form.cleaned_data.get("quantity") is None:
-        raise ValidationError("저장 설정에 자동 기록할 양을 입력해 주세요.")
+        raise ValidationError("프리셋에 자동 기록할 양을 입력해 주세요.")
     if item.module == "water" and payload.get("kind") not in ("replace", "refill"):
         raise ValidationError("마신 물의 양은 자동 기록할 수 없어요.")
     product = form.cleaned_data.get("product")
@@ -378,7 +378,7 @@ def sync_preset_automation(preset, member, *, now=None):
             snap = deepcopy(latest.snapshot)
             snap["enabled"] = False
             rule.enabled = False
-            rule.last_error = "저장 설정을 꺼서 자동 기록도 멈췄어요."
+            rule.last_error = "프리셋을 꺼서 자동 기록도 멈췄어요."
         else:
             snap = _fixed_snapshot(member, rule.item, preset, at=now)
             overrides = latest.snapshot.get("overrides", {})
@@ -608,7 +608,7 @@ def preview_bulk(member, rule_id, *, start, end, changes, include_modified=False
     future = None
     if update_future:
         if not latest or "payload" not in latest.snapshot:
-            raise ValidationError("먼저 자동 기록의 저장 설정을 정해 주세요.")
+            raise ValidationError("먼저 자동 기록에 쓸 프리셋을 정해 주세요.")
         future = deepcopy(latest.snapshot)
         shadow = Activity(room=member.room, module=rule.item.module, author=member, occurred_at=now,
                           payload=deepcopy(future["payload"]), nutrition=deepcopy(future.get("nutrition", {})),

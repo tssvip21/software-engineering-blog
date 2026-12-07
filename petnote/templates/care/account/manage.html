@@ -1,10 +1,10 @@
 {% extends 'care/base.html' %}
 {% block content %}
-<div class="page-heading"><div><h1>계정과 공간 관리</h1><p class="lead">방장인 공간 {{ owned_count }}개 · 참여 중인 공간 {{ joined_count }}개</p></div><a class="quiet-link" href="{% url 'home' %}#spaces">내 공간으로</a></div>
+<div class="page-heading"><div><h1>계정과 공간 관리</h1><p class="lead">관리 중인 공간 {{ owned_count }}개 · 참여 중인 공간 {{ joined_count }}개</p></div><a class="quiet-link" href="{% url 'home' %}#spaces">내 반려동물로</a></div>
 {% if problem %}<p class="notice" role="alert">{{ problem }}</p>{% endif %}
 <div class="management-reading">
 {% if not public_demo %}{% url 'data_restore' as restore_url %}{% if restore_url %}<p><a class="quiet-link" href="{{ restore_url }}">백업 파일로 새 공간 복원</a></p>{% endif %}{% endif %}
-<section class="panel"><h2>방장인 공간</h2>
+<section class="panel"><h2>관리 중인 공간</h2>
 {% for row in owned %}<section class="section"><h3>{{ row.room.name }}</h3>
 {% if row.room.archived_at %}<p>보관 중 · 기록과 구성원이 남아 있어요.</p>
 <form method="post" action="{% url 'account_restore' row.room_id %}">{% csrf_token %}
@@ -12,20 +12,20 @@
 <div class="field"><label for="restore-{{ row.pk }}">복구 확인 문구 · {{ row.room.name }} 복구</label><input id="restore-{{ row.pk }}" name="confirmation" {% if restore_id == row.room_id %}value="{{ confirmation }}"{% endif %} maxlength="45" autocomplete="off" required></div>
 <button class="button secondary">공간 복구</button></form>
 {% else %}<a class="quiet-link" href="{% url 'members' row.room_id %}">구성원과 방장 이전</a> · <a class="quiet-link" href="{% url 'space_management' row.room_id %}">보관과 영구 삭제</a>{% endif %}</section>
-{% empty %}<p>방장인 공간이 없어요.</p>{% endfor %}
-{% if owned.has_previous %}<a href="?owned={{ owned.previous_page_number }}&amp;joined={{ joined.number }}">이전 방장 공간</a>{% endif %}
-{% if owned.has_next %}<a href="?owned={{ owned.next_page_number }}&amp;joined={{ joined.number }}">다음 방장 공간</a>{% endif %}
+{% empty %}<p>관리 중인 공간이 없어요.</p>{% endfor %}
+{% if owned.has_previous %}<a href="?owned={{ owned.previous_page_number }}&amp;joined={{ joined.number }}">이전</a>{% endif %}
+{% if owned.has_next %}<a href="?owned={{ owned.next_page_number }}&amp;joined={{ joined.number }}">다음</a>{% endif %}
 </section>
 <section class="panel"><h2>참여 중인 공간</h2>
 {% for row in joined %}<p>{{ row.room.name }} · {{ row.role_label }} · {% if row.room.archived_at %}보관 중{% else %}<a href="{% url 'member_panel' row.room_id row.pk %}">내 참여 관리</a>{% endif %}</p>
 {% empty %}<p>참여 중인 다른 공간이 없어요.</p>{% endfor %}
-{% if joined.has_previous %}<a href="?joined={{ joined.previous_page_number }}&amp;owned={{ owned.number }}">이전 참여 공간</a>{% endif %}
-{% if joined.has_next %}<a href="?joined={{ joined.next_page_number }}&amp;owned={{ owned.number }}">다음 참여 공간</a>{% endif %}
+{% if joined.has_previous %}<a href="?joined={{ joined.previous_page_number }}&amp;owned={{ owned.number }}">이전</a>{% endif %}
+{% if joined.has_next %}<a href="?joined={{ joined.next_page_number }}&amp;owned={{ owned.number }}">다음</a>{% endif %}
 </section>
 <details class="danger-zone" {% if problem %}open{% endif %}><summary>계정 탈퇴와 개인정보 삭제</summary>
 <p>탈퇴하면 펫노트의 로그인 계정, 구글 계정 연결, 로그인 세션, 개인 알림 설정 및 저장 요청 정보가 삭제돼요. 본인이 만든 초대 링크도 중단돼요.</p>
-<p>다른 사람과 함께 사용한 공간의 돌봄 기록, 수정 이력과 수행 기록은 '탈퇴한 구성원'으로 남아요. 직접 기록한 메모와 다른 사람이 받은 파일, 별도로 보관한 백업 사본에는 기존 내용이 남을 수 있어요. 탈퇴는 되돌릴 수 없어요.</p>
-{% if owned_count %}<p>방장인 공간 {{ owned_count }}개를 먼저 정리해 주세요. 보관한 공간 {{ archived_count }}개도 포함돼요. 보관 중이면 복구한 다음 다른 계정 구성원에게 방장을 이전하거나 공간을 직접 삭제해 주세요.</p>
+<p>다른 사람과 함께 사용한 공간의 모든 기록과 수정·활동 이력은 '탈퇴한 구성원'으로 남아요. 직접 기록한 메모와 다른 사람이 받은 파일, 별도로 보관한 백업 사본에는 기존 내용이 남을 수 있어요. 탈퇴는 되돌릴 수 없어요.</p>
+{% if owned_count %}<p>관리 중인 공간 {{ owned_count }}개를 먼저 정리해 주세요. 보관한 공간 {{ archived_count }}개도 포함돼요. 보관 중이면 복구한 다음 다른 계정 구성원에게 방장을 이전하거나 공간을 직접 삭제해 주세요.</p>
 {% elif recent %}<form method="post" action="{% url 'account_close' %}">{% csrf_token %}<input type="hidden" name="impact" value="{{ impact }}"><div class="field"><label for="close-confirm">마지막 확인으로 ‘계정 탈퇴’를 입력해 주세요</label><input id="close-confirm" name="confirmation" value="{{ confirmation }}" maxlength="20" autocomplete="off" required></div><button class="button danger">내 계정 영구 탈퇴</button></form>
 {% else %}<p>본인 확인을 위해 로그아웃한 뒤 같은 계정으로 다시 로그인해 주세요. 로그인 후 10분 안에 여기에서 탈퇴할 수 있어요.</p><form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="button secondary">로그아웃하고 다시 로그인</button></form>{% endif %}
 </details></div>

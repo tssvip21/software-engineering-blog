@@ -79,7 +79,7 @@ def save_quick(member, module, form, activity=None):
             if (not cadence.active and activity is None) or cadence.version != data.get("cadence_version"):
                 raise services.Conflict("반복 알림이 바뀌어 저장하지 않았어요. 최신 내용을 먼저 확인해 주세요.")
             if activity is None and not cadences.state(cadence, member.room)["due"]:
-                raise services.Conflict("이미 완료했거나 미룬 알림이에요. 새 활동은 돌봄 기능에서 기록해 주세요.")
+                raise services.Conflict("이미 완료했거나 미룬 알림이에요. 새 기록은 기록 항목에서 남겨 주세요.")
             if activity is None and Activity.objects.filter(room=member.room, module=module, status="active", voided=False, payload___cadence_id=str(cadence.pk)).exists():
                 raise services.Conflict("이미 진행 중인 활동이에요. 오늘 화면에서 끝내 주세요.")
         form.cadence_marker = str(cadence.pk)
@@ -238,7 +238,7 @@ def module_config(request, room_id):
     except services.Conflict as exc:
         return fail_json(exc, 409)
     except (ValueError, TypeError, ValidationError):
-        return fail_json("기능 설정을 확인해 주세요.", 400)
+        return fail_json("항목 설정을 확인해 주세요.", 400)
     except OperationalError:
         return fail_json("지금은 설정을 저장할 수 없어요. 잠시 후 다시 시도해 주세요.", 503)
 

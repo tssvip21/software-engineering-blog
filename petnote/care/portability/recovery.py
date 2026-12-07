@@ -32,7 +32,7 @@ def recover(member, pk, expected):
         raise services.Conflict("다른 요청에서 기록이 바뀌었어요. 최신 상태를 확인해 주세요.")
     if row.status == "active" and Activity.objects.filter(
             room=member.room, author_id=row.author_id, module=row.module, status="active", voided=False).exists():
-        raise services.Conflict("같은 돌봄이 이미 진행 중이에요. 진행 중인 기록을 확인해 주세요.")
+        raise services.Conflict("같은 활동이 이미 진행 중이에요. 진행 중인 기록을 확인해 주세요.")
     revision = row.revisions.order_by("-created_at", "-pk").first()
     occurrence = AutomaticOccurrence.objects.filter(activity=row, rule__room=member.room).first()
     after = revision.after if revision and isinstance(revision.after, dict) else {}
@@ -48,22 +48,22 @@ def recover(member, pk, expected):
             from zoneinfo import ZoneInfo
             day = row.occurred_at.astimezone(ZoneInfo(member.room.timezone)).date()
             if RoutineRun.objects.filter(item__routine__room=member.room, item__module=row.module, date=day).exists():
-                raise services.Conflict("이전 기록의 원래 루틴 회차를 확인할 수 없어 복원할 수 없어요.")
+                raise services.Conflict("이전 기록과 연결된 루틴 일정을 확인할 수 없어 복원할 수 없어요.")
     if anchor:
         try:
             slot = RoutineRun.objects.select_for_update().get(
                 item_id=anchor["item_id"], item__module=row.module, item__routine__room=member.room,
                 date=date.fromisoformat(anchor["date"]))
         except (RoutineRun.DoesNotExist, KeyError, TypeError, ValueError, ValidationError):
-            raise services.Conflict("원래 연결된 루틴 회차를 확인할 수 없어요.") from None
+            raise services.Conflict("원래 연결된 루틴 일정을 확인할 수 없어요.") from None
         if slot.activity_id or slot.skipped_at:
-            raise services.Conflict("해당 루틴 회차가 이미 처리됐어요. 기존 기록을 확인해 주세요.")
+            raise services.Conflict("해당 루틴 일정이 이미 처리됐어요. 기존 기록을 확인해 주세요.")
         slot.activity = row
         slot.save(update_fields=["activity"])
     origin = (row.payload.get("_provenance") or {}).get("source")
     if origin in ("automatic", "confirmed"):
         if not occurrence or occurrence.state != "suppressed" or not anchor:
-            raise services.Conflict("자동 기록의 원래 회차를 확인할 수 없어 복원할 수 없어요.")
+            raise services.Conflict("자동 기록의 원래 일정을 확인할 수 없어 복원할 수 없어요.")
         occurrence.state = "confirmed" if origin == "confirmed" else "generated"
         occurrence.individually_edited = True
         occurrence.save(update_fields=["state", "individually_edited", "updated_at"])

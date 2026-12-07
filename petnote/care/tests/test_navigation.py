@@ -52,7 +52,7 @@ class Markup(HTMLParser):
 
 
 GROUPS = {
-    "care": ("돌봄", (("modules", "기능"), ("routines", "루틴"), ("supplies", "물품"))),
+    "care": ("항목", (("modules", "항목"), ("routines", "루틴"), ("supplies", "물품"))),
     "history": ("기록", (("records", "기록"), ("overview", "통계"))),
     "manage": ("관리", (("members", "구성원"), ("room_settings", "반려동물"), ("preferences", "설정"))),
 }
@@ -104,7 +104,7 @@ class NavigationTests(CareCase):
         self.assertEqual(
             [(link["attrs"].get("href"), link["text"].strip()) for link in links],
             [(reverse(name, args=[self.room.pk]), label) for name, label in (
-                ("today", "오늘"), ("modules", "돌봄"), ("records", "기록"),
+                ("today", "오늘"), ("modules", "항목"), ("records", "기록"),
                 ("members", "관리"), ("navigation", "전체"),
             )],
         )
@@ -154,7 +154,7 @@ class NavigationTests(CareCase):
             with self.subTest(route=route):
                 response, markup = self.page(route, layout="desktop")
                 sidebar = markup.select(tag="aside", id="sidebar")[0]
-                primary = markup.select(tag="nav", parent=sidebar, **{"aria-label": "돌봄 탐색"})[0]
+                primary = markup.select(tag="nav", parent=sidebar, **{"aria-label": "주요 메뉴"})[0]
                 self.assertEqual(
                     [link["attrs"]["href"] for link in markup.select(tag="a", parent=primary)],
                     [reverse(name, args=[self.room.pk]) for name in routes],
@@ -168,7 +168,7 @@ class NavigationTests(CareCase):
                 self.assertNotIn("data-nav-scope", dock["attrs"])
                 self.assertEqual(
                     [link["text"].strip() for link in markup.select(tag="a", parent=dock)],
-                    ["오늘", "기능", "기록", "루틴", "통계"],
+                    ["오늘", "항목", "기록", "루틴", "통계"],
                 )
 
     def test_navigation_hub_exposes_real_links_for_every_destination(self):

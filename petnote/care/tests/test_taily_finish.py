@@ -28,7 +28,7 @@ class OverviewDisclosureTests(TailyCase):
         self.assertContains(response, "<h1>최근 통계</h1>", html=True)
         self.assertContains(response, "오늘 평소와 다르다고")
         self.assertNotContains(response, "data-summary-primary")
-        self.assertContains(response, "<dt>평소 몸무게</dt>", html=True)
+        self.assertContains(response, "<dt>체중 중앙값</dt>", html=True)
         for term in ("MAD", "기울기", "계산 방법과 한계"):
             self.assertNotContains(response, term)
         # Legacy analysis links remain accessible alongside the five integrated views.
@@ -36,10 +36,10 @@ class OverviewDisclosureTests(TailyCase):
             self.assertEqual(self.client.get(item["url"]).status_code, 200)
         cards = response.context["report"]["integrated"]["cards"]
         self.assertEqual([card["key"] for card in cards], ["weight", "balance", "pattern", "condition", "care"])
-        for title in ("몸무게가 변했어요?", "잘 먹고 놀았어요?", "하루 일과가 일정해요?", "평소와 달랐어요?", "어떤 돌봄을 했어요?"):
+        for title in ("체중 변화", "식사·활동", "생활 패턴", "몸 상태", "병원·관리 이력"):
             self.assertContains(response, title)
-        self.assertContains(response, "기능별 상세")
-        self.assertContains(response, "다섯 질문의 근거")
+        self.assertContains(response, "항목별 상세")
+        self.assertContains(response, "항목별 상세 근거")
         self.assertContains(response, 'aria-labelledby="today-observations-title"')
         self.assertContains(response, '오늘 기록은 위 비교에 들어가지 않아요.')
         self.assertContains(response, '<details class="integrated-evidence-section" id="integrated-evidence">')
@@ -72,7 +72,7 @@ class OverviewDisclosureTests(TailyCase):
         self.assertEqual(context["summary_additional"], [])
         self.assertEqual(context["record_count"], 0)
         response = self.client.get(reverse("overview", args=[self.room.pk]))
-        self.assertContains(response, '아직 종합해 비교할 기록이 없어요')
+        self.assertContains(response, '아직 비교할 기록이 없어요')
         cards = response.context["report"]["integrated"]["cards"]
         self.assertEqual(len(cards), 5)
         for card in cards:

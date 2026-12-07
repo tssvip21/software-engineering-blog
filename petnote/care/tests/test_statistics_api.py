@@ -281,8 +281,8 @@ class StatisticsApiTests(CareCase):
         for name, quantity in (("작은 간식", 2), ("큰 간식", 3)):
             self.create("treat", self.end, {"food_name": name, "unit": "piece", "quantity": quantity})
         data = self.stats("treat", start=self.end, end=self.end).json()["data"]
-        offered = {m["label"]: m["value"] for m in data["metrics"] if m["label"].startswith("제공량 합계")}
-        self.assertEqual(offered, {"제공량 합계 · 작은 간식": 2, "제공량 합계 · 큰 간식": 3})
+        offered = {m["label"]: m["value"] for m in data["metrics"] if m["label"].startswith("급여량 합계")}
+        self.assertEqual(offered, {"급여량 합계 · 작은 간식": 2, "급여량 합계 · 큰 간식": 3})
         self.create("water", self.end, {"kind": "measured", "amount": .5, "unit": "l"})
         self.create("water", self.end, {"kind": "measured", "amount": 85})
         water = self.stats("water", start=self.end, end=self.end).json()["data"]

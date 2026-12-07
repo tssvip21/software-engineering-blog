@@ -94,11 +94,11 @@ def report_rows(member, choices, now):
         payload = row.payload
         provenance = payload.get('_provenance') or {}
         if source(row) == 'automatic':
-            status = '자동 기록 · 설정값 · 수행 미확인'
+            status = '자동 기록 · 확인 전'
         elif row.status == 'planned' or payload.get('_entry_kind') == 'schedule':
             status = '예정'
         elif provenance.get('source') == 'confirmed':
-            status = '자동 기록 · 수행 확인'
+            status = '자동 기록 · 직접 확인됨'
         else:
             status = row.get_status_display()
         # Keep form values, dropping UI metadata such as private preset and supply names.
@@ -108,10 +108,10 @@ def report_rows(member, choices, now):
             begin, finish = intervals[row.pk]
             if begin < lower_ts or finish > upper_ts:
                 seconds = min(finish, upper_ts) - max(begin, lower_ts)
-                fields.append(('선택 기간 안의 관찰 시간', duration(seconds, '초').text))
-                fields.append(('원기록 종료', datetime.fromtimestamp(finish, zone).strftime('%Y.%m.%d %H:%M %z')))
+                fields.append(('선택 기간 안의 시간', duration(seconds, '초').text))
+                fields.append(('실제 종료 시각', datetime.fromtimestamp(finish, zone).strftime('%Y.%m.%d %H:%M %z')))
         if row.module == 'walk' and inputs.get('distance') is not None and walk_distance_km(row) is None:
-            fields = [('일부 측정 거리 · 전체 거리 미확인' if label == '이동 거리' else label, value)
+            fields = [('일부 구간 거리 · 전체 거리 미확인' if label == '이동 거리' else label, value)
                       for label, value in fields]
         if row.module in ('meal', 'treat') and payload.get('consumed') in (None, ''):
             fields.append(('실제로 먹은 양', '미기록'))

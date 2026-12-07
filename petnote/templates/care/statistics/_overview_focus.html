@@ -7,9 +7,9 @@
   </aside>
 <div class="g A">
 <article class="card k-weight focus-panel" data-focus="weight"><header><div><h4><a data-analysis-open="weight" href="#analysis-weight">{{ t.weight.title }}</a></h4><p class="q">{{ t.weight.sub }}</p></div><div class="fig"><b>{{ view.cards.weight.value }}<small>{{ view.cards.weight.unit }}</small></b><span>{{ t.weight.say }}</span></div></header>
-      <div class="split weight-body"><div data-source-chart="weight"></div><div class="tbl weight-table"><h3>같이 볼 기록</h3><dl>{% for label,val in t.weight.rows %}<div{% if label == '평소 몸무게' %} class="weight-period-median"{% endif %}><dt>{{ label }}</dt><dd>{{ val }}</dd></div>{% endfor %}</dl></div>
+      <div class="split weight-body"><div data-source-chart="weight"></div><div class="tbl weight-table"><h3>함께 볼 기록</h3><dl>{% for label,val in t.weight.rows %}<div{% if label == '체중 중앙값' %} class="weight-period-median"{% endif %}><dt>{{ label }}</dt><dd>{{ val }}</dd></div>{% endfor %}</dl></div>
       </div>
-      {% if view.weight.graph.dots or view.weight.graph.tracks %}<div class="leg focus-legend weight-legend">{% if view.weight.graph.dots %}<span><i class="sw-weight"></i>몸무게</span>{% endif %}{% for track in view.weight.graph.tracks %}<span><i class="sw-{{ track.key }}"></i>{% if track.key == "intake" %}먹은 양{% else %}움직인 시간{% endif %}</span>{% endfor %}<span class="weight-note">{{ t.weight.legend_boundary }}</span></div>{% endif %}
+      {% if view.weight.graph.dots or view.weight.graph.tracks %}<div class="leg focus-legend weight-legend">{% if view.weight.graph.dots %}<span><i class="sw-weight"></i>체중</span>{% endif %}{% for track in view.weight.graph.tracks %}<span><i class="sw-{{ track.key }}"></i>{% if track.key == "intake" %}섭취량{% else %}활동 시간{% endif %}</span>{% endfor %}<span class="weight-note">{{ t.weight.legend_boundary }}</span></div>{% endif %}
     </article>
 <article class="card k-balance focus-panel" data-focus="balance"><header><div><h4><a data-analysis-open="balance" href="#analysis-balance">{{ t.balance.title }}</a></h4><p class="q">{{ t.balance.sub }}</p></div><div class="fig"><b>{{ t.balance.big }}<small>{{ t.balance.unit }}</small></b><span>{{ t.balance.caption }}</span></div></header>
       <div data-source-chart="balance"></div><p class="foot">{{ t.balance.foot }}</p>
@@ -24,7 +24,7 @@
     </article>
 <article class="card k-care focus-panel" data-focus="care"><header><div><h4><a data-analysis-open="care" href="#analysis-care">{{ t.care.title }}</a></h4><p class="q">{{ t.care.sub }}</p></div><div class="fig"><b>{{ view.cards.care.value }}<small>{{ view.cards.care.unit }}</small></b><span>{{ t.care.caption }}</span></div></header>
       {% if view.care.dots %}<div data-source-chart="care"></div><div class="leg focus-legend">{% for kind,label,count in t.care.legend %}<span><i class="event-{{ kind }}"></i>{{ label }} {{ count }}</span>{% endfor %}</div>
-      {% else %}<p class="focus-empty">이 기간에 남긴 돌봄 기록이 없어요.</p>{% endif %}
+      {% else %}<p class="focus-empty">이 기간에 병원·관리 기록이 없어요.</p>{% endif %}
       {% if t.care.foot %}<p class="foot">{{ t.care.foot }}</p>{% endif %}
     </article>
 </div></div></section>

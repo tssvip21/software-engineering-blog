@@ -17,8 +17,8 @@ from .test_functional import CareCase
 
 END = date(2026, 11, 18)
 KEYS = ("weight", "balance", "pattern", "condition", "care")
-TITLES = ("체중 변화", "생활 균형", "생활 패턴", "몸 상태", "돌봄 변화")
-QUESTIONS = ("몸무게가 변했어요?", "잘 먹고 놀았어요?", "하루 일과가 일정해요?", "평소와 달랐어요?", "어떤 돌봄을 했어요?")
+TITLES = ("체중 변화", "식사·활동", "생활 패턴", "몸 상태", "병원·관리 이력")
+QUESTIONS = ("체중 변화", "식사·활동", "생활 패턴", "몸 상태", "병원·관리 이력")
 
 
 class StatisticsContractTests(CareCase):
@@ -78,9 +78,9 @@ class StatisticsContractTests(CareCase):
         self.assertEqual(cards["weight"]["measurement_date"], "2026-11-18")
         self.assertEqual([n for n in chart["weight"] if n is not None], [5, 5.2, 5.4])
         self.assertIn("11월 6일보다 0.4kg 늘었어요", html)
-        self.assertIn(("두 측정 사이 먹이·급여 확인 섭취", "160"), [(r["label"], r["value"]) for r in cards["weight"]["breakdown"]])
+        self.assertIn(("직전 측정 이후 먹이·급여 섭취량", "160"), [(r["label"], r["value"]) for r in cards["weight"]["breakdown"]])
         self.assertEqual((cards["balance"]["value"], cards["balance"]["change"]), ("40", "구성 변화"))
-        self.assertEqual(chart["balance"], [["먹은 양", [80, 10], [80, 10], 90, "g"], ["시간", [40, 60], [40, 60], 100, "분"]])
+        self.assertEqual(chart["balance"], [["섭취량", [80, 10], [80, 10], 90, "g"], ["시간", [40, 60], [40, 60], 100, "분"]])
         self.assertEqual([n for n in chart["act"] if n is not None], [40] * 4)
         self.assertEqual([n for n in chart["eat"] if n is not None], [90] * 4)
         facts = {r["key"]: r for r in cards["balance"]["chart"]["comparisons"]}
@@ -112,7 +112,7 @@ class StatisticsContractTests(CareCase):
         self.assertEqual(chart["times"], {})
         self.assertEqual(chart["condition"], {})
         self.assertEqual(chart["care"], [])
-        self.assertIn("아직 종합해 비교할 기록이 없어요.", html)
+        self.assertIn("아직 비교할 기록이 없어요.", html)
 
     def test_one_module_zero_consumption_and_missing_amount_remain_different(self):
         self.room.module_settings.exclude(key="meal").update(enabled=False)

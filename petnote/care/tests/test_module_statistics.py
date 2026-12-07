@@ -221,7 +221,7 @@ class StatisticsIntegrationTests(CareCase):
         self.assertEqual(result['latest_weight']['ids'],[str(today.pk)])
         self.assertEqual(result['comparison_end'],services.local_date(self.room)-timedelta(days=1))
         response=self.client.get(reverse('overview',args=[self.room.pk]))
-        for text in ['최근 통계','몸무게가 변했어요?','기능별 상세','+0.4','+5%','평균','기록 보기']:
+        for text in ['최근 통계','체중 변화','항목별 상세','+0.4','+5%','평균','기록 보기']:
             self.assertContains(response,text)
         self.assertNotContains(response,'최근 변화')
         card=next(c for c in response.context['report']['integrated']['cards'] if c['key']=='weight')

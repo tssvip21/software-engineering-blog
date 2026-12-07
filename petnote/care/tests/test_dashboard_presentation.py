@@ -43,13 +43,13 @@ class DashboardValuesTests(CareCase):
         self.make("meal", product=str(self.product.pk), consumed="0", quantity="10")
         tile = self.tile("meal")
         self.assertEqual((tile["value"], tile["unit"], tile["empty"]), ("0", "kcal", False))
-        self.assertIn("먹은 양", tile["caption"])
+        self.assertIn("섭취량", tile["caption"])
 
     def test_offered_energy_has_a_distinct_caption(self):
         self.make("meal", product=str(self.product.pk), quantity="100")
         tile = self.tile("meal")
         self.assertEqual((tile["value"], tile["unit"]), ("380", "kcal"))
-        self.assertIn("준 양 기준 예상", tile["caption"])
+        self.assertIn("급여량 기준 예상", tile["caption"])
 
     def test_mixed_bases_are_not_described_as_actual_consumption(self):
         self.make("meal", product=str(self.product.pk), quantity="100")
@@ -83,7 +83,7 @@ class DashboardValuesTests(CareCase):
         self.make("water", kind="refill", amount="900", unit="ml")
         tile = self.tile("water")
         self.assertEqual((tile["value"], tile["unit"]), ("250", "ml"))
-        self.assertIn("측정", tile["caption"])
+        self.assertIn("마신 물", tile["caption"])
 
     def test_missing_activity_time_is_not_zero_minutes(self):
         self.quick("play", kind="", minutes="")

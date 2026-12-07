@@ -47,7 +47,7 @@ def room_new(request):
             room = register_pet(request, form)
             if room is None:
                 return error(request, "잠시 후 다시 시도해 주세요", "요청이 많아요. 잠시 후 다시 시도해 주세요.", 429)
-            messages.success(request, "반려동물을 등록했어요. 오늘의 돌봄을 남겨 보세요.")
+            messages.success(request, "반려동물을 등록했어요. 첫 기록을 남겨 보세요.")
             return redirect("today", room_id=room.pk)
         except ValidationError as exc:
             add_form_error(form, exc)
@@ -57,7 +57,7 @@ def room_new(request):
             status = 503
     elif request.method == "POST":
         status = 422
-    return render(request, "care/space/new_pet.html", {"form": form, "title": "반려동물 등록", "pet_form": True, "form_action":request.get_full_path(), "submit_label": "돌봄 공간 만들기", "back_url": reverse("home")}, status=status)
+    return render(request, "care/space/new_pet.html", {"form": form, "title": "반려동물 등록", "pet_form": True, "form_action":request.get_full_path(), "submit_label": "등록하기", "back_url": reverse("home")}, status=status)
 
 
 @require_http_methods(["GET", "POST"])
@@ -71,15 +71,15 @@ def module_settings(request, room_id):
             order = load_json(request.POST.get("order", "[]"))
             version = int(request.POST.get("version", "0"))
             services.update_modules(member, enabled, order, version, request.POST.getlist("pinned") if "pin_config" in request.POST else None)
-            messages.success(request, "사용할 기능을 저장했어요.")
+            messages.success(request, "사용할 항목을 저장했어요.")
             return redirect("modules", room_id=room.pk)
         except (ValueError, TypeError, ValidationError) as exc:
-            problem = " ".join(exc.messages) if isinstance(exc, ValidationError) else "선택한 기능을 다시 확인해 주세요."
+            problem = " ".join(exc.messages) if isinstance(exc, ValidationError) else "선택한 항목을 다시 확인해 주세요."
             status = 409 if isinstance(exc, services.Conflict) else 400
     settings_rows = list(room.module_settings.all())
     from care.modules import SELECTABLE_MODULES
     rows = [{"spec": MODULES[s.key], "enabled": s.enabled, "pinned": s.pinned} for s in settings_rows if s.key in SELECTABLE_MODULES]
-    return render(request, "care/module_settings.html", {"title": "기능 설정", "rows": rows, "config_state": config_state(room), "chosen": [r for r in rows if r["enabled"]], "order_json": json.dumps([s.key for s in settings_rows]),
+    return render(request, "care/module_settings.html", {"title": "항목 설정", "rows": rows, "config_state": config_state(room), "chosen": [r for r in rows if r["enabled"]], "order_json": json.dumps([s.key for s in settings_rows]),
                   "problem": problem, "active_tab": "modules", **browse_context(member)}, status=status)
 
 

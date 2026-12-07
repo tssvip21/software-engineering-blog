@@ -34,28 +34,28 @@
   }
   function draw(data) {
     state = data; dirty = false;
-    $('#category-title').textContent = data.title + ' 기능 선택';
+    $('#category-title').textContent = data.title + ' 항목 선택';
     choices.replaceChildren();
-    const legend = document.createElement('legend'); legend.className = 'sr-only'; legend.textContent = '사용할 기능'; choices.append(legend);
+    const legend = document.createElement('legend'); legend.className = 'sr-only'; legend.textContent = '사용할 항목'; choices.append(legend);
     data.items.forEach(item => {
       const label = document.createElement('label'); label.className = 'category-choice';
       const input = document.createElement('input'); input.type = 'checkbox'; input.value = item.key; input.checked = item.selected; input.dataset.categoryChoice = '';
       const text = document.createElement('span'), title = document.createElement('strong'), description = document.createElement('small');
       title.textContent = item.name; description.textContent = item.description; text.append(title, description); label.append(input, text); choices.append(label);
     });
-    $('button[type="submit"]', form).disabled = false; reload.hidden = true; message('고른 기능만 이 분류에 보여요.');
+    $('button[type="submit"]', form).disabled = false; reload.hidden = true; message('선택한 항목만 이 분류에 보여요.');
   }
   async function open(button) {
     if (busy) return;
     category = button.dataset.categoryManage; endpoint = button.dataset.endpoint;
     state = null; dirty = false; const seq = ++generation;
-    $('#category-title').textContent = button.getAttribute('aria-label') || '기능 선택';
+    $('#category-title').textContent = button.getAttribute('aria-label') || '항목 선택';
     choices.replaceChildren(); $('button[type="submit"]', form).disabled = true; reload.hidden = true;
     if (!dialog.open) dialog.showModal();
-    message('기능 목록을 불러오고 있어요.');
+    message('항목 목록을 불러오고 있어요.');
     $('#category-title').tabIndex = -1; $('#category-title').focus();
     try { const data = await call(endpoint); if (seq === generation && dialog.open) draw(data); }
-    catch (error) { if (seq === generation) { message('기능 목록을 불러오지 못했어요. 다시 불러와 주세요.', true); reload.hidden = false; } }
+    catch (error) { if (seq === generation) { message('항목 목록을 불러오지 못했어요. 다시 불러와 주세요.', true); reload.hidden = false; } }
   }
   function close(force = false) {
     if (!dialog?.open || (busy && !force)) return;
@@ -114,7 +114,7 @@
     form.addEventListener('submit', async event => {
       event.preventDefault(); if (busy || !state) return;
       busy = true; const button = $('button[type="submit"]', form); button.disabled = true;
-      const desired = selected(); choices.disabled = true; message('선택한 기능을 적용하고 있어요.');
+      const desired = selected(); choices.disabled = true; message('선택한 항목을 적용하고 있어요.');
       let saved = false;
       try {
         try { await call(endpoint, {version: state.version, selected: desired}); saved = true; }
@@ -125,7 +125,7 @@
           if (!saved) throw error;
         }
         dirty = false;
-        await refresh(); close(true); finishMessage('선택한 기능을 적용했어요.');
+        await refresh(); close(true); finishMessage('선택한 항목을 적용했어요.');
       } catch (error) {
         if (saved) { close(true); finishMessage(error.message); }
         else { message(error.status === 409 ? error.message : error.name === 'AbortError' || error.message === 'Failed to fetch' ? '저장됐는지 확인하지 못했어요. 연결을 확인한 뒤 다시 적용해 주세요.' : error.message, true); reload.hidden = false; }

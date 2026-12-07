@@ -14,7 +14,7 @@ from care.services.presets import visible_presets
 
 class AutomationRuleForm(forms.Form):
     enabled = forms.BooleanField(label="이 루틴 항목을 자동으로 기록", required=False)
-    preset = forms.ModelChoiceField(label="반복할 저장 설정", queryset=RecordPreset.objects.none(), required=False)
+    preset = forms.ModelChoiceField(label="반복할 프리셋", queryset=RecordPreset.objects.none(), required=False)
     version = forms.IntegerField(required=False, widget=forms.HiddenInput)
 
     def __init__(self, *args, member, item, rule=None, **kwargs):
@@ -29,7 +29,7 @@ class AutomationRuleForm(forms.Form):
     def clean(self):
         cleaned = super().clean()
         if cleaned.get("enabled") and not cleaned.get("preset"):
-            self.add_error("preset", "반복할 저장 설정을 선택해 주세요.")
+            self.add_error("preset", "반복할 프리셋을 선택해 주세요.")
         return cleaned
 
 
@@ -40,7 +40,7 @@ class AutomaticBulkCorrectionForm(forms.Form):
     new_value = forms.CharField(label="바꿀 값")
     include_modified = forms.BooleanField(label="이미 따로 고쳤거나 직접 확인한 기록도 포함", required=False)
     update_future = forms.BooleanField(label="앞으로 남길 자동 기록도 이 값으로 바꾸기", required=False,
-                                      help_text="다른 루틴의 저장 설정은 바뀌지 않아요.")
+                                      help_text="다른 루틴의 프리셋은 바뀌지 않아요.")
     reason = forms.CharField(label="수정 이유", max_length=300, initial="자동 기록 값 바로잡기")
     request_token = forms.UUIDField(widget=forms.HiddenInput, initial=uuid.uuid4)
 

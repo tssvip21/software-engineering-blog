@@ -30,7 +30,7 @@ class OverviewBoardTests(CareCase):
         row = view["condition"]["rows"][0]
         self.assertEqual([c["state"] for c in row["cells"]], ["unknown"] * 5 + ["conflict", "unknown"])
         self.assertEqual(view["cards"]["condition"]["value"], "1")
-        self.assertEqual(view["balance"]["groups"][0]["title"], "제공량")
+        self.assertEqual(view["balance"]["groups"][0]["title"], "급여량")
         self.assertFalse(view["weight"]["graph"]["tracks"])
 
     def test_zero_baseline_keeps_minutes_and_scoped_observations(self):
@@ -55,7 +55,7 @@ class OverviewBoardTests(CareCase):
     def test_single_measurement_explains_why_a_change_cannot_be_compared(self):
         url = reverse("overview", args=[self.room.pk])
         period = {"days": 7, "end": self.end}
-        self.assertContains(self.client.get(url, period), "아직 종합해 비교할 기록이 없어요.")
+        self.assertContains(self.client.get(url, period), "아직 비교할 기록이 없어요.")
         self.add_record("weight", 1, weight="8.0", unit="kg")
         response = self.client.get(url, period)
         self.assertContains(response, "기록은 있지만 아직 변화를 비교하기 어려워요.")

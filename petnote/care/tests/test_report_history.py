@@ -104,7 +104,7 @@ class ReportHistoryTests(CareCase):
         self.assertEqual(result["bcs_card"]["score"], 4)
         self.assertEqual(len(result["weight_interval"]["notes"]), 2)
         card = result["integrated"]["cards"][0]
-        self.assertTrue(any(part["label"] == "두 측정 사이 겹침을 뺀 활동" for part in card["breakdown"]))
+        self.assertTrue(any(part["label"] == "직전 측정 이후 활동 시간" for part in card["breakdown"]))
 
     def test_recent_measurements_with_no_scores_skip_older_unscored_weights(self):
         for offset in range(40, 80):
@@ -119,7 +119,7 @@ class ReportHistoryTests(CareCase):
         self.assertLessEqual(loaded, 5)
         self.assertEqual(report["bcs_card"]["score"], 4)
         integrated_weight = report["integrated"]["cards"][0]
-        score = next(row for row in integrated_weight["breakdown"] if row["label"] == "직접 평가한 체형")
+        score = next(row for row in integrated_weight["breakdown"] if row["label"] == "체형 점수(BCS)")
         self.assertEqual(score["value"], "4")
         self.assertIn("평가자 없음", score["change"])
 
