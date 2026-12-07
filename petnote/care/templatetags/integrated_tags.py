@@ -4,8 +4,9 @@ from collections import OrderedDict
 from django import template
 
 from care.modules import MODULES
-from care.reporting.statistics_data import integrated_module_details
+from care.presentation.evidence import evidence_view
 from care.reporting.overview_charts import day, display, number
+from care.reporting.statistics_data import integrated_module_details
 
 register = template.Library()
 
@@ -67,6 +68,7 @@ def integrated_board(report):
         card['events'] = [{**event, 'url': next((source_urls.get(ident) for ident in event.get('ids') or [] if source_urls.get(ident)), '')}
                           for event in chart.get('events') or []]
         card['state_label'] = {'ready': '기록 확인', 'partial': '일부 기록', 'insufficient': '자료 부족', 'unchanged': '비슷한 흐름'}.get(card['state'], '기록 확인')
+        card['simple'] = evidence_view(card, report)
         cards.append(card)
     return {'cards': cards}
 

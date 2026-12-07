@@ -642,7 +642,7 @@ def timing_card(ctx):
     changed = [f for f in facts if f["comparable"] and f["direction"] != "unchanged"]
     spread_changed = [f for f in facts if f["comparable"] and f["spread_change"] != "unchanged"]
     if changed:
-        summary = " · ".join(f["label"].replace(" 첫 기록", "") + (" 늦어짐" if f["direction"] == "later" else "빨라짐") for f in changed[:2]) + "."
+        summary = " · ".join(f["label"].replace(" 첫 기록", "") + (" 늦어짐" if f["direction"] == "later" else " 빨라짐") for f in changed[:2]) + "."
         lead, state, change = changed[0], "ready" if all(f["sufficient"] for f in changed) else "partial", "시간대 이동"
     elif spread_changed:
         lead, state, change = spread_changed[0], "partial", "시각 편차 변화"

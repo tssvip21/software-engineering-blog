@@ -59,7 +59,7 @@ class OverviewBoardTests(CareCase):
         self.add_record("weight", 1, weight="8.0", unit="kg")
         response = self.client.get(url, period)
         self.assertContains(response, "기록은 있지만 아직 변화를 비교하기 어려워요.")
-        self.assertContains(response, "비교할 기록값이 부족해요")
+        self.assertContains(response, "아직 한 번만 쟀어요")
 
     def test_measured_change_links_to_its_card_and_stable_measurements_are_identified(self):
         self.add_record("weight", 7, weight="8.0", unit="kg")
@@ -69,6 +69,10 @@ class OverviewBoardTests(CareCase):
         response = self.client.get(url, period)
         self.assertContains(response, 'href="#analysis-weight" data-analysis-open="weight"')
         self.assertContains(response, "0.2 kg")
+        evidence = response.content.decode().split('id="integrated-evidence"', 1)[1].split('id="module-details"', 1)[0]
+        self.assertIn("지난번보다 200g 늘었어요", evidence)
+        for jargon in ("두 측정 사이", "겹침을 뺀", "확인 섭취", "실측 체중", "단위·기준"):
+            self.assertNotIn(jargon, evidence)
         recent.payload["weight"] = "8.0"
         recent.save(update_fields=["payload"])
         response = self.client.get(url, period)

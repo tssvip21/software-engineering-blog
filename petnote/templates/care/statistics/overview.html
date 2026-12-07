@@ -1,13 +1,13 @@
 {% extends 'care/base.html' %}
 {% load static care_tags integrated_tags %}
-{% block stylesheets %}{{ block.super }}<link rel="stylesheet" href="{% static 'care/integrated.css' %}?v=20261202"><script src="{% static 'care/integrated.js' %}?v=20261130-focus-1" defer></script><link rel="stylesheet" href="{% static 'care/overview-board.css' %}?v=20261202-compact-weight-2"><script src="{% static 'care/overview-a-source.js' %}" defer></script>{% endblock %}
+{% block stylesheets %}{{ block.super }}<link rel="stylesheet" href="{% static 'care/integrated.css' %}?v=20261207-evidence-simple-2"><script src="{% static 'care/integrated.js' %}?v=20261130-focus-1" defer></script><link rel="stylesheet" href="{% static 'care/overview-board.css' %}?v=20261207-plain-1"><script src="{% static 'care/overview-a-source.js' %}" defer></script>{% endblock %}
 {% block content %}
 {% integrated_module_details report room as module_details %}
 <div class="integrated-report" data-integrated-report data-report-design="1">
   {% include 'care/statistics/_overview_focus.html' %}
   {% integrated_board report as detail_board %}
   <details class="integrated-evidence-section" id="integrated-evidence">
-    <summary>다섯 항목의 근거 <span>계산에 사용한 기록과 비교 범위</span>{% icon 'down' %}</summary>
+    <summary>다섯 질문의 근거 <span>숫자가 나온 기록</span>{% icon 'down' %}</summary>
     <div class="integrated-evidence-list">{% for card in detail_board.cards %}<section id="analysis-{{ card.key }}" class="integrated-evidence-card" data-analysis-detail="{{ card.key }}" aria-labelledby="analysis-title-{{ card.key }}">{% include 'care/statistics/_integrated_evidence.html' %}</section>{% endfor %}{% if report.today_observations %}<section class="integrated-evidence-card integrated-today-observations" aria-labelledby="today-observations-title"><header class="integrated-evidence-heading"><h3 id="today-observations-title">오늘 평소와 다르다고 남긴 기록</h3><span>통계 기간 밖</span></header><p class="integrated-evidence-note">오늘 기록은 위 비교에 들어가지 않아요.</p><div class="integrated-source-list">{% for item in report.today_observations %}<a href="{{ item.url }}"><time>{{ item.date|date:'m.d H:i' }}</time><span>{{ item.text }}</span><b aria-hidden="true">↗</b></a>{% endfor %}</div></section>{% endif %}</div>
   </details>
   <details class="integrated-modules overview-module-disclosure" id="module-details">

@@ -439,3 +439,48 @@ body:has(.integrated-report) .demo-banner {padding-top:4px;padding-bottom:4px;fo
   .design-1 .card-pattern .integrated-card-link,.design-1 .card-condition .integrated-card-link,.design-1 .card-care .integrated-card-link {padding-top:8px}
 }
 @media (prefers-reduced-motion:reduce) {.integrated-card {transition:none}}
+
+/* Evidence cards: one plain answer, one small table, details folded. */
+.integrated-evidence-card .integrated-evidence-heading {justify-content:flex-start;gap:10px;margin-bottom:4px}
+.ev-chip {font-size:12px;font-weight:600;border-radius:99px;padding:2px 10px;background:#f1f3f2;color:var(--report-muted)}
+.ev-chip-ready,.ev-chip-unchanged {background:#e4f6eb;color:#1d7a49}
+.ev-go {margin-left:auto;font-size:13px;color:var(--report-muted)}
+.ev-big {display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin:8px 0 12px}
+.ev-big strong {font:700 22px var(--num);color:var(--report-ink)}
+.ev-big span,.ev-say {font-size:15px;line-height:1.55}
+.ev-say {margin:8px 0 12px}
+.ev-period {font-size:13px;color:var(--report-muted);margin:-4px 0 10px}
+.ev-table {border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums;min-width:min(100%,360px)}
+.ev-table th,.ev-table td {padding:8px 16px 8px 0;border-bottom:1px solid #edf0ed;text-align:left;white-space:nowrap}
+.ev-table thead th {font-size:13px;font-weight:500;color:var(--report-muted)}
+.ev-table tbody th {font-weight:500;color:var(--report-muted);white-space:normal}
+.ev-table td {font-weight:600}
+.ev-table td.ev-now {color:#1d7a49}
+.ev-table td.ev-change {font-weight:500;color:var(--report-muted);font-size:13px}
+.ev-context {display:flex;flex-wrap:wrap;gap:4px 14px;margin:12px 0 0;padding:9px 12px;background:#f4f6f4;border-radius:10px;font-size:14px}
+.ev-context span {color:var(--report-muted)}
+.ev-context b {font-weight:600}
+.ev-tip {margin:12px 0 0;padding:9px 12px;background:#fff6e5;color:#7a5418;border-radius:10px;font-size:14px}
+.ev-note {font-size:13px;color:var(--report-muted);margin:10px 0 0}
+.ev-happenings {margin:14px 0 0}
+.ev-happenings h4 {font-size:14px;font-weight:600;margin-bottom:4px}
+.ev-happenings li,.ev-records li a {display:flex;gap:12px;padding:6px 0;border-bottom:1px solid #edf0ed;font-size:14px}
+.ev-happenings time,.ev-records time {flex:none;width:64px;color:var(--report-muted);font-variant-numeric:tabular-nums}
+.ev-records,.ev-reference {margin-top:10px}
+.ev-records>summary,.ev-reference>summary {cursor:pointer;font-size:14px;color:var(--report-muted);padding:6px 0}
+.ev-records li a span {flex:1}
+.ev-records li a b {font-weight:600;font-variant-numeric:tabular-nums}
+.ev-auto {margin-left:6px;font-size:11px;color:#9a6b2f;background:#f8efe2;border-radius:4px;padding:0 5px}
+.integrated-evidence-card .ev-reference {padding:0;border:0;display:block}
+.ev-reference>p,.ev-reference>a {font-size:13px;margin-top:4px;display:block}
+@media (max-width:700px) {
+  .ev-big strong {font-size:20px}
+  .ev-table th,.ev-table td {padding-right:10px}
+}
+.ev-big>span {color:var(--report-muted)}
+.ev-big strong+span {color:var(--report-ink)}
+.ev-more>summary {cursor:pointer;font-size:13px;color:var(--report-muted);padding:8px 0 0}
+.ev-more .ev-table thead {display:none}
+.integrated-evidence-card .table-scroll {border:0;border-radius:0;background:none;margin-top:4px}
+.integrated-evidence-card .ev-table {width:auto}
+.integrated-evidence-card .ev-table thead th {background:none}

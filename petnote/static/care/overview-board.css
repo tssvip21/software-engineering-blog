@@ -132,3 +132,7 @@ h1,h2,h3,p{margin:0}
 }
 }
 .overview-module-disclosure>summary{cursor:pointer}.overview-module-disclosure>summary svg{width:16px;vertical-align:middle}.overview-module-disclosure[open]>summary svg{transform:rotate(180deg)}
+/* Question titles are longer: keep the figure on the right and let captions wrap. */
+.card header>div:first-child{flex:1 1 0;min-width:0}
+.card header>.fig{flex:none;max-width:52%}
+.card .fig span{white-space:normal}

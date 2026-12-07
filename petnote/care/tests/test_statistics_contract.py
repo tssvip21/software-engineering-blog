@@ -18,6 +18,7 @@ from .test_functional import CareCase
 END = date(2026, 11, 18)
 KEYS = ("weight", "balance", "pattern", "condition", "care")
 TITLES = ("체중 변화", "생활 균형", "생활 패턴", "몸 상태", "돌봄 변화")
+QUESTIONS = ("몸무게가 변했어요?", "잘 먹고 놀았어요?", "하루 일과가 일정해요?", "평소와 달랐어요?", "어떤 돌봄을 했어요?")
 
 
 class StatisticsContractTests(CareCase):
@@ -65,7 +66,7 @@ class StatisticsContractTests(CareCase):
         chart = json.loads(match.group(1))
         self.assertEqual([row["key"] for row in result["cards"]], list(KEYS))
         self.assertEqual([row["title"] for row in result["cards"]], list(TITLES))
-        for key, title in zip(KEYS, TITLES):
+        for key, title in zip(KEYS, QUESTIONS):
             self.assertIn(f'data-focus="{key}"', html)
             self.assertIn(title, html)
         return {row["key"]: row for row in result["cards"]}, chart, result, html
@@ -76,7 +77,7 @@ class StatisticsContractTests(CareCase):
         self.assertEqual((cards["weight"]["value"], cards["weight"]["change"]), ("5.4", "+0.2 kg"))
         self.assertEqual(cards["weight"]["measurement_date"], "2026-11-18")
         self.assertEqual([n for n in chart["weight"] if n is not None], [5, 5.2, 5.4])
-        self.assertIn("그래프 첫 측정 대비 +0.4 kg (11.06)", html)
+        self.assertIn("11월 6일보다 0.4kg 늘었어요", html)
         self.assertIn(("두 측정 사이 먹이·급여 확인 섭취", "160"), [(r["label"], r["value"]) for r in cards["weight"]["breakdown"]])
         self.assertEqual((cards["balance"]["value"], cards["balance"]["change"]), ("40", "구성 변화"))
         self.assertEqual(chart["balance"], [["먹은 양", [80, 10], [80, 10], 90, "g"], ["시간", [40, 60], [40, 60], 100, "분"]])
@@ -202,7 +203,7 @@ class StatisticsContractTests(CareCase):
         self.assertEqual(chart["times"]["급여"], [495] * 9)
         self.assertTrue(any(r["value"] == "보류" for r in cards["pattern"]["breakdown"]))
         self.assertEqual(result["advice"], [])
-        self.assertIn("하루 두 번 이상의 실제 급여 시각이 필요해요", html)
+        self.assertIn("하루에 두 번 이상 밥 준 시각을 남기면 볼 수 있어요.", html)
 
     def test_multiple_pets_and_households_cannot_mix_report_or_evidence(self):
         self.post_record("weight", 18, weight="5.4")
