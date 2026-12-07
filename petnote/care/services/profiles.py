@@ -3,7 +3,6 @@ import uuid
 from zoneinfo import ZoneInfo
 
 from django import forms
-from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.utils import timezone
@@ -11,6 +10,7 @@ from django.utils import timezone
 from care import services
 from care.forms import TIMEZONES, DateInput, PetClassificationForm
 from care.models import ActionReceipt, Room
+from care.services.accounts import lock_user
 from care.services.idempotency import form_fingerprint
 
 PET_FIELDS=('name','species','breed_key','subspecies','sex','birth_date','maturity','size','size_origin')
@@ -74,7 +74,7 @@ class SpacePreferencesForm(forms.Form):
 @transaction.atomic
 def register_pet_with_result(request, form):
     """Serialize registrations for one account, including a retry after a lost response."""
-    user = get_user_model().objects.select_for_update().get(pk=request.user.pk)
+    user = lock_user(request.user)
     token = form.cleaned_data.get("request_token")
     if token:
         digest = form_fingerprint(form, compact=False)

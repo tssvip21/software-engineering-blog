@@ -85,6 +85,7 @@ def record_detail(request, room_id, activity_id):
     activity = get_object_or_404(Activity.objects.select_related("author", "performer", "routine_run__item__routine"), pk=activity_id, room=room)
     services.require_module(member, activity.module)
     record_card(activity, member)
+    activity.can_recover = activity.voided and services.can_edit_record(member, activity)
     from care.reporting.display_values import rounded_originals
     activity.exact_numeric_values = rounded_originals(activity.module,activity.shared_payload)
     from care.inventory.supplies import hidden_stock_names, revision_visible

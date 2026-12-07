@@ -219,7 +219,9 @@ def _cancel_activity_locked(member, activity_id, version, reason):
         mark_suppressed(activity)
     if activity.module == "inventory" or payload.get("_stock"):
         validate_inventory(member.room, viewer=member, repairing_id=repairing_id)
+    from care.portability.recovery import cancellation_slot
+    slot = cancellation_slot(activity)
     RoutineRun.objects.filter(activity=activity).update(activity=None, skipped_at=None, skip_note="")
-    ActivityRevision.objects.create(activity=activity, actor=member, before=before, after=activity_snapshot(activity), reason=activity.void_reason)
+    ActivityRevision.objects.create(activity=activity, actor=member, before=before, after={**activity_snapshot(activity), "recovery_slot": slot}, reason=activity.void_reason)
     bump(member.room, member, "activity.cancelled", {"activity_id": str(activity.pk)})
     return activity

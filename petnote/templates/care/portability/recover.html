@@ -1,0 +1,6 @@
+{% if activity.can_recover %}<details class="panel"><summary>취소한 기록 복원</summary>
+<p>같은 기록을 되살리고 통계와 재고, 연결했던 루틴 회차를 다시 반영해요. 이미 처리한 회차는 복원할 수 없어요.</p>
+<form method="post" action="{% url 'record_recover' room.pk activity.pk %}">{% csrf_token %}
+<input type="hidden" name="version" value="{{ activity.version }}">
+<label><input type="checkbox" name="confirm" value="yes" required> 이 기록을 복원해요.</label>
+<button class="button secondary" type="submit">기록 복원</button></form></details>{% endif %}

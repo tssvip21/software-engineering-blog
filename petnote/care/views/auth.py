@@ -17,6 +17,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from care.models import GoogleAccount
 from care.services import guest_identity, merge_guest_memberships, rate_limit
+from care.services.accounts import lock_user
 
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 
@@ -100,12 +101,18 @@ def google_callback(request):
             raise ValueError("Invalid authorized party")
         previous_guest = guest_identity(request)
         with transaction.atomic():
-            user = account_for_claims(claims)
+            user = lock_user(account_for_claims(claims))
             merge_guest_memberships(previous_guest, user)
-        login(request, user, backend="django.contrib.auth.backends.ModelBackend")
-        request.session.pop("guest_identity", None)
+            login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+            request.session["account_verified_at"] = time.time()
+            request.session.pop("guest_identity", None)
+            # Closure locks the same user before removing their persisted sessions.
+            request.session.save()
         messages.success(request, "로그인했어요.")
         return redirect(reverse("home") + "#spaces")
+    except PermissionDenied:
+        return render(request, "care/error.html", {"title": "계정 상태가 바뀌었어요",
+            "detail": "로그인을 완료하지 못했어요. 처음 화면에서 계정 상태를 확인해 주세요."}, status=409)
     except (ValueError, KeyError, TypeError):
         return render(request, "care/error.html", {"title": "로그인하지 못했어요", "detail": "연결을 확인하고 다시 로그인해 주세요. 계속 안 되면 운영자에게 알려 주세요."}, status=400)
 
@@ -130,5 +137,6 @@ def demo_login(request):
         return render(request, "care/error.html", {"title": "시연 데이터를 준비해 주세요", "detail": "로컬 실행 스크립트를 --demo 옵션으로 다시 실행해 주세요."}, status=503)
     logout(request)
     login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+    request.session["account_verified_at"] = time.time()
     messages.info(request, "시연 계정으로 들어왔어요.")
     return redirect(reverse("home") + "#spaces")

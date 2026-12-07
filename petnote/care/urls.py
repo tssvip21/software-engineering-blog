@@ -17,8 +17,13 @@ from care.views import (
     workspace,
 )
 from care.views import dashboard as care_views
+from care.views.vet_report import vet_report
 
 urlpatterns = [
+    path("", include("care.crosspet_urls")),
+    path("account/", include("care.account_urls")),
+    path("", include("care.portability.urls")),
+    path("rooms/<uuid:room_id>/vet-report/", vet_report, name="vet_report"),
     path("api/v1/", include("care.api.urls")),
     path("internal/automatic-records/", scheduled.automatic_records, name="scheduled_automatic_records"),
     path("rooms/<uuid:room_id>/automatic-records/", automation.automation_settings, name="automation_settings"),

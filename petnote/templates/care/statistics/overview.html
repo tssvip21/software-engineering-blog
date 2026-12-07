@@ -15,6 +15,7 @@
     <header class="integrated-modules-heading"><div class="integrated-module-controls"><button type="button" data-modules-toggle>모두 펼치기</button></div></header>
     <div class="integrated-module-list">{% for module_detail in module_details %}{% include 'care/statistics/_integrated_module.html' %}{% empty %}<p class="integrated-no-modules">사용 중인 돌봄 기능이 없어요. <a href="{% url 'modules' room.id %}">기능 선택하기</a></p>{% endfor %}</div>
   </details>
+  {% if user.is_authenticated and not public_demo %}<p><a class="quiet-link" href="{% url 'vet_report' room.pk %}">진료 참고 보고서 만들기</a></p>{% endif %}
 </div>
 <dialog class="integrated-dialog" id="integrated-dialog" aria-labelledby="integrated-dialog-title"><div class="integrated-dialog-header"><h2 id="integrated-dialog-title">기록 근거</h2><button type="button" data-integrated-close aria-label="기록 근거 닫기">{% icon 'close' %}</button></div><div class="integrated-dialog-body" data-integrated-dialog-body></div></dialog>
 {% endblock %}

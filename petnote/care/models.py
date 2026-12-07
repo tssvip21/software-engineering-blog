@@ -39,6 +39,7 @@ class Room(models.Model):
 
 class Membership(models.Model):
     notices_enabled = models.BooleanField(default=True)
+    muted_notice_types = models.JSONField(default=list, blank=True)
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     room = models.ForeignKey(Room, on_delete=models.CASCADE, related_name="members")
     user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT)

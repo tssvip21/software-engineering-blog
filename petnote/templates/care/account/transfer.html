@@ -1,0 +1,10 @@
+{% extends 'care/base.html' %}
+{% block content %}
+<div class="page-heading"><h1>방장 이전</h1><a class="quiet-link" href="{% url 'members' room.id %}">구성원으로 돌아가기</a></div>
+<section class="form-panel"><h2>{{ room.name }} · {{ target.display_name }}에게 방장 이전</h2>
+<p>이 구성원이 초대, 권한 변경, 공간 보관과 영구 삭제를 관리해요. 나는 관리자로 남아요. 기존 초대 링크는 모두 중단돼요.</p>
+{% if problem %}<p class="notice" role="alert">{{ problem }}</p>{% endif %}
+<form method="post">{% csrf_token %}<input type="hidden" name="revision" value="{{ room.revision }}">
+<div class="field"><label for="transfer-confirm">확인 문구 · {{ room.name }} 이전</label><input id="transfer-confirm" name="confirmation" value="{{ confirmation }}" maxlength="45" required autocomplete="off"></div>
+<button class="button danger">이 구성원에게 방장 이전</button></form></section>
+{% endblock %}

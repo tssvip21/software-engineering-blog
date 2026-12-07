@@ -1,0 +1,18 @@
+{% load static %}
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>펫노트 진료 참고 기록 {{ start|date:'Y-m-d' }}_{{ end|date:'Y-m-d' }}</title>
+<link rel="stylesheet" href="{% static 'care/fonts/pretendard.css' %}"><link rel="stylesheet" href="{% static 'care/vet-report.css' %}">
+<script src="{% static 'care/vet-report.js' %}" defer></script></head><body><main>
+<nav aria-label="보고서 도구"><a href="{% url 'vet_report' room.pk %}?{{ request.GET.urlencode }}&amp;edit=1">항목 다시 선택</a><button type="button" data-report-print>인쇄 또는 PDF 저장</button></nav>
+<h1>진료 참고 기록</h1><p>보호자가 펫노트에 남긴 돌봄 기록입니다. 선택 기간의 기록 시각순으로 정리했습니다.</p>
+<p><strong>{{ room.name }}</strong> · {{ room.get_species_display }}{% if room.birth_date %} · 생년월일 {{ room.birth_date|date:'Y.m.d' }}{% endif %}{% if room.sex %} · {{ room.get_sex_display }}{% endif %}</p>
+<p>작성 기준 {{ now|date:'Y.m.d H:i O' }} · {{ room.timezone }} · 기록 {{ rows|length }}건</p>
+{% if weight_selected %}<section><h2>최근 실측 체중</h2>
+{% for when,kg in weights %}{{ when|date:'Y.m.d H:i O' }} · {{ kg }} kg{% if not forloop.last %} → {% endif %}{% empty %}기간 안에 실측 체중이 없습니다.{% endfor %}
+{% if weight_change != None %} (변화 {{ weight_change }} kg){% endif %}</section>{% endif %}
+<table><colgroup><col class="when"><col></colgroup><thead><tr><th colspan="2">{{ room.name }} · {{ start|date:'Y.m.d' }} ~ {{ end|date:'Y.m.d' }} · {{ room.timezone }}</th></tr>
+<tr><th scope="col">기록 시각 · 활동</th><th scope="col">입력한 내용</th></tr></thead><tbody>
+{% for row in rows %}<tr><td><time>{{ row.when|date:'Y.m.d H:i O' }}</time><br><strong>{{ row.module }}</strong><br>{{ row.status }}{% if row.scheduled %}<br>예정 시각 기준{% endif %}<a class="original" href="{% url 'record_detail' room.pk row.pk %}">원기록 열기</a></td>
+<td>{% for label,value in row.fields %}<div><span>{{ label }}</span> {{ value }}</div>{% empty %}세부 값 미기록{% endfor %}{% if row.note %}<p class="note">메모 · {{ row.note }}</p>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="2">선택한 기간과 활동에 해당하는 기록이 없습니다.</td></tr>{% endfor %}
+</tbody></table></main></body></html>

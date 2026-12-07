@@ -1,4 +1,5 @@
 {% extends 'care/base.html' %}{% block content %}
 <div class="page-heading"><div><p class="eyebrow">{{ room.name }}</p><h1>{{ title }}</h1></div><a class="quiet-link" href="{% url 'today' room.id %}">오늘로 돌아가기</a></div>
 <section class="settings-standalone">{% include 'care/records/_input_form.html' %}</section>
+{% if preferences_form and user.is_authenticated and not public_demo %}<p><a class="quiet-link" href="{% url 'data_portability' room.pk %}">기록 내보내기 및 공간 백업</a></p>{% endif %}
 {% endblock %}

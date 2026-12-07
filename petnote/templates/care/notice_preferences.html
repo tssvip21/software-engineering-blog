@@ -1,0 +1,9 @@
+{% extends 'care/base.html' %}{% load static %}
+{% block stylesheets %}{{ block.super }}<link rel="stylesheet" href="{% static 'care/crosspet.css' %}">{% endblock %}
+{% block content %}
+<header class="page-heading"><div><p class="eyebrow">{{ room.name }}</p><h1>내 알림 설정</h1></div><a href="{% url 'today' room.pk %}" class="quiet-link">오늘로 돌아가기</a></header>
+<section class="settings-standalone notice-choice-form"><p>이 공간의 내 오늘 화면과 모든 공간 요약에 적용돼요. 전체 알림을 꺼도 아래에서 선택한 종류는 기억해요.</p>
+<form method="post">{% csrf_token %}{{ form.previous }}{{ form.non_field_errors }}{{ form.previous.errors }}
+<p><label>{{ form.enabled }} {{ form.enabled.label }}</label></p><fieldset><legend>{{ form.types.label }}</legend>{{ form.types.errors }}{{ form.types }}</fieldset>
+<div class="row-actions"><button class="button primary">설정 저장</button>{% if stale %}<a href="{% url 'notice_preferences' room.pk %}">최신 설정 다시 열기</a>{% endif %}</div></form></section>
+{% endblock %}

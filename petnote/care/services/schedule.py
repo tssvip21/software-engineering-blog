@@ -1,6 +1,7 @@
 """Explicit schedule opportunities and personal notices, not inferred care compliance."""
 from collections import defaultdict
 from datetime import datetime, time, timedelta
+from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
 from django.core.exceptions import ValidationError
@@ -13,6 +14,7 @@ from care import services
 from care.models import Activity, NoticeDismissal, RoutineRun, RoutineVersion
 from care.modules import MODULES, RETIRED_MODULES
 from care.services import cadences
+from care.services.notice_preferences import selection
 from care.services.common import scheduled_instant
 
 
@@ -181,7 +183,7 @@ def assigned_notices(member, entries):
         seen.add(routine_id)
         yield {"key": f"routine:{routine_id}:{row['at'].isoformat()}", "stage": "due", "title": row["name"],
                "due": row["date"], "timing": f"{row['at']:%H:%M} 담당 일정 · 완료 기록 없음", "module": row["module"],
-               "resource_type": "routine", "resource_id": routine_id, "url": reverse("routines", args=[member.room_id]),
+               "resource_type": "routine", "resource_id": routine_id, "url": reverse("routines", args=[member.room_id]) + "#item-" + row["item_id"],
                "kind": "내 담당 루틴"}
 
 
@@ -204,32 +206,40 @@ def stock_notices(member):
             yield {"key": f"stock:{item['id']}:{start['id']}", "stage": "low", "title": item["name"],
                    "due": timezone.localdate(start["date"], ZoneInfo(member.room.timezone)), "timing": timing,
                    "module": "inventory", "resource_type": "stock", "resource_id": start["id"],
-                   "url": reverse("supplies", args=[member.room_id]) + "?tab=stock", "kind": "재고 안내"}
+                   "url": reverse("supplies", args=[member.room_id]) + "?tab=stock#stock-" + item["id"], "kind": "재고 안내"}
 
 
-def notices(member,*,include_dismissed=False, entries=None):
+def notices(member,*,include_dismissed=False, entries=None, only_type=None):
     """In-app heads-up only. Closing does not complete, snooze, or delete a schedule."""
     if not member.active or not member.notices_enabled:
         return []
+    enabled = set(selection(member))
+    if only_type is not None:
+        enabled.intersection_update([only_type])
+    if not enabled:
+        return []
     today=services.local_date(member.room)
-    if entries is None:
-        entries = opportunities(member, today, today, include_links=False)
-    rows = list(assigned_notices(member, entries))
-    rows.extend(stock_notices(member))
-    for state in cadences.schedule(member):
+    rows = []
+    if "routine" in enabled:
+        if entries is None:
+            entries = opportunities(member, today, today, include_links=False)
+        rows.extend(assigned_notices(member, entries))
+    if "stock" in enabled:
+        rows.extend(stock_notices(member))
+    for state in cadences.schedule(member) if "cadence" in enabled else ():
         due=state['next_due'];delta=(due-today).days
         stage=notice_stage(delta)
         if stage is None:continue
         c=state['cadence'];key=f'cadence:{c.pk}:{c.version}:{due.isoformat()}'
         rows.append({'key':key,'stage':stage,'title':c.title,'due':due,'timing':relative_date(due,today),
-                     'module':c.module,'resource_id':c.pk,'resource_type':'cadence','url':reverse('cadence_list',args=[member.room_id]),'kind':'완료 후 간격 알림'})
+                     'module':c.module,'resource_id':c.pk,'resource_type':'cadence','url':reverse('cadence_list',args=[member.room_id]) + '#cadence-' + str(c.pk),'kind':'완료 후 간격 알림'})
     allowed=services.visible_modules(member)
     from care.inventory.supplies import filter_rows
     zone = ZoneInfo(member.room.timezone)
     upper = datetime.combine(today + timedelta(days=8), time.min, zone)
     planned = Activity.objects.filter(room=member.room, module__in=allowed, status="planned",
                                       voided=False, occurred_at__lt=upper).only("id", "room_id", "module", "payload", "note", "created_at", "occurred_at", "version")
-    for record in filter_rows(member, planned):
+    for record in filter_rows(member, planned) if "record" in enabled else ():
         due=record.occurred_at.astimezone(zone).date();stage=notice_stage((due-today).days)
         if stage is None:continue
         key=f'planned:{record.pk}:{record.version}:{due.isoformat()}'
@@ -237,6 +247,10 @@ def notices(member,*,include_dismissed=False, entries=None):
                      'due':due,'timing':relative_date(due,today),'module':record.module,
                      'resource_type':'record','resource_id':record.pk,
                      'url':reverse('record_detail',args=[member.room_id,record.pk]),'kind':'등록한 예정 기록'})
+    for row in rows:
+        row['target_url'] = row['url']
+        destination = reverse('open_notice', args=[member.room_id, row['resource_type'], row['resource_id']])
+        row['url'] = destination + '?' + urlencode({'key': row['key'], 'stage': row['stage']})
     rows.sort(key=lambda r:(r['due'],r['title']))
     if include_dismissed:return rows
     if not rows:

@@ -7,8 +7,8 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.shortcuts import get_object_or_404
 from django.db import transaction
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
 from care.models import (
@@ -23,6 +23,7 @@ from care.models import (
     Routine,
 )
 from care.services.access import fresh_member, guest_identity, require_owner
+from care.services.accounts import lock_user
 from care.services.common import Conflict, bump
 
 
@@ -68,9 +69,10 @@ def get_invitation(token, lock=False, *, allow_exhausted=False):
 
 @transaction.atomic
 def join_room(request, token, name):
+    user = lock_user(request.user) if request.user.is_authenticated else None
     invite = get_invitation(token, lock=True, allow_exhausted=True)
-    if request.user.is_authenticated:
-        identity = {"user": request.user}
+    if user is not None:
+        identity = {"user": user}
     else:
         key = guest_identity(request) or uuid.uuid4()
         identity = {"guest_key": key, "user": None}
@@ -154,7 +156,7 @@ def leave_room(member):
         raise PermissionDenied()
     member = fresh_member(member)
     if member.role == "owner":
-        raise ValidationError("방장은 공간을 나갈 수 없어요. 더 쓰지 않으면 공간 관리에서 보관해 주세요.")
+        raise ValidationError("방장은 공간을 나가기 전에 다른 계정 구성원에게 방장을 이전해 주세요.")
     member.active = False
     member.role = "guest"
     member.save(update_fields=["active", "role"])
@@ -165,6 +167,7 @@ def leave_room(member):
 def merge_guest_memberships(guest_key, user):
     if not guest_key:
         return
+    user = lock_user(user)
     guests = Membership.objects.filter(guest_key=guest_key, user__isnull=True)
     room_ids = list(guests.values_list("room_id", flat=True))
     # Stable room order also serializes two account links into the same space.

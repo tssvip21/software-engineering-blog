@@ -1,0 +1,18 @@
+* { box-sizing: border-box; }
+body { margin: 0; color: #212b29; background: white; font: 1rem/1.55 Pretendard, "Malgun Gothic", sans-serif; }
+main { max-width: 54rem; margin: auto; padding: 1rem clamp(.75rem, 3vw, 2rem) 3rem; overflow-wrap: anywhere; }
+h1 { margin-bottom: .35rem; } h2 { font-size: 1.12em; }
+nav { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: space-between; }
+a { color: #225e53; } button { font: inherit; padding: .5rem .8rem; cursor: pointer; }
+table { width: 100%; border-collapse: collapse; table-layout: fixed; margin-top: 1rem; }
+th, td { vertical-align: top; padding: .55rem; border-bottom: 1px solid #abb6b3; text-align: left; }
+col.when { width: 32%; } thead { background: #f0f5f3; }
+td span { color: #4c5c58; } .original { display: block; } .note { white-space: pre-wrap; }
+@page { size: A4; margin: 16mm 14mm; }
+@media print {
+  body { font-size: 10pt; line-height: 1.4; color: black; }
+  main { max-width: none; padding: 0; }
+  nav, .original { display: none; }
+  thead { display: table-header-group; } tr { break-inside: avoid; }
+  th, td { padding: 2mm; } section { break-inside: avoid; }
+}

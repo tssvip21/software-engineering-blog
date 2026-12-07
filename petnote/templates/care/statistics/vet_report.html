@@ -1,0 +1,14 @@
+{% extends 'care/base.html' %}
+{% block content %}
+<div class="page-heading"><div><p class="eyebrow">{{ room.name }}</p><h1>진료 참고 보고서</h1></div></div>
+<p>진료에 가져갈 보호자의 관측 기록을 골라 주세요. 공간의 날짜를 기준으로 최대 366일, 500건까지 한 번에 출력할 수 있어요.</p>
+<form method="get" class="settings-standalone">
+  <input type="hidden" name="preview" value="1">
+  {% if form.errors %}<div class="form-errors" role="alert">{{ form.errors }}</div>{% endif %}
+  <div class="record-filter-grid"><div class="field">{{ form.start.label_tag }} {{ form.start }}</div><div class="field">{{ form.end.label_tag }} {{ form.end }}</div></div>
+  <fieldset><legend>{{ form.modules.label }}</legend>{{ form.modules }}</fieldset>
+  <p><label>{{ form.notes }} {{ form.notes.label }}</label></p>
+  <p>선택한 활동의 입력 내용이 표시돼요. 공유하기 전 이름이나 연락처 등 직접 입력한 내용을 미리보기에서 확인해 주세요.</p>
+  <div class="row-actions"><button class="button primary">보고서 미리보기</button><a class="quiet-link" href="{% url 'overview' room.pk %}">최근 통계로 돌아가기</a></div>
+</form>
+{% endblock %}

@@ -159,7 +159,7 @@ def _candidate(versions, day, now):
     for index, version in enumerate(versions):
         snap = version.snapshot
         schedule = snap.get("schedule", {})
-        if not snap.get("enabled") or not schedule.get("active"):
+        if snap.get("restored_history") or not snap.get("enabled") or not schedule.get("active"):
             continue
         if day.isoformat() < schedule["start_date"] or (schedule.get("end_date") and day.isoformat() > schedule["end_date"]):
             continue

@@ -35,6 +35,7 @@
       <div class="spaces-actions">
         {% if not public_demo %}<a href="{% url 'join' %}">초대로 참여</a>{% endif %}
         {% if user.is_authenticated %}
+          {% if memberships %}<a href="{% url 'crosspet_today' %}">모든 공간의 오늘</a>{% endif %}
           {% if not public_demo %}<a class="space-add" href="{% url 'room_new' %}">반려동물 등록</a>{% endif %}
           <script src="{% static 'care/session-requests.js' %}" defer></script><form data-sign-out method="post" action="{% url 'logout' %}">{% csrf_token %}<button>로그아웃</button></form>
         {% endif %}

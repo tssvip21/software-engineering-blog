@@ -15,7 +15,7 @@ def layout_template(request):
 
 
 def site_context(request):
-    memberships = request_memberships(request) if hasattr(request, "session") else []
+    memberships = request_memberships(request) if hasattr(request, "session") and not getattr(request, "crosspet_summary", False) else []
     room = getattr(request, "care_room", None)
     member = getattr(request, "care_member", None)
     if room and all(m.room_id != room.pk for m in memberships) and member:
