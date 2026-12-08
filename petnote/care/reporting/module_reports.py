@@ -109,15 +109,19 @@ def daily_numeric(rows,extractor,tz,*,reducer='sum'):
 
 
 def sleep_series(rows,tz,lower,upper,now):
-    intervals=defaultdict(list);ids=defaultdict(set);missing=[]
+    intervals=defaultdict(list);ids=defaultdict(set);missing=[];missing_dates=[];legacy_missing=0
     for row in rows:
         if row.payload.get('_entry_kind')=='schedule':continue
         interval = completed_interval(row, now)
         if interval is None:
             # Unmeasured legacy rests have no known end. Keep their quality
             # count while excluding them from dates, minutes and record IDs.
-            if value(row.payload.get('minutes')) != 0:
+            if value(row.payload.get('minutes')) != 0 and row.occurred_at < upper:
                 missing.append(str(row.pk))
+                if row.occurred_at < lower:
+                    legacy_missing += 1
+                else:
+                    missing_dates.append(row.occurred_at.astimezone(tz).date())
             continue
         begin, finish = interval
         begin=max(begin,lower.timestamp());finish=min(finish,upper.timestamp())
@@ -129,7 +133,7 @@ def sleep_series(rows,tz,lower,upper,now):
             if b>a:intervals[day].append((a,b));ids[day].add(str(row.pk))
             day+=timedelta(days=1)
     return {'points':[{'date':d,'value':union_seconds(values)/60,'ids':sorted(ids[d]),'count':len(ids[d])} for d,values in sorted(intervals.items())],
-            'partial_days':[],'missing_ids':missing,'record_days':set(intervals)}
+            'partial_days':[],'missing_ids':missing,'missing_dates':missing_dates,'legacy_missing_records':legacy_missing,'record_days':set(intervals)}
 
 
 def metric(definition,series,p,root):
@@ -168,7 +172,7 @@ def metric(definition,series,p,root):
             'aggregation':definition.aggregation,'show_total':definition.module not in ('weight','environment') and definition.aggregation=='mean','before':before,'recent':recent,'change':change,'note':note.strip(),
             'low_sample':low_sample,'has_any':bool(chosen),'values':[{**p,'text':text(p['value']),'recent':p['date']>=start} for p in reversed(chosen)],
             'evidence_url':root+'?'+urlencode({'module':definition.module,'state':'done','start':previous_start.isoformat(),'end':end.isoformat()}),
-            'quality':{'missing_records':sum(previous_start<=d<=previous_end or start<=d<=end for d in series['missing_dates']) if 'missing_dates' in series else len(series['missing_ids']),'partial_days':before['partial_days']+recent['partial_days']},
+            'quality':{'missing_records':series.get('legacy_missing_records',0)+sum(previous_start<=d<=previous_end or start<=d<=end for d in series['missing_dates']) if 'missing_dates' in series else len(series['missing_ids']),'partial_days':before['partial_days']+recent['partial_days']},
             'definition':definition}
 
 

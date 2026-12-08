@@ -97,6 +97,8 @@ class CalendarReportTests(CareCase):
         self.assertNotIn("2026-11-13", [v["date"].isoformat() for v in meal["values"]])
         water = next(c for c in report["counts"] if c["module"] == "water")
         self.assertEqual((water["before"], water["recent"], water["has_data"]), (0, 0, False))
+        self.assertEqual(report["integrated"]["coverage"]["records"], 2)
+        self.assertEqual(report["integrated"]["coverage"]["automatic_records"], 0)
 
     def balance(self):
         return next(c for c in build_report(self.owner, 7, end=self.END)["integrated"]["cards"] if c["key"] == "balance")
@@ -160,6 +162,21 @@ class StatisticsModeTests(CareCase):
         self.assertEqual(month["previous_start"], date(2027, 1, 1))
 
 
+    def test_historical_calendar_link_keeps_comparison(self):
+        self.client.force_login(self.owner_user)
+        url = reverse("statistics", args=[self.room.pk, "meal"])
+        with patch("django.utils.timezone.now", return_value=datetime(2026, 12, 8, 12, tzinfo=TZ)):
+            query = {"start": "2026-11-16", "end": "2026-11-18", "mode": 7}
+            response = self.client.get(url, query)
+            self.assertEqual(response.status_code, 200)
+            report = response.context["report"]
+            self.assertEqual((report["previous_start"], report["previous_end"]),
+                             (date(2026, 11, 9), date(2026, 11, 11)))
+            self.assertIsNotNone(response.context["comparison"])
+            response = self.client.get(url, {**query, "mode": "9" * 5000})
+            self.assertEqual(response.status_code, 200)
+
+
 class RecordDayGroupTests(CareCase):
     def test_category_list_groups_by_day_with_whole_day_totals(self):
         tz = TZ
@@ -206,3 +223,44 @@ class DailyGridTests(CareCase):
         pattern = card_grid(grid, "pattern", report)
         self.assertEqual(pattern["rows"][0]["cells"][-1]["text"], "08:00")
         self.assertIsNone(card_grid(grid, "care", report))
+
+    def test_sleep_grid_merges_intervals_and_splits_midnight(self):
+        from care.reporting.daily_grid import recent_days
+        end = date(2026, 12, 7)
+        before = end - timedelta(days=1)
+        with patch("django.utils.timezone.now", return_value=datetime(2026, 12, 8, 12, tzinfo=TZ)):
+            for start, finish, minutes in (
+                (datetime.combine(before, time(23, 30), TZ), datetime.combine(end, time(1, 30), TZ), 120),
+                (datetime.combine(end, time(1), TZ), datetime.combine(end, time(2), TZ), 60),
+            ):
+                Activity.objects.create(room=self.room, author=self.owner, module="sleep", status="done",
+                                        occurred_at=start, ended_at=finish, payload={"minutes": minutes})
+            grid = recent_days(self.owner, end)
+        self.assertEqual(grid["rows"]["rest_min"]["values"], {before: "30", end: "120"})
+
+    def test_first_record_excludes_scheduled_time(self):
+        from care.reporting.daily_grid import recent_days
+        end = date(2026, 12, 7)
+        with patch("django.utils.timezone.now", return_value=datetime(2026, 12, 8, 12, tzinfo=TZ)):
+            for hour, basis in ((6, "scheduled"), (10, "actual")):
+                Activity.objects.create(room=self.room, author=self.owner, module="meal", status="done",
+                    occurred_at=datetime.combine(end, time(hour), TZ),
+                    payload={"quantity": 30, "unit": "g", "_provenance": {"source": "observed", "time_basis": basis}})
+            grid = recent_days(self.owner, end)
+        self.assertEqual(grid["rows"]["first_meal"]["values"][end], "10:00")
+
+    def test_grid_includes_interval_crossing_first_day_and_merges_activity(self):
+        from care.reporting.daily_grid import recent_days
+        end = date(2026, 12, 7)
+        first = end - timedelta(days=13)
+        with patch("django.utils.timezone.now", return_value=datetime(2026, 12, 8, 12, tzinfo=TZ)):
+            for module, start, finish, minutes in (
+                ("sleep", datetime.combine(first - timedelta(days=1), time(23, 30), TZ), datetime.combine(first, time(1), TZ), 90),
+                ("walk", datetime.combine(end, time(8), TZ), datetime.combine(end, time(9), TZ), 60),
+                ("play", datetime.combine(end, time(8, 30), TZ), datetime.combine(end, time(9, 30), TZ), 60),
+            ):
+                Activity.objects.create(room=self.room, author=self.owner, module=module, status="done",
+                                        occurred_at=start, ended_at=finish, payload={"minutes": minutes})
+            grid = recent_days(self.owner, end)
+        self.assertEqual(grid["rows"]["rest_min"]["values"], {first: "60"})
+        self.assertEqual(grid["rows"]["activity_min"]["values"], {end: "90"})

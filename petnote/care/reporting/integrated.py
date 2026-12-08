@@ -128,7 +128,7 @@ class Context:
         self.rows = rows
         self.local_dates = {id(row): row.occurred_at.astimezone(self.tz).date() for row in rows}
         self.actual = [a for a in rows if source(a) == "observed"]
-        self.window = [a for a in rows if self.previous_start <= self.day(a) <= self.end]
+        self.window = [a for a in rows if self.in_periods(self.day(a))]
         self.actual_window = [a for a in self.window if source(a) == "observed"]
         self.by_id = {str(a.pk): a for a in rows}
         self.root = reverse("records", args=[self.room.pk])
@@ -285,26 +285,29 @@ def rows_fact(ctx, key, label, unit, rows, extractor, *, family, modules, basis=
                      missing=missing, advice=advice)
 
 
-def interval_fact(ctx, rows, key, label, *, family="activity"):
+def interval_points(rows, tz, lower, upper, now, *, in_periods=None):
+    """Split observed intervals by local date and merge overlaps."""
     intervals, ids, scopes = defaultdict(list), defaultdict(set), defaultdict(set)
     partial_days = set()
     missing = 0
     for a in rows:
         if a.payload.get("_entry_kind") == "schedule":
             continue
-        interval = completed_interval(a, ctx.now)
-        if not actual_time(a, ctx.tz) or interval is None:
-            missing += 1
-            partial_days.add(ctx.day(a))
+        interval = completed_interval(a, now)
+        if not actual_time(a, tz) or interval is None:
+            day = a.occurred_at.astimezone(tz).date()
+            if lower <= a.occurred_at < upper and (in_periods is None or in_periods(day)):
+                missing += 1
+                partial_days.add(day)
             continue
         begin, finish = interval
-        begin, finish = max(begin, ctx.lower.timestamp()), min(finish, ctx.upper.timestamp())
+        begin, finish = max(begin, lower.timestamp()), min(finish, upper.timestamp())
         if finish <= begin:
             continue
-        day = datetime.fromtimestamp(begin, ctx.tz).date()
-        while datetime.combine(day, time.min, ctx.tz).timestamp() < finish:
-            left = datetime.combine(day, time.min, ctx.tz).timestamp()
-            right = datetime.combine(day + timedelta(days=1), time.min, ctx.tz).timestamp()
+        day = datetime.fromtimestamp(begin, tz).date()
+        while datetime.combine(day, time.min, tz).timestamp() < finish:
+            left = datetime.combine(day, time.min, tz).timestamp()
+            right = datetime.combine(day + timedelta(days=1), time.min, tz).timestamp()
             astart, aend = max(begin, left), min(finish, right)
             if aend > astart:
                 intervals[day].append((astart, aend))
@@ -312,7 +315,13 @@ def interval_fact(ctx, rows, key, label, *, family="activity"):
                 scopes[day].add(a.module)
             day += timedelta(days=1)
     points = [{"date": d, "value": union_seconds(parts) / 60, "ids": sorted(ids[d]),
-               "scope": scopes[d], "sources": {"observed"}} for d, parts in sorted(intervals.items()) if d not in partial_days]
+               "scope": scopes[d], "sources": {"observed"}} for d, parts in sorted(intervals.items())
+              if d not in partial_days and (in_periods is None or in_periods(d))]
+    return points, missing
+
+
+def interval_fact(ctx, rows, key, label, *, family="activity"):
+    points, missing = interval_points(rows, ctx.tz, ctx.lower, ctx.upper, ctx.now, in_periods=ctx.in_periods)
     return make_fact(ctx, key, label, "분", points, family=family, modules={a.module for a in rows}, missing=missing)
 
 

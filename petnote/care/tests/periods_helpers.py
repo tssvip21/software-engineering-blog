@@ -23,4 +23,3 @@ class RollingPeriods:
         patcher = patch("care.reporting.periods.period", rolling)
         patcher.start()
         self.addCleanup(patcher.stop)
-

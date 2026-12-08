@@ -9,6 +9,7 @@ from datetime import datetime, time, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
+from django.db.models import Q
 from django.utils import timezone
 
 from care import services
@@ -25,17 +26,10 @@ CARD_ROWS = {
 }
 
 
-def _number(raw):
-    try:
-        n = Decimal(str(raw))
-    except (ArithmeticError, ValueError, TypeError):
-        return None
-    return n if n.is_finite() else None
-
-
 def recent_days(member, end, days=14):
     from care.inventory.supplies import filter_rows
-    from .module_reports import eligible, mass_amount, weight_kg
+    from .integrated import actual_time, interval_points
+    from .module_reports import eligible, mass_amount, value, weight_kg
     from .observations import measured_water_ml
 
     room = member.room
@@ -46,7 +40,11 @@ def recent_days(member, end, days=14):
     lower = datetime.combine(first, time.min, tz)
     upper = datetime.combine(end + timedelta(days=1), time.min, tz)
     query = Activity.objects.filter(room=room, module__in=allowed, voided=False, status="done",
-                                    occurred_at__gte=lower, occurred_at__lt=upper)
+                                    occurred_at__lt=upper).filter(
+        Q(occurred_at__gte=lower)
+        | Q(module__in=("walk", "play", "training"), occurred_at__gte=lower - timedelta(days=1))
+        | Q(module="sleep", occurred_at__gte=lower - timedelta(days=3))
+    )
     rows = filter_rows(member, eligible(list(query), room.pk, allowed, now))
     rows = [a for a in rows if (a.payload.get("_provenance") or {}).get("source") != "automatic"]
 
@@ -56,7 +54,8 @@ def recent_days(member, end, days=14):
     labels = {}
     for a in rows:
         day = a.occurred_at.astimezone(tz).date()
-        key = None
+        if not first <= day <= end:
+            continue
         if a.module == "weight":
             kg = weight_kg(a)
             if kg is not None:
@@ -76,13 +75,8 @@ def recent_days(member, end, days=14):
             if ml is not None:
                 sums["water_ml"][day] += ml
                 seen["water_ml"].add(day)
-        if a.module in ("walk", "play", "training", "sleep"):
-            minutes = _number(a.payload.get("minutes"))
-            if minutes is not None:
-                key = "rest_min" if a.module == "sleep" else "activity_min"
-                sums[key][day] += minutes
-                seen[key].add(day)
-        if a.module in CLOCK_MODULES:
+        if (a.module in CLOCK_MODULES and actual_time(a, tz)
+                and (a.module != "sleep" or value(a.payload.get("minutes")) is not None)):
             local = a.occurred_at.astimezone(tz)
             first_times[a.module].setdefault(day, local.strftime("%H:%M"))
         if a.module in CONDITION_MODULES and a.payload.get("condition") in ("usual", "different"):
@@ -92,6 +86,13 @@ def recent_days(member, end, days=14):
             field = "category" if a.module == "observation" else "kind"
             labels["cond:" + a.module + ":" + str(category)] = str(choices.get(field, {}).get(category, category))
             states["cond:" + a.module + ":" + str(category)][day].add(a.payload["condition"])
+
+    # Use the same observed-interval calculation as the comparison cards.
+    for key, modules in (("activity_min", ("walk", "play", "training")), ("rest_min", ("sleep",))):
+        points, _ = interval_points([a for a in rows if a.module in modules], tz, lower, upper, now)
+        for point in points:
+            sums[key][point["date"]] = point["value"]
+            seen[key].add(point["date"])
 
     dates = [first + timedelta(days=i) for i in range(days)]
     table = OrderedDict()

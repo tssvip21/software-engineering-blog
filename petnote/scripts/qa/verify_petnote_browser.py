@@ -344,7 +344,7 @@ def check_history(page, root, saved, passed):
     for category, sample in [("nutrition", "water"), ("activity", "walk"), ("wellbeing", "toilet"), ("living", "expense")]:
         go(page, root + "records/")
         page.locator(f'.record-categories [data-category="{category}"]').click()
-        expect(page.locator(".category-record-list")).to_contain_text("확인 메모 " + sample)
+        expect(page.locator(".category-record-list").filter(has_text="확인 메모 " + sample)).to_have_count(1)
         passed(category + " 분류에서 기록 찾기")
     go(page, root + "records/")
     page.locator("#record-query").fill("확인 메모 walk")

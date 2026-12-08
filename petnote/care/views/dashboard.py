@@ -143,10 +143,11 @@ def statistics(request,room_id,module):
     submitted={'start':request.GET.get('start'),'end':request.GET.get('end')} if 'start' in request.GET or 'end' in request.GET else None
     form=StatsFilterForm(submitted,initial=initial);chosen=initial if submitted is None else form.cleaned_data if form.is_valid() else {}
     stats=get_statistics(room,module,chosen['start'],chosen['end'],member=member) if chosen else None
-    matching=[p.mode for p in choices if chosen and chosen['start']==p.start and chosen['end']==p.end]
-    asked=request.GET.get('mode')
-    # Week and month can cover the same days (e.g. the 1st on a Monday); the link says which one.
-    mode=int(asked) if asked and asked.isdigit() and int(asked) in matching else (matching[0] if matching else None)
+    candidates = [calendar_periods.period(n, chosen['end'], today_date) for n, _ in calendar_periods.CHOICES] if chosen and chosen['end'] < today_date else []
+    matching = [p.mode for p in candidates if chosen['start'] == p.start and chosen['end'] == p.end]
+    asked = {"7": 7, "30": 30, "90": 90}.get(request.GET.get('mode'))
+    # Historical links retain their chosen calendar range and comparison mode.
+    mode = asked if asked in matching else (matching[0] if matching else None)
     report=module_reports.build_report(member,mode,end=chosen.get('end'),module=module,card_only=True) if mode and chosen['end']<today_date else None
     card=next((c for c in report['module_cards'] if c['key']==schedule.logical_module(module)),None) if report else None
     custom_weight = None
@@ -154,7 +155,7 @@ def statistics(request,room_id,module):
         custom_weight = module_reports.build_report(member, end=chosen['end'], module='weight',
                                                     weight_start=chosen['start'], card_only=True)
     periods=[{'label':p.current_name,'url':'?start='+p.start.isoformat()+'&end='+p.end.isoformat()+'&mode='+str(p.mode),
-              'selected':p.mode==mode} for p in choices]
+              'selected':bool(chosen and p.mode==mode and chosen['start']==p.start and chosen['end']==p.end)} for p in choices]
     return render(request,'care/statistics/statistics.html',{'title':MODULES[module].name+' 통계','active_tab':'overview','spec':MODULES[module],
         'stats':stats,'form':form,'periods':periods,'report':report,'comparison':card,'custom_weight':custom_weight})
 
