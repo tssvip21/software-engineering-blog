@@ -16,9 +16,10 @@ from care.reporting.integrated import clock_center, clock_distance
 from care.reporting.module_reports import build_report
 
 from .test_functional import CareCase
+from care.tests.periods_helpers import RollingPeriods
 
 
-class StatisticsApiTests(CareCase):
+class StatisticsApiTests(RollingPeriods, CareCase):
     end = date(2026, 11, 18)
 
     def stats(self, module=None, **query):

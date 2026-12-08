@@ -32,6 +32,7 @@ from care.services.organization import browse_context
 from care.views.interactions import config_state
 
 from .test_functional import CareCase
+from care.tests.periods_helpers import RollingPeriods
 
 END = date(2026, 11, 8)
 TZ = ZoneInfo('Asia/Seoul')
@@ -206,7 +207,7 @@ class ModuleLifecycleTests(CareCase):
         old.refresh_from_db();self.assertFalse(old.voided)
 
 
-class StatisticsIntegrationTests(CareCase):
+class StatisticsIntegrationTests(RollingPeriods, CareCase):
     def make_at(self,key,ago,**changes):
         when=timezone.localtime().replace(hour=0,minute=0,second=0,microsecond=0)-timedelta(days=ago)
         return self.make(key,occurred_at=when.strftime('%Y-%m-%dT%H:%M:%S'),**changes)

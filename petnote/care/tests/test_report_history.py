@@ -10,9 +10,10 @@ from care.models import Activity, Product
 from care.reporting.module_reports import build_report
 
 from .test_functional import CareCase
+from care.tests.periods_helpers import RollingPeriods
 
 
-class ReportHistoryTests(CareCase):
+class ReportHistoryTests(RollingPeriods, CareCase):
     def setUp(self):
         super().setUp()
         self.end = services.local_date(self.room)-timedelta(days=1)
@@ -104,7 +105,7 @@ class ReportHistoryTests(CareCase):
         self.assertEqual(result["bcs_card"]["score"], 4)
         self.assertEqual(len(result["weight_interval"]["notes"]), 2)
         card = result["integrated"]["cards"][0]
-        self.assertTrue(any(part["label"] == "직전 측정 이후 활동 시간" for part in card["breakdown"]))
+        self.assertTrue(any(part["label"] == "지난 측정 이후 활동 시간" for part in card["breakdown"]))
 
     def test_recent_measurements_with_no_scores_skip_older_unscored_weights(self):
         for offset in range(40, 80):

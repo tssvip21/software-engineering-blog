@@ -5,6 +5,7 @@ function render(){
  const data=JSON.parse(node.textContent),N=data.days.length,boundary=data.days.indexOf(data.start);
  const wt=data.weight,eat=data.eat,act=data.act,times=data.times,cond=data.condition,care=data.care;
  const sx=(i,w,p=8)=>p+i*(w-2*p)/Math.max(1,N-1),stamp=d=>d.slice(5).replace('-','.');
+ const fmt=v=>{if(v===null||!Number.isFinite(v))return '—';if(Number.isInteger(v))return String(v);let p=1;while(p<6&&v!==0&&+v.toFixed(p)===0)p++;return String(+v.toFixed(p));};
  const escapeText=text=>String(text).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 function weightSvg(w,h){ // 체중 선 + 섭취·활동 막대
   const values=wt.filter(Number.isFinite),lo=Math.min(...values),hi=Math.max(...values),pad=Math.max((hi-lo)*.12,.03);
@@ -23,17 +24,17 @@ function weightSvg(w,h){ // 체중 선 + 섭취·활동 막대
     if(last!==null)s+=`<line x1="${sx(last,w)}" y1="${y(wt[last])}" x2="${sx(i,w)}" y2="${y(v)}" stroke="currentColor" stroke-width="2.5" ${i-last>1?'stroke-dasharray="3 3"':''}/>`;
     last=i;});
   if(last!==null)s+=`<circle cx="${sx(last,w)}" cy="${y(wt[last])}" r="5" fill="currentColor" stroke="var(--bg)" stroke-width="2"/>`;
-  [[0,'start'],[boundary,'middle'],[N-1,'end']].forEach(([i,a])=>s+=`<text x="${sx(i,w)}" y="${h-2}" text-anchor="${a}">${stamp(data.days[i])}</text>`);
+  [[0,'start'],[boundary,'middle'],[N-1,'end']].filter(([i],k)=>!(k===1&&(i===0||i===N-1))&&!(k===2&&i===0)).forEach(([i,a])=>s+=`<text x="${sx(i,w)}" y="${h-2}" text-anchor="${a}">${stamp(data.days[i])}</text>`);
   return `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="체중 추이와 날짜별 섭취량, 활동 시간">${s}</svg>`;
 }
 function balanceSvg(w){ // 이전과 최근의 구성: 먹는 양(g), 쓰는 시간(분)
   const rows=data.balance;
   let s='',y=6;const fills=['var(--mid)','currentColor'];
   rows.forEach(([name,prev,rec,max,u])=>{s+=`<text x="0" y="${y+10}" opacity=".85" font-weight="600">${escapeText(name)} (${escapeText(u)})</text>`;y+=16;
-    [['이전',prev],['최근',rec]].forEach(([lab,parts])=>{let x=40;s+=`<text x="0" y="${y+11}">${lab}</text>`;
-      parts.forEach((v,k)=>{if(v===null)return;const bw=v/max*(w-80);s+=`<rect x="${x}" y="${y}" width="${Math.max(bw-2,2)}" height="14" rx="3" fill="${fills[k]}" fill-opacity="${k?.35:1}"/>`;x+=bw});
-      s+=`<text x="${w}" y="${y+11}" text-anchor="end">${parts.map(p=>p===null?'—':p).join(' · ')}</text>`;y+=20});y+=8});
-  return `<svg viewBox="0 0 ${w} ${y}" aria-label="이전과 최근의 식사·간식, 활동·휴식 구성">${s}</svg>`;
+    [[(data.names||[])[0]||'이전',prev],[(data.names||[])[1]||'최근',rec]].forEach(([lab,parts])=>{let x=56;s+=`<text x="0" y="${y+11}">${lab}</text>`;
+      parts.forEach((v,k)=>{if(v===null)return;const bw=v/max*(w-96);s+=`<rect x="${x}" y="${y}" width="${Math.max(bw-2,2)}" height="14" rx="3" fill="${fills[k]}" fill-opacity="${k?.35:1}"/>`;x+=bw});
+      s+=`<text x="${w}" y="${y+11}" text-anchor="end">${parts.map(fmt).join(' · ')}</text>`;y+=20});y+=8});
+  return `<svg viewBox="0 0 ${w} ${y}" aria-label="두 기간의 식사·간식, 활동·휴식 구성">${s}</svg>`;
 }
 function patternSvg(w){ // 24시간 위에 항목별 첫 기록 시각, 퍼짐이 규칙성
   const rows=Object.entries(times),rh=22,x=m=>48+m/1440*(w-56);let s='';
@@ -59,7 +60,7 @@ function careSvg(w){ // 주요 이력 및 전후 비교
   if(data.marker && data.window){
     const i=dates.indexOf(data.marker),ex=at(i),left=at(Math.max(0,i-data.window)),right=at(Math.min(dates.length-1,i+data.window));
     s+=`<rect x="${left}" y="34" width="${ex-left}" height="22" rx="4" fill="currentColor" fill-opacity=".06"/><rect x="${ex}" y="34" width="${right-ex}" height="22" rx="4" fill="#E0884F" fill-opacity=".14"/><text x="${Math.max(42,Math.min(w-48,ex))-4}" y="49" text-anchor="end">전 ${data.window}일</text><text x="${Math.max(42,Math.min(w-48,ex))+6}" y="49">후 ${data.window}일</text>`;}
-  [[0,'start'],[dates.length-1,'end']].forEach(([i,a])=>s+=`<text x="${at(i)}" y="72" text-anchor="${a}">${stamp(dates[i])}</text>`);s+='</g>';
+  [[0,'start'],[dates.length-1,'end']].filter(([i],k)=>k===0||i!==0).forEach(([i,a])=>s+=`<text x="${at(i)}" y="72" text-anchor="${a}">${stamp(dates[i])}</text>`);s+='</g>';
   return `<svg viewBox="0 0 ${w} ${76+offset}" aria-label="관리 전후 변화">${s}</svg>`;
 }
 

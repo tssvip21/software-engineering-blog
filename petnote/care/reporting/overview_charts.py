@@ -21,11 +21,13 @@ def number(value):
         return None
 
 
-def display(value):
+def display(value, places=1):
     result = number(value)
     if result is None:
         return '—'
-    return f'{result:,.2f}'.rstrip('0').rstrip('.') if result % 1 else f'{result:,.0f}'
+    if result and abs(result) < 0.1 ** places:
+        places = min(12, max(places, -int(f'{abs(result):e}'.split('e')[1])))
+    return f'{result:,.{places}f}'.rstrip('0').rstrip('.') if result % 1 else f'{result:,.0f}'
 
 
 def day(value):
@@ -72,11 +74,11 @@ def weight_view(card, balance, report):
         pad = max((hi - lo) * .12, .025)
         lo, hi = max(0, lo - pad), hi + pad
         for n in (lo, (lo + hi) / 2, hi):
-            graph["ticks"].append({"y": round(82 - (n-lo)/(hi-lo)*72, 2), "label": display(n)})
+            graph["ticks"].append({"y": round(82 - (n-lo)/(hi-lo)*72, 2), "label": display(n, 2)})
         prev, last_date = None, start
         for p in points:
             date, n = day(p["date"]), p["value"]
-            dot = {"x": px(date), "y": round(82 - (n-lo)/(hi-lo)*72, 2), "title": f'{stamp(date)} · {display(n)} kg'}
+            dot = {"x": px(date), "y": round(82 - (n-lo)/(hi-lo)*72, 2), "title": f'{stamp(date)} · {display(n, 2)} kg'}
             if prev:
                 graph["segments"].append({"a": prev, "b": dot, "gap": (date - last_date).days > 1})
             graph["dots"].append(dot)
@@ -125,18 +127,18 @@ def weight_view(card, balance, report):
         table.append(("체형 점수", f"{bcs['score']}/9 · {stamp(bcs['date'])} {bcs['assessor']}"))
     measured = stamp(card.get("measurement_date"))
     if not change_caption and card["chart"]["comparisons"] and card["chart"]["comparisons"][0]["comparable"]:
-        change_caption = "직전 측정 대비 " + card["change"]
+        change_caption = "지난 측정 대비 " + card["change"]
     note = f'{measured} 측정 · {change_caption or card["change"]}' if measured else "측정 기록 없음"
     return {"graph": graph, "rows": table, "note": note,
-            "observation": (observation + " 같은 기간의 이전·최근 기록일 평균도 살펴보세요. " + " · ".join(related))
+            "observation": (observation + " 같은 기간의 두 기간 기록일 평균도 살펴보세요. " + " · ".join(related))
                            if observation and related else ""}
 
 
-def bar_group(title, members, unit):
+def bar_group(title, members, unit, names=("이전", "최근")):
     entries = [(name, r) for name, r in members if r]
     maximum = max((sum((r[side] or 0) for _, r in entries) for side in ("before", "recent")), default=0)
     periods = []
-    for side, caption in (("before", "이전"), ("recent", "최근")):
+    for side, caption in zip(("before", "recent"), names):
         parts = []
         offset = 0
         for index, (name, row) in enumerate(entries):
@@ -151,26 +153,26 @@ def bar_group(title, members, unit):
     return {"title": title, "legend": " · ".join(name for name, _ in entries), "unit": unit, "periods": periods}
 
 
-def balance_view(card):
+def balance_view(card, names=("이전", "최근")):
     cmp = comparisons(card)
     groups = []
     for basis, title in (("consumed", "섭취량"), ("provided", "급여량")):
         members = [(label, cmp.get(f"{module}_{basis}_g_observed")) for module, label in (("meal", "식사"), ("treat", "간식"))]
         if any(row for _, row in members):
-            groups.append(bar_group(title, members, "g"))
+            groups.append(bar_group(title, members, "g", names))
             break
     activity = cmp.get("activity_total")
     if activity or cmp.get("rest_time"):
-        groups.append(bar_group("시간", [("활동", activity), ("휴식", cmp.get("rest_time"))], "분"))
+        groups.append(bar_group("시간", [("활동", activity), ("휴식", cmp.get("rest_time"))], "분", names))
     if not groups:
         for row in cmp.values():
             if row["recent"] is not None:
-                groups.append(bar_group(row["label"], [(row["label"], row)], row["unit"]))
+                groups.append(bar_group(row["label"], [(row["label"], row)], row["unit"], names))
                 break
     if activity and activity["comparable"] and activity["before"] and activity["before"] > 0:
         percent = (activity["recent"] - activity["before"]) / activity["before"] * 100
         value = f"{percent:+.0f}" if abs(percent) >= .5 else "0"
-        return {"groups": groups, "value": value.replace("-", "−"), "numeric_value": percent, "unit": "%", "caption": "활동 시간 · 이전 대비"}
+        return {"groups": groups, "value": value.replace("-", "−"), "numeric_value": percent, "unit": "%", "caption": "활동 시간 · " + names[0] + " 대비"}
     return {"groups": groups, "value": card["value"], "numeric_value": card.get("raw_value"), "unit": card["unit"],
             "caption": card["chart"]["label"] + " · 기록일 평균" if card["has_data"] else "기록 없음"}
 
@@ -259,7 +261,7 @@ def overview_focus(report):
     cards = {c["key"]: c for c in report["integrated"]["cards"]}
     start, end = report["start"], report["end"]
     return {"cards": cards, "fallback": overview_fallback(report["integrated"]), "weight": weight_view(cards["weight"], cards["balance"], report),
-            "balance": balance_view(cards["balance"]), "pattern": pattern_view(cards["pattern"], start, end),
+            "balance": balance_view(cards["balance"], (report.get("previous_name") or "이전", report.get("current_name") or "최근")), "pattern": pattern_view(cards["pattern"], start, end),
             "condition": condition_view(cards["condition"], start, end), "care": care_view(cards["care"], start, end)}
 
 
@@ -284,6 +286,6 @@ def source_charts(view, report):
     event = cards['care'].get('event', {})
     return {'days':days,'start':start.isoformat(),'weight':[weight.get(d) for d in days],
             'eat':[tracks.get('g',{}).get(d) for d in days],'act':[tracks.get('분',{}).get(d) for d in days],
-            'balance':balance,'times':times,'condition':condition,
+            'balance':balance,'names':[report.get('previous_name') or '이전',report.get('current_name') or '최근'],'times':times,'condition':condition,
             'care':[[p['date'],p['kind']] for p in cards['care']['chart']['events']],
             'marker':event.get('date'),'window':event.get('window_days',0)}

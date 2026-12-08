@@ -14,7 +14,7 @@ from django.utils import timezone
 
 from ..breeds import reference_for
 from ..models import Activity
-from ..modules import MODULES, SELECTABLE_MODULES, compact
+from ..modules import MODULES, SELECTABLE_MODULES, compact, stat_text
 from ..services import local_date, visible_modules
 from .stats import get_statistics
 from .observations import walk_distance_km
@@ -83,7 +83,7 @@ incomplete, independently of whether its duration was measured.
 
 
 def signed(value):
-    return ("+" if value > 0 else "−" if value < 0 else "") + compact(abs(value))
+    return ("+" if value > 0 else "−" if value < 0 else "") + stat_text(abs(value))
 
 
 def change(old, current):
@@ -110,9 +110,9 @@ def compare_metric(records, key, end, days, timezone_name):
         selected = [p for p in points if lower <= p['date'] <= upper]
         average = sum((p['value'] for p in selected), Decimal(0)) / len(selected) if selected else None
         return {"start": lower, "end": upper, "average": average,
-                "text": compact(average) if average is not None else "—", "days": len(selected),
+                "text": stat_text(average) if average is not None else "—", "days": len(selected),
                 "records": sum(p['count'] for p in selected), "partial_days": sum(lower <= d <= upper for d in incomplete),
-                "values": selected, "total": compact(sum((p['value'] for p in selected), Decimal(0))) if selected else None}
+                "values": selected, "total": stat_text(sum((p['value'] for p in selected), Decimal(0))) if selected else None}
     before, recent = period(previous_start, previous_end), period(start, end)
     diff = change(before['average'], recent['average'])
     if diff['available'] and diff['delta'] and before['text'] == recent['text']:
@@ -134,7 +134,7 @@ def compare_metric(records, key, end, days, timezone_name):
         note += " 두 기간에 기록한 날의 수가 많이 달라요."
     if before['partial_days'] or recent['partial_days']:
         note += " 값이 없는 날은 평균에서 뺐어요."
-    data = [{**p, "text": compact(p['value']), "recent": p['date'] >= start} for p in reversed(points)]
+    data = [{**p, "text": stat_text(p['value']), "recent": p['date'] >= start} for p in reversed(points)]
     return {"key": key, "module": module, "name": label, "unit": unit, "icon": icon, "title": title,
             "before": before, "recent": recent, "change": diff, "note": note, "values": data,
             "basis": "측정일 평균" if key == 'weight' else "기록일 평균", "days": days}

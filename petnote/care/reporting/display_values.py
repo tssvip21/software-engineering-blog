@@ -124,7 +124,7 @@ def measure(raw, unit='', *, kind='', fixed_unit=None, places=None, signed=False
     if places is None:
         if kind=='dose':places=3
         elif unit in CURRENCY:places=0 if unit in ('KRW','JPY','원','엔') else 2
-        elif label in COUNTS:places=0 if converted==converted.to_integral_value() else 3 if abs(converted)<1 else 1
+        elif label in COUNTS:places=0 if converted==converted.to_integral_value() else 1
         elif label in ('kg','L','pH'):places=2
         else:places=1
     shown=number(converted,places,signed=signed)

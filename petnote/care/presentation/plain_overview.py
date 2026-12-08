@@ -76,10 +76,10 @@ def weight_text(cards, report, days):
             and points[0][0] < report['start'] <= points[-1][0]:
         observation = (f'{korean_date(points[0][0])}부터 {korean_date(points[-1][0])}까지 체중이 '
                        f'{moved(points[0][1], points[-1][1], "kg")}. 같은 기간에 ' + ', '.join(related) + '.')
-    span = span_days(report['previous_start'], report['end'])
-    return {'title': '체중 변화', 'sub': f'최근 {span}일 추이' if span else '측정 추이',
+    previous_name = report.get('previous_name')
+    return {'title': '체중 변화', 'sub': f'{previous_name}부터 추이' if previous_name else '측정 추이',
             'say': say, 'rows': rows, 'observation': observation,
-            'legend_boundary': f'점선 오른쪽이 최근 {days}일' if days else '점선 오른쪽이 최근 기간'}
+            'legend_boundary': f'점선 오른쪽이 {report.get("current_name") or "최근 기간"}'}
 
 
 def overview_text(view, report):
@@ -92,12 +92,12 @@ def overview_text(view, report):
     activity = next((r for r in (balance.get('chart') or {}).get('comparisons') or [] if r.get('key') == 'activity_total'), None)
     if activity and activity.get('comparable') and number(activity.get('recent')) is not None:
         big, unit = amount(activity['recent'], ''), '분'
-        caption = f'하루 활동 시간 (이전 {amount(activity["before"], "분")})'
+        caption = f'하루 활동 시간 ({report.get("previous_name") or "이전"} {amount(activity["before"], "분")})'
     else:
         unit = balance.get('unit') or ''
         big = amount(balance.get('raw_value'), '') if balance.get('raw_value') is not None else '—'
         caption = (plain_label((balance.get('chart') or {}).get('label')) + ' · 하루 평균') if balance.get('has_data') else '기록 없음'
-    text['balance'] = {'title': '식사·활동', 'sub': f'하루 평균 · 이전 {days}일과 비교' if days else '하루 평균',
+    text['balance'] = {'title': '식사·활동', 'sub': f'하루 평균 · {report["previous_with"]} 비교' if report.get('previous_with') else '하루 평균',
                        'big': big, 'unit': '' if big == '—' else unit, 'caption': caption, 'foot': sentence(plain_summary(balance.get('summary')))}
 
     pattern = cards['pattern']

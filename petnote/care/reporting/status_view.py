@@ -7,7 +7,7 @@ from django.utils import timezone
 
 from ..breeds import reference_for
 from ..models import Activity
-from ..modules import compact
+from ..modules import stat_text
 from ..services import fresh_member, local_date, visible_modules
 from .assessment import assess
 from .insights import evidence_url
@@ -52,15 +52,15 @@ def describe_metric(metric):
         if not points:
             return "기록 없음"
         low, high = min(p["value"] for p in points), max(p["value"] for p in points)
-        return compact(low) + ("–" + compact(high) if low != high else "") + " " + unit
+        return stat_text(low) + ("–" + stat_text(high) if low != high else "") + " " + unit
     from .comparisons import change, valid_number
     diff = change(valid_number(metric.get("baseline")), valid_number(metric.get("current")))
     return {"key": metric["key"], "name": name, "title": title, "detail": detail, "state": state,
-            "baseline_value": compact(metric["baseline"]) if metric.get("baseline") is not None else "—",
-            "current_value": compact(metric["current"]) if metric.get("current") is not None else "—", "unit": unit, "change": diff,
+            "baseline_value": stat_text(metric["baseline"]) if metric.get("baseline") is not None else "—",
+            "current_value": stat_text(metric["current"]) if metric.get("current") is not None else "—", "unit": unit, "change": diff,
             "old_range": value_range(old), "recent_range": value_range(new), "old_days": len(old), "recent_days": len(new),
             "daily_total": metric["key"] not in ("weight", "meal_gap"),
-            "values": [{"date": p["date"], "value": compact(p["value"]), "unit": unit,
+            "values": [{"date": p["date"], "value": stat_text(p["value"]), "unit": unit,
                         "different": p["date"] in metric["excursion_days"]} for p in reversed(new[-7:])],
             "baseline_start": metric["baseline_start"], "baseline_end": metric["baseline_end"],
             "start": metric["start"], "end": metric["end"], "modules": metric["modules"]}

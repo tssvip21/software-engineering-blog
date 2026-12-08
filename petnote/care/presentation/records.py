@@ -74,3 +74,74 @@ def record_return(request, room):
 
 def with_return(path, return_to):
     return path + ("&" if "?" in path else "?") + urlencode({"return_to": return_to})
+
+
+WEEKDAYS = "월화수목금토일"
+
+
+def day_groups(items, matching, room):
+    """Group one page of records by local date, with a whole-day total in each header.
+
+    Totals read every matching record of those dates, so a day split across
+    pages still shows its full count and amounts.
+    """
+    from collections import OrderedDict
+    from datetime import datetime, time, timedelta
+    from zoneinfo import ZoneInfo
+
+    from care.modules import stat_text
+    from care.reporting.module_reports import mass_amount, weight_kg
+    from care.reporting.observations import measured_water_ml
+
+    tz = ZoneInfo(room.timezone)
+    groups = OrderedDict()
+    for activity in items:
+        groups.setdefault(activity.occurred_at.astimezone(tz).date(), []).append(activity)
+    if not groups:
+        return []
+    first, last = min(groups), max(groups)
+    lower = datetime.combine(first, time.min, tz)
+    upper = datetime.combine(last + timedelta(days=1), time.min, tz)
+    totals = {}
+    rows = matching.filter(occurred_at__gte=lower, occurred_at__lt=upper, voided=False, status="done").select_related(None).prefetch_related(None).only(
+        "id", "module", "payload", "nutrition", "occurred_at")
+    for row in rows.order_by("occurred_at"):
+        day = row.occurred_at.astimezone(tz).date()
+        if day not in groups:
+            continue
+        entry = totals.setdefault(day, OrderedDict()).setdefault(row.module, {"count": 0, "amount": None, "unit": ""})
+        entry["count"] += 1
+        amount, unit = None, ""
+        if row.module in ("meal", "treat"):
+            amount, unit = mass_amount(row), "g"
+        elif row.module == "water":
+            amount, unit = measured_water_ml(row), "ml"
+        elif row.module in ("walk", "play", "training"):
+            amount, unit = row.payload.get("minutes"), "분"
+        elif row.module == "weight":
+            weight = weight_kg(row)
+            if weight is not None:
+                entry.update(amount=weight, unit="kg", last=True)
+            continue
+        if amount not in (None, ""):
+            try:
+                from decimal import Decimal
+                entry["amount"] = (entry["amount"] or 0) + Decimal(str(amount))
+                entry["unit"] = unit
+            except ArithmeticError:
+                pass
+    result = []
+    for day, activities in groups.items():
+        parts = []
+        for module, entry in (totals.get(day) or {}).items():
+            name = MODULES[module].name if module in MODULES else module
+            if entry.get("last"):
+                parts.append(f"{name} {stat_text(entry['amount'])}kg")
+                continue
+            text = f"{name} {entry['count']}회"
+            if entry["amount"] is not None:
+                text += f" {stat_text(entry['amount'])}{entry['unit']}"
+            parts.append(text)
+        result.append({"date": day, "label": f"{day.month}월 {day.day}일 ({WEEKDAYS[day.weekday()]})",
+                       "summary": " · ".join(parts), "items": activities})
+    return result

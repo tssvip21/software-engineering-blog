@@ -147,6 +147,8 @@ def records(request, room_id):
     # The all-categories view renders previews only. Keep its full page available
     # for consumers of the response context without querying and formatting it.
     page = SimpleLazyObject(record_page)
+    from care.presentation.records import day_groups
+    record_days = SimpleLazyObject(lambda: day_groups(page.object_list, matching, room)) if category else []
     sections = []
     if not category:
         previews = category_previews(qs, categories)
@@ -159,7 +161,7 @@ def records(request, room_id):
         params["category"] = category
     scope = [k for k in CATEGORIES[category][1] if k in allowed] if category else [k for k in MODULES if k in allowed]
     return render(request, "care/records.html", {"title": "전체 기록", "active_tab": "records", "live_page": True,
-        "page_obj": page, "record_categories": categories, "record_sections": sections, "selected_category": category,
+        "page_obj": page, "record_days": record_days, "record_categories": categories, "record_sections": sections, "selected_category": category,
         "category_label": CATEGORIES[category][0] if category else "분류별 기록", "selected_module": module,
         "selected_modules": selected_modules, "selected_group": selected_group, "selected_state": state,
         "selected_author": author, "module_choices": [(k, MODULES[k].name) for k in scope],

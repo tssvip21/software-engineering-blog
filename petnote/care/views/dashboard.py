@@ -100,9 +100,14 @@ def overview(request,room_id):
     if json_output:
         return JsonResponse({'integrated':report['integrated'],'period':{'start':report['start'],'end':report['end']},
                              'revision':report['integrated']['coverage']['room_revision']})
-    report['periods'] = [{'days': n, 'label': f'{n}일', 'selected': n == report['days'],
+    from care.reporting import periods as calendar_periods
+    today_date = services.local_date(member.room)
+    from care.reporting.daily_grid import recent_days
+    report['daily_grid'] = recent_days(member, report['end'])
+    report['periods'] = [{'days': n, 'label': calendar_periods.period(n, report['end'], today_date).current_name,
+                          'selected': n == report['days'],
                           'url': '?' + urlencode({'days': n, 'end': report['end'].isoformat()})}
-                         for n in (7, 30, 90)]
+                         for n, _ in calendar_periods.CHOICES]
     return render(request,'care/statistics/overview.html',{'title':'최근 통계','active_tab':'overview','report':report,
         'integrated':report.get('integrated',{}),'live_page':True})
 
@@ -131,20 +136,25 @@ def module_page(request,room_id,module):
 @require_GET
 def statistics(request,room_id,module):
     room,member=services.get_room(request,room_id);services.require_module(member,module)
+    from care.reporting import periods as calendar_periods
     today_date=services.local_date(room);end=today_date-timedelta(days=1)
-    initial={'start':end-timedelta(days=6),'end':end}
+    choices=[calendar_periods.period(n,end,today_date) for n,_ in calendar_periods.CHOICES]
+    initial={'start':choices[0].start,'end':end}
     submitted={'start':request.GET.get('start'),'end':request.GET.get('end')} if 'start' in request.GET or 'end' in request.GET else None
     form=StatsFilterForm(submitted,initial=initial);chosen=initial if submitted is None else form.cleaned_data if form.is_valid() else {}
     stats=get_statistics(room,module,chosen['start'],chosen['end'],member=member) if chosen else None
-    days=(chosen['end']-chosen['start']).days+1 if chosen else 7
-    report=module_reports.build_report(member,days,end=chosen.get('end'),module=module,card_only=True) if chosen and days in (7,30,90) and chosen['end']<today_date else None
+    matching=[p.mode for p in choices if chosen and chosen['start']==p.start and chosen['end']==p.end]
+    asked=request.GET.get('mode')
+    # Week and month can cover the same days (e.g. the 1st on a Monday); the link says which one.
+    mode=int(asked) if asked and asked.isdigit() and int(asked) in matching else (matching[0] if matching else None)
+    report=module_reports.build_report(member,mode,end=chosen.get('end'),module=module,card_only=True) if mode and chosen['end']<today_date else None
     card=next((c for c in report['module_cards'] if c['key']==schedule.logical_module(module)),None) if report else None
     custom_weight = None
     if chosen and module == 'weight' and report is None:
         custom_weight = module_reports.build_report(member, end=chosen['end'], module='weight',
                                                     weight_start=chosen['start'], card_only=True)
-    periods=[{'label':f'최근 {n}일','url':'?start='+(end-timedelta(days=n-1)).isoformat()+'&end='+end.isoformat(),
-              'selected':bool(chosen and chosen['start']==end-timedelta(days=n-1) and chosen['end']==end)} for n in (7,30,90)]
+    periods=[{'label':p.current_name,'url':'?start='+p.start.isoformat()+'&end='+p.end.isoformat()+'&mode='+str(p.mode),
+              'selected':p.mode==mode} for p in choices]
     return render(request,'care/statistics/statistics.html',{'title':MODULES[module].name+' 통계','active_tab':'overview','spec':MODULES[module],
         'stats':stats,'form':form,'periods':periods,'report':report,'comparison':card,'custom_weight':custom_weight})
 

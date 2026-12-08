@@ -13,6 +13,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from care import services
+from care.tests.periods_helpers import RollingPeriods
 from care.forms import RecordForm
 from care.models import (
     ActionReceipt,
@@ -61,7 +62,16 @@ class DisplayContractTests(SimpleTestCase):
     def test_counts_are_counts_and_unknown_package_mass_is_not_invented(self):
         self.assertEqual(measure(38,'piece').text,'38 개')
         self.assertEqual(measure('1.5','회').text,'1.5 회')
-        self.assertEqual(measure('0.005','piece').text,'0.005 개')
+        self.assertEqual(measure('0.005','piece').text,'0.01 개')
+
+    def test_computed_numbers_show_one_decimal_but_never_zero(self):
+        from care.modules import stat_text
+        self.assertEqual(stat_text(D('121.333333')),'121.3')
+        self.assertEqual(stat_text(D('44.857142857')),'44.9')
+        self.assertEqual(stat_text(D('0.15128648')),'0.2')
+        self.assertEqual(stat_text(D('0.04')),'0.04')
+        self.assertEqual(stat_text(D('-0.25')),'-0.3')
+        self.assertEqual(stat_text(60),'60')
 
     def test_mass_and_volume_use_appropriate_magnitude(self):
         cases=[('1000','g','1 kg'),('55','g','55 g'),('.0005','g','0.5 mg'),('0.055','l','55 ml'),('2500','ml','2.5 L')]
@@ -128,7 +138,7 @@ class DisplayContractTests(SimpleTestCase):
         self.assertEqual(raw['points'][0]['display'].text,'1분 14초')
 
 
-class DisplayIntegrationTests(CareCase):
+class DisplayIntegrationTests(RollingPeriods, CareCase):
     def test_original_payload_nutrition_and_inventory_not_rounded(self):
         a=self.make('walk',minutes='1.234',distance='1.457',distance_unit='km')
         snapshot=deepcopy(a.payload);revisions=ActivityRevision.objects.count();events=AuditEvent.objects.count()

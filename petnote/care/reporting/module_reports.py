@@ -20,9 +20,10 @@ from care.inventory.ledger import display_quantity, ledger, period_movement
 from care.services.schedule import completion_summary, logical_module
 
 from .. import breeds, services
+from . import periods
 from ..breeds import reference_for
 from ..models import Activity
-from ..modules import MODULES, SELECTABLE_MODULES, compact
+from ..modules import MODULES, SELECTABLE_MODULES, compact, stat_text
 from .comparisons import reference_geometry
 from .stats import bounds, union_seconds
 from .observations import completed_interval, measured_water_ml, value, walk_distance_km
@@ -57,11 +58,11 @@ def body_condition_score(row):
 
 
 def text(number):
-    return compact(number) if number is not None else '—'
+    return stat_text(number) if number is not None else '—'
 
 
 def signed(number):
-    return ('+' if number>0 else '−' if number<0 else '')+compact(abs(number))
+    return ('+' if number>0 else '−' if number<0 else '')+stat_text(abs(number))
 
 
 def differences(before,recent,mode='relative'):
@@ -89,11 +90,12 @@ def eligible(records,room_id,allowed,now):
 def daily_numeric(rows,extractor,tz,*,reducer='sum'):
     grouped=defaultdict(list)
     for row in rows:grouped[row_date(row,tz)].append(row)
-    points=[];partial=[];missing=[]
+    points=[];partial=[];missing=[];missing_dates=[]
     for day,items in sorted(grouped.items()):
         values=[(a,extractor(a)) for a in items]
         known=[(a,n) for a,n in values if n is not None]
         missing.extend(str(a.pk) for a,n in values if n is None)
+        missing_dates.extend(day for a,n in values if n is None)
         if reducer=='last':
             if known:
                 a,n=known[-1];points.append({'date':day,'value':n,'ids':[str(a.pk)],'count':1})
@@ -103,7 +105,7 @@ def daily_numeric(rows,extractor,tz,*,reducer='sum'):
             if reducer=='mean':number/=len(known)
             points.append({'date':day,'value':number,'ids':[str(a.pk) for a,_ in known],'count':len(known)})
         else:partial.append(day)
-    return {'points':points,'partial_days':partial,'missing_ids':missing,'record_days':set(grouped)}
+    return {'points':points,'partial_days':partial,'missing_ids':missing,'missing_dates':missing_dates,'record_days':set(grouped)}
 
 
 def sleep_series(rows,tz,lower,upper,now):
@@ -130,8 +132,8 @@ def sleep_series(rows,tz,lower,upper,now):
             'partial_days':[],'missing_ids':missing,'record_days':set(intervals)}
 
 
-def metric(definition,series,start,end,days,root):
-    previous_start=start-timedelta(days=days);previous_end=start-timedelta(days=1)
+def metric(definition,series,p,root):
+    start,end,previous_start,previous_end=p.start,p.end,p.previous_start,p.previous_end
     def period(lo,hi):
         pts=[p for p in series['points'] if lo<=p['date']<=hi]
         total=sum((p['value'] for p in pts),ZERO) if pts else None
@@ -145,22 +147,28 @@ def metric(definition,series,start,end,days,root):
                 'values':pts,'ids':list(dict.fromkeys(i for p in pts for i in p['ids'])),'url':root+'?'+urlencode(query)}
     before,recent=period(previous_start,previous_end),period(start,end)
     change=differences(before['value'],recent['value'],definition.delta_mode)
+    # Same rule as the overview cards: no difference or rate from too few recorded days.
+    if change['available'] and definition.aggregation!='latest' and not (
+            periods.enough_days(before['observed_days'],p.previous_length) and periods.enough_days(recent['observed_days'],p.length)):
+        change={**change,'available':False,'direction':'missing','reason':'기록한 날이 적어요',
+                'text':'기록한 날이 적어요','percent_text':''}
     if change['available'] and change['delta'] and before['text']==recent['text']:
         precision=max(3,min(12,1-abs(change['delta']).adjusted()))
-        for p in (before,recent):p['text']=format(p['value'].quantize(Decimal(1).scaleb(-precision)),'f').rstrip('0').rstrip('.')
+        for side in (before,recent):side['text']=format(side['value'].quantize(Decimal(1).scaleb(-precision)),'f').rstrip('0').rstrip('.')
     low_sample=min(before['observed_days'],recent['observed_days'])<3
     note=definition.description
     if definition.aggregation=='mean':note+=' 기록한 날끼리 평균을 내요.'
     if low_sample and change['available']:note+=' 기록한 날이 적어 값 하나에도 차이가 크게 달라질 수 있어요.'
     if before['partial_days'] or recent['partial_days']:note+=' 값이 없는 날은 평균에서 뺐어요.'
     difference_days=abs(before['observed_days']-recent['observed_days'])
-    if difference_days>days/2:note+=' 두 기간의 기록일 수가 많이 달라요.'
-    chosen=[p for p in series['points'] if previous_start<=p['date']<=end]
+    if difference_days>p.length/2:note+=' 두 기간의 기록일 수가 많이 달라요.'
+    if p.note:note+=' '+p.note
+    chosen=[x for x in series['points'] if previous_start<=x['date']<=previous_end or start<=x['date']<=end]
     return {'key':definition.key,'module':definition.module,'name':definition.name,'unit':definition.unit,'basis':definition.basis,
             'aggregation':definition.aggregation,'show_total':definition.module not in ('weight','environment') and definition.aggregation=='mean','before':before,'recent':recent,'change':change,'note':note.strip(),
             'low_sample':low_sample,'has_any':bool(chosen),'values':[{**p,'text':text(p['value']),'recent':p['date']>=start} for p in reversed(chosen)],
             'evidence_url':root+'?'+urlencode({'module':definition.module,'state':'done','start':previous_start.isoformat(),'end':end.isoformat()}),
-            'quality':{'missing_records':len(series['missing_ids']),'partial_days':before['partial_days']+recent['partial_days']},
+            'quality':{'missing_records':sum(previous_start<=d<=previous_end or start<=d<=end for d in series['missing_dates']) if 'missing_dates' in series else len(series['missing_ids']),'partial_days':before['partial_days']+recent['partial_days']},
             'definition':definition}
 
 
@@ -185,14 +193,14 @@ def food_energy(row,*,consumed=False):
     return value(services.nutrition_values({**p,'consumed':None},snapshot).get('kcal'))
 
 
-def build_measurements(room,rows,enabled,start,end,days,now):
-    tz=ZoneInfo(room.timezone);previous_start=start-timedelta(days=days);lower,upper=bounds(room,previous_start,end)
+def build_measurements(room,rows,enabled,p,now):
+    tz=ZoneInfo(room.timezone);lower,upper=bounds(room,p.previous_start,p.end)
     root=reverse('records',args=[room.pk]);result=[]
     selected=[a for a in rows if lower<=a.occurred_at<upper and (not a.ended_at or a.ended_at<upper)]
     by_module=defaultdict(list)
     for row in selected:by_module[logical_module(row.module)].append(row)
     def add(defn,data):
-        if defn.module in enabled:result.append(metric(defn,data,start,end,days,root))
+        if defn.module in enabled:result.append(metric(defn,data,p,root))
     if 'weight' in enabled:
         add(Definition('weight','weight','측정일 평균 체중','kg',description='하루에 여러 번 쟀다면 마지막 값만 써요.'),daily_numeric(by_module['weight'],weight_kg,tz,reducer='last'))
     if 'walk' in enabled:
@@ -236,10 +244,10 @@ def build_measurements(room,rows,enabled,start,end,days,now):
     return result,by_module
 
 
-def training_rates(rows,start,end,days,room):
-    tz=ZoneInfo(room.timezone);groups=defaultdict(list);old_start=start-timedelta(days=days)
+def training_rates(rows,p,room):
+    tz=ZoneInfo(room.timezone);groups=defaultdict(list);start,end,old_start=p.start,p.end,p.previous_start
     for a in rows:
-        if a.module!='training' or not old_start<=row_date(a,tz)<=end:continue
+        if a.module!='training' or not (old_start<=row_date(a,tz)<=p.previous_end or start<=row_date(a,tz)<=end):continue
         skill=' '.join(str(a.payload.get('skill') or '').split())
         if skill:groups[skill].append(a)
     result=[]
@@ -253,13 +261,13 @@ def training_rates(rows,start,end,days,room):
             return {'attempts':text(attempts),'successes':text(successes),'value':successes/attempts*100 if attempts else None,
                     'text':text(successes/attempts*100) if attempts else '—','records':len(known),'unknown':len(chosen)-len(known),
                     'ids':[str(a.pk) for a,_,_ in known]}
-        before=period(old_start,start-timedelta(days=1));recent=period(start,end)
+        before=period(old_start,p.previous_end);recent=period(start,end)
         result.append({'skill':skill,'before':before,'recent':recent,'change':differences(before['value'],recent['value'],'points')})
     return result
 
 
-def counted_modules(room,rows,enabled,start,end,days):
-    tz=ZoneInfo(room.timezone);previous_start=start-timedelta(days=days);groups=defaultdict(list)
+def counted_modules(room,rows,enabled,p):
+    tz=ZoneInfo(room.timezone);start,end,previous_start=p.start,p.end,p.previous_start;groups=defaultdict(list)
     for a in rows:
         key=logical_module(a.module)
         if key in enabled and previous_start<=row_date(a,tz)<=end:groups[key].append(a)
@@ -271,26 +279,28 @@ def counted_modules(room,rows,enabled,start,end,days):
         items=groups[key]
         if key=='water':items=[a for a in items if a.payload.get('kind') in ('replace','refill')]
         if key=='sleep':items=[a for a in items if a.payload.get('_entry_kind')=='schedule']
-        before=[a for a in items if row_date(a,tz)<start];recent=[a for a in items if row_date(a,tz)>=start]
+        before=[a for a in items if row_date(a,tz)<=p.previous_end];recent=[a for a in items if row_date(a,tz)>=start]
+        last_items=before+recent
         selector={'water':'kind','toilet':'kind','shedding':'kind','hygiene':'task','cleaning':'target','medication':'result','veterinary':'kind','observation':'category','sleep':'kind'}[key]
         categories=Counter(str(a.payload.get(selector) or '구분 없음') for a in recent)
         choices={f.key:dict(f.choices) for f in MODULES[key].fields}
         breakdown=[{'label':choices.get(selector,{}).get(name,name),'count':n} for name,n in categories.most_common()]
         out.append({'module':key,'name':label,'before':len(before),'recent':len(recent),'delta':len(recent)-len(before),
-                    'days':len({row_date(a,tz) for a in recent}),'breakdown':breakdown,'has_data':bool(items),
-                    'last':max((a.occurred_at for a in items),default=None),
+                    'days':len({row_date(a,tz) for a in recent}),'breakdown':breakdown,'has_data':bool(before or recent),
+                    'last':max((a.occurred_at for a in last_items),default=None),
                     'url':reverse('records',args=[room.pk])+'?'+urlencode({'modules':','.join(k for k in MODULES if logical_module(k)==key),'state':'done','start':start.isoformat(),'end':end.isoformat()}),
                     'note':'남긴 기록 횟수예요.'})
     return out
 
 
-def inventory_report(room,rows,start,end,days):
+def inventory_report(room,rows,p):
+    start,end=p.start,p.end
     end_at=bounds(room,end,end)[1]-timedelta(microseconds=1)
     report=ledger([a for a in rows if a.module in ('inventory','meal','treat','medication','hygiene','cleaning')],until=end_at)
-    lower,upper=bounds(room,start,end);previous_lower=bounds(room,start-timedelta(days=days),start-timedelta(days=1))[0]
+    lower,upper=bounds(room,start,end);previous_lower,previous_upper=bounds(room,p.previous_start,p.previous_end)
     output=[]
     for item in report['items']:
-        current=period_movement(item,lower,upper);previous=period_movement(item,previous_lower,lower)
+        current=period_movement(item,lower,upper);previous=period_movement(item,previous_lower,previous_upper)
         shown,unit=display_quantity(item['balance'],item['unit'],prefer_large=item['unit'] in ('g','ml'))
         used,shown_unit=display_quantity(current['used'],item['unit'],prefer_large=item['unit'] in ('g','ml'))
         old_used,_=display_quantity(previous['used'],item['unit'],prefer_large=item['unit'] in ('g','ml'))
@@ -303,10 +313,11 @@ def inventory_report(room,rows,start,end,days):
     return {'items':output,'issues':report['issues']}
 
 
-def expense_report(room,rows,start,end,days):
-    tz=ZoneInfo(room.timezone);old_start=start-timedelta(days=days);values=defaultdict(lambda:{'before':ZERO,'recent':ZERO,'before_records':0,'recent_records':0,'categories':Counter()})
+def expense_report(room,rows,p):
+    start,end=p.start,p.end
+    tz=ZoneInfo(room.timezone);old_start=p.previous_start;values=defaultdict(lambda:{'before':ZERO,'recent':ZERO,'before_records':0,'recent_records':0,'categories':Counter()})
     for a in rows:
-        if a.module!='expense' or not old_start<=row_date(a,tz)<=end:continue
+        if a.module!='expense' or not (old_start<=row_date(a,tz)<=p.previous_end or start<=row_date(a,tz)<=end):continue
         n=value(a.payload.get('amount'));unit=a.payload.get('currency')
         if n is None or unit not in ('KRW','USD','EUR','JPY','CNY'):continue
         side='recent' if row_date(a,tz)>=start else 'before';group=values[unit];group[side]+=n;group[side+'_records']+=1
@@ -471,21 +482,23 @@ def latest_weight_context(room,rows,enabled,start,end):
 
 def relationships(metrics,enabled,notes,inventory,weight):
     lookup={m['key']:m for m in metrics};result=[]
-    def choose(keys):return next((lookup[k] for k in keys if k in lookup and lookup[k]['change']['available']),None)
+    # Both sides have values; too few recorded days still lists the facts but keeps the relation unavailable.
+    def paired(m):return m['change']['available'] or m['change'].get('reason')=='기록한 날이 적어요'
+    def choose(keys):return next((lookup[k] for k in keys if k in lookup and paired(lookup[k])),None)
     def ready(m):return m and m['change']['available'] and min(m['before']['observed_days'],m['recent']['observed_days'])>=3
     def fact(m):return {'key':m['key'], 'module':m['module'], 'previous_observed_days':m['before']['observed_days'], 'current_observed_days':m['recent']['observed_days'], 'name':m['name'],'before':m['before']['text'],'recent':m['recent']['text'],'before_value':m['before']['value'],'recent_value':m['recent']['value'],'unit':m['unit'],'url':m['evidence_url'],'coverage':f"이전 {m['before']['observed_days']}일 · 최근 {m['recent']['observed_days']}일"}
     weight_metric=lookup.get('weight')
     food=choose(['meal_consumed_kcal','meal_provided_kcal','meal_provided_g']);treat=choose(['treat_consumed_kcal','treat_provided_kcal','treat_provided_g'])
     if 'weight' in enabled and ('meal' in enabled or 'treat' in enabled):
-        candidates=[m for m in (weight_metric,food,treat) if m and m['change']['available']]
+        candidates=[m for m in (weight_metric,food,treat) if m and paired(m)]
         sufficient=bool(ready(weight_metric) and (ready(food) or ready(treat)))
         result.append({'key':'food-weight','title':'체중과 급여 기록을 함께 보기','available':sufficient,'facts':[fact(m) for m in candidates],
                        'message':'같은 두 기간의 수치예요. 급여량과 섭취량, 프리셋이 바뀐 날을 함께 보세요.' if sufficient else '함께 비교할 기록이 아직 적어요. 최근 두 체중 측정 사이의 기록은 체중 항목에서 볼 수 있어요.',
                        'action':'급여 프리셋과 기록을 함께 확인해 보세요.',
                        'source':'AAHA 2021 영양 평가: 체중·식이·활동 맥락을 함께 확인','source_url':'https://www.aaha.org/resources/2021-aaha-nutrition-and-weight-management-guidelines/screening-evaluation/'})
-    activity=[lookup[k] for k in ('walk_minutes','play_minutes','training_minutes') if k in lookup and lookup[k]['change']['available']]
+    activity=[lookup[k] for k in ('walk_minutes','play_minutes','training_minutes') if k in lookup and paired(lookup[k])]
     if 'weight' in enabled and activity:
-        candidates=([weight_metric] if weight_metric and weight_metric['change']['available'] else [])+activity
+        candidates=([weight_metric] if weight_metric and paired(weight_metric) else [])+activity
         result.append({'key':'activity-weight','title':'체중과 활동 기록','available':bool(ready(weight_metric) and any(ready(m) for m in activity)),
                        'facts':[fact(m) for m in candidates],'message':'같은 기간의 체중과 활동을 나란히 보여 드려요.',
                        'action':'기록이 빠진 날이나 활동 종류가 바뀌었는지 확인해 주세요.'})
@@ -514,6 +527,13 @@ def relationships(metrics,enabled,notes,inventory,weight):
     return result
 
 
+
+def period_fields(p):
+    return {'previous_start':p.previous_start,'previous_end':p.previous_end,'mode':p.mode,
+            'current_name':p.current_name,'previous_name':p.previous_name,'period_note':p.note,
+            'previous_with':periods.with_and(p.previous_name)}
+
+
 def build_report(member,days=7,*,end=None,records=None,module=None,card_only=False,integrated_only=False,weight_start=None,period_start=None,module_index_only=False,include_schedule=True,now=None):
     # A detail page renders one comparison card. Weight keeps the full context
     # because its card includes previous measurements and intervening activity.
@@ -530,14 +550,17 @@ def build_report(member,days=7,*,end=None,records=None,module=None,card_only=Fal
         days = (end - start).days + 1
         if not 1 <= days <= 366 or end > today:
             raise ValueError("Invalid statistics period")
+        p = periods.custom(start, end)
     elif weight_start is not None and weight_detail:
         # Custom date filters can include today. They only display the weight
         # context, so comparison metrics and evidence links are not needed.
         start, end = weight_start, min(end or today, today)
         days = (end - start).days + 1
+        p = periods.custom(start, end)
     else:
         if days not in (7,30,90):days=7
-        end=min(end or today-timedelta(days=1),today-timedelta(days=1));start=end-timedelta(days=days-1)
+        end=min(end or today-timedelta(days=1),today-timedelta(days=1))
+        p=periods.period(days,end,today);start=p.start
     allowed=set(services.visible_modules(member))
     enabled={setting.key for setting in services.read_module_settings(room) if setting.enabled and setting.key in allowed and setting.key in SELECTABLE_MODULES}
     enabled&=set(SELECTABLE_MODULES)
@@ -552,7 +575,7 @@ def build_report(member,days=7,*,end=None,records=None,module=None,card_only=Fal
             'occurred_at', 'created_at', 'ended_at',
         )
         if comparison_only:
-            lower, upper = bounds(room, start-timedelta(days=days), end)
+            lower, upper = bounds(room, p.previous_start, end)
             if module == 'sleep':
                 from .history import sleep_comparison_candidates
                 query = query.filter(sleep_comparison_candidates(lower, upper, now))
@@ -567,14 +590,13 @@ def build_report(member,days=7,*,end=None,records=None,module=None,card_only=Fal
         else:
             from .history import report_records
             records=report_records(query, room=room, enabled=enabled, start=start,
-                                   end=end, days=days, now=now, today=today, weight_detail=weight_detail,
+                                   end=end, days=(start-p.previous_start).days, now=now, today=today, weight_detail=weight_detail,
                                    integrated_only=integrated_only)
     from care.inventory.supplies import filter_rows
     rows=filter_rows(member,eligible(records,room.pk,allowed,now))
     from .integrated import _integrate_visible_rows
     if integrated_only:
-        period = {'start': start, 'end': end, 'days': days, 'enabled': enabled,
-                  'previous_start': start - timedelta(days=days), 'previous_end': start - timedelta(days=1)}
+        period = {'start': start, 'end': end, 'days': days, 'enabled': enabled, **period_fields(p)}
         return {**period, 'integrated': _integrate_visible_rows(member, period, rows, now)}
     # Scheduled automatic entries are not observations or completed care.
     # The integrated report presents their provision settings separately.
@@ -583,7 +605,7 @@ def build_report(member,days=7,*,end=None,records=None,module=None,card_only=Fal
         from .display_values import decorate_report
         return decorate_report(latest_weight_context(room, observed_rows, enabled, start, end))
     displayed = enabled & {'weight'} if weight_detail else enabled
-    metrics,grouped=build_measurements(room,observed_rows,displayed,start,end,days,now)
+    metrics,grouped=build_measurements(room,observed_rows,displayed,p,now)
     module_cards=[]
     for key in COMPARISON_MODULES:
         if key not in enabled:continue
@@ -600,20 +622,19 @@ def build_report(member,days=7,*,end=None,records=None,module=None,card_only=Fal
         from .display_values import decorate_report
         weight = latest_weight_context(room,observed_rows,enabled,start,end) if weight_detail else {}
         return decorate_report({
-            'days':days,'start':start,'end':end,'previous_start':start-timedelta(days=days),
-            'previous_end':start-timedelta(days=1),'today':today,
+            'days':days,'start':start,'end':end,**period_fields(p),'today':today,
             'module_cards':module_cards,'measurements':metrics,'enabled':enabled,**weight,
         })
     notes=context_notes(room,observed_rows,start,end) if 'observation' in enabled else []
-    inventory=inventory_report(room,rows,start,end,days) if 'inventory' in enabled else {'items':[],'issues':[]}
+    inventory=inventory_report(room,rows,p) if 'inventory' in enabled else {'items':[],'issues':[]}
     weight=latest_weight_context(room,observed_rows,enabled,start,end)
-    result={'days':days,'start':start,'end':end,'previous_start':start-timedelta(days=days),'previous_end':start-timedelta(days=1),
+    result={'days':days,'start':start,'end':end,**period_fields(p),
             'today':today,'module_cards':module_cards,'measurements':metrics,'notes':notes,
-            'counts':counted_modules(room,observed_rows,enabled,start,end,days),'inventory':inventory,
-            'expenses':expense_report(room,rows,start,end,days) if 'expense' in enabled else [],
-            'training_rates':training_rates(observed_rows,start,end,days,room) if 'training' in enabled else [],
+            'counts':counted_modules(room,observed_rows,enabled,p),'inventory':inventory,
+            'expenses':expense_report(room,rows,p) if 'expense' in enabled else [],
+            'training_rates':training_rates(observed_rows,p,room) if 'training' in enabled else [],
             'relations':relationships(metrics,enabled,notes,inventory,weight),
-            'periods':[{'days':n,'label':f'{n}일','url':'?days='+str(n),'selected':n==days} for n in (7,30,90)],
+            'periods':[{'days':n,'label':periods.period(n,end,today).current_name,'url':'?days='+str(n),'selected':n==days} for n,_ in periods.CHOICES],
             'enabled':enabled,'selected_module_count':len(enabled),'comparison_module_count':len(module_cards),
             'record_count':sum(start<=row_date(a,ZoneInfo(room.timezone))<=end for a in rows),
             'today_observations':[{'date':a.occurred_at,'text':str(a.payload.get('detail') or a.note or '직접 남긴 변화 관찰'),'url':reverse('record_detail',args=[room.pk,a.pk])} for a in reversed(observed_rows) if a.module in ('observation','toilet') and a.payload.get('condition')=='different' and row_date(a,ZoneInfo(room.timezone))==today][:5],

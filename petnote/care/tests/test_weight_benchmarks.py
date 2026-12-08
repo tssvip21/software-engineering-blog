@@ -12,9 +12,10 @@ from care.models import Activity
 from care.reporting.integrated import build_integrated
 from care.reporting.module_reports import build_report
 from .test_functional import CareCase
+from care.tests.periods_helpers import RollingPeriods
 
 
-class WeightBenchmarkTests(CareCase):
+class WeightBenchmarkTests(RollingPeriods, CareCase):
     def setUp(self):
         super().setUp()
         self.today = services.local_date(self.room)

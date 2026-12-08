@@ -490,9 +490,9 @@ def check_summary_viewport(page, root, passed, *, empty=False):
             expect(evidence).to_be_visible()
             expect(evidence.get_by_role("heading", name="체중 변화", exact=True)).to_be_visible()
             comparison = evidence.get_by_role("table").first
-            expect(comparison.get_by_role("columnheader", name="지난번", exact=True)).to_be_visible()
-            expect(comparison.get_by_role("columnheader", name="이번", exact=True)).to_be_visible()
-            expect(evidence.get_by_text(re.compile(r"최근 \d+일"), exact=False).first).to_be_visible()
+            expect(comparison.get_by_role("columnheader", name="지난 측정", exact=True)).to_be_visible()
+            expect(comparison.get_by_role("columnheader", name="이번 측정", exact=True)).to_be_visible()
+            expect(evidence.get_by_text(PERIOD_NAME, exact=False).first).to_be_visible()
             evidence.get_by_role("button", name="기록 근거 닫기").click()
             expect(evidence).not_to_be_visible()
             if width == 1366:
@@ -533,18 +533,21 @@ def check_long_summary_advice(page, width, height, passed, *, layout):
         paragraph.evaluate("(element, text) => { element.textContent = text; }", original)
 
 
+PERIOD_NAME = re.compile(r"(이번|지난) (주|달)|\d+(주|달) 전|최근 90일")
+
+
 def check_summary(page, root, passed):
     for days in (7, 30, 90):
         go(page, root + "overview/?days=" + str(days))
         periods = page.get_by_role("navigation", name="통계 기간", exact=True)
-        expect(periods.locator('[aria-current="page"]')).to_have_text(f"{days}일")
+        expect(periods.locator('[aria-current="page"]')).to_have_text(PERIOD_NAME)
         board = page.get_by_role("region", name="종합 통계", exact=True)
         expect(board).to_have_attribute("data-layout", "A")
         expect(board.get_by_role("link", name="체중 변화", exact=True)).to_be_visible()
         expect(board.locator("[data-focus]")).to_have_count(5)
         for title in ("체중 변화", "식사·활동", "생활 패턴", "몸 상태", "병원·관리 이력"):
             expect(board.get_by_role("heading", name=title, exact=True)).to_be_visible()
-        passed(f"최근 {days}일 통계 기간 선택")
+        passed(f"{days} 기간(주·달·90일) 통계 기간 선택")
     check_summary_viewport(page, root, passed)
     for layout, width, height in (("desktop", 1440, 950), ("mobile", 390, 844)):
         page.set_viewport_size({"width": width, "height": height})

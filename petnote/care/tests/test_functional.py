@@ -437,7 +437,7 @@ class CalculationTests(CareCase):
         self.make("training", attempts="10", successes="5")
         self.make("training", attempts="2", successes="2")
         rate = next(m for m in self.stats("training")["metrics"] if m["label"] == "성공률")
-        self.assertEqual(rate["value"], "58.333")
+        self.assertEqual(rate["value"], "58.3")
 
     def test_inventory_normalization_and_cancellation_rollback(self):
         at = timezone.localtime()-timedelta(days=1)

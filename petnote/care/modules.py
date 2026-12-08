@@ -1,6 +1,6 @@
 """Typed input definitions shared by forms, validation and presentation."""
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 
 @dataclass(frozen=True)
@@ -171,6 +171,24 @@ def compact(value):
     # Unit conversion must not turn a small, genuinely measured value into zero.
     places = max(3, min(12, 2 - original.adjusted())) if original and abs(original) < Decimal("0.001") else 3
     d = original.quantize(Decimal(1).scaleb(-places))
+    return format(d, "f").rstrip("0").rstrip(".") if d % 1 else str(int(d))
+
+
+
+def stat_text(value):
+    """Computed numbers (averages, totals, changes) show at most one decimal.
+
+    A nonzero value is never shown as zero: it gets just enough digits to stay visible.
+    Values a person typed in keep using compact().
+    """
+    if value is None:
+        return "미기록"
+    original = Decimal(str(value))
+    places = 1
+    d = original.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+    while original and not d and places < 12:
+        places += 1
+        d = original.quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP)
     return format(d, "f").rstrip("0").rstrip(".") if d % 1 else str(int(d))
 
 

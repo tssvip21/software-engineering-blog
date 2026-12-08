@@ -9,9 +9,10 @@ from care.reporting.module_reports import build_report
 from care.templatetags.overview_charts import overview_focus
 
 from .test_functional import CareCase
+from care.tests.periods_helpers import RollingPeriods
 
 
-class OverviewBoardTests(CareCase):
+class OverviewBoardTests(RollingPeriods, CareCase):
     end = date(2026, 11, 18)
 
     def add_record(self, module, days_ago, **payload):
@@ -50,7 +51,7 @@ class OverviewBoardTests(CareCase):
             self.assertContains(response, 'data-focus="', count=5)
             self.assertContains(response, 'class="ask focus-advice"')
             self.assertContains(response, '<details class="integrated-modules overview-module-disclosure"')
-            self.assertContains(response, f'class="on" aria-current="page">{days}일</a>', count=1)
+            self.assertContains(response, f'class="on" aria-current="page">최근 {days}일</a>', count=1)
 
     def test_single_measurement_explains_why_a_change_cannot_be_compared(self):
         url = reverse("overview", args=[self.room.pk])
@@ -70,13 +71,13 @@ class OverviewBoardTests(CareCase):
         self.assertContains(response, 'href="#analysis-weight" data-analysis-open="weight"')
         self.assertContains(response, "0.2 kg")
         evidence = response.content.decode().split('id="integrated-evidence"', 1)[1].split('id="module-details"', 1)[0]
-        self.assertIn("지난번보다 200g 늘었어요", evidence)
+        self.assertIn("지난 측정보다 200g 늘었어요", evidence)
         for jargon in ("두 측정 사이", "겹침을 뺀", "확인 섭취", "실측 체중", "단위·기준"):
             self.assertNotIn(jargon, evidence)
         recent.payload["weight"] = "8.0"
         recent.save(update_fields=["payload"])
         response = self.client.get(url, period)
-        self.assertContains(response, "직전 측정과 같아요.")
+        self.assertContains(response, "지난 측정과 같아요.")
         self.assertContains(response, 'href="#analysis-weight" data-analysis-open="weight"')
 
     def test_overview_page_skips_unused_schedule_and_full_report_keeps_it(self):

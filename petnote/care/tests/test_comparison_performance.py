@@ -15,9 +15,10 @@ from care.reporting.stats import bounds
 from care.services.schedule import logical_module
 
 from .test_functional import CareCase
+from care.tests.periods_helpers import RollingPeriods
 
 
-class ModuleComparisonReadTests(CareCase):
+class ModuleComparisonReadTests(RollingPeriods, CareCase):
     def activity(self, module, at, **changes):
         payload = {**SAMPLE_FIELDS[module], **changes.pop("payload", {})}
         return Activity.objects.create(

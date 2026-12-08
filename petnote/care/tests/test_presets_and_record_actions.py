@@ -30,6 +30,7 @@ from care.services import record_actions, schedule
 from care.services.presets import PresetForm, save_preset
 
 from .test_functional import CareCase
+from care.tests.periods_helpers import RollingPeriods
 
 
 class RecordActionCase(CareCase):
@@ -57,7 +58,7 @@ class RecordActionCase(CareCase):
         return save_preset(self.owner,module,form)
 
 
-class TypedComparisonTests(RecordActionCase):
+class TypedComparisonTests(RollingPeriods, RecordActionCase):
     def test_comparison_modules_expand_beyond_weight_and_walk(self):
         report=self.report();keys={x['key'] for x in report['module_cards']}
         self.assertTrue({'weight','walk','meal','treat','water','play','training','sleep'}<=keys)
@@ -68,8 +69,8 @@ class TypedComparisonTests(RecordActionCase):
         self.make_at('play',8,minutes='20');self.make_at('play',1,minutes='30');self.make_at('play',0,minutes='999')
         m=self.metric('play_minutes');self.assertEqual((m['before']['value'],m['recent']['value']),(20,30))
         self.assertEqual((m['before']['observed_days'],m['recent']['observed_days']),(1,1))
-        self.assertEqual(m['change']['percent'],50)
-        self.assertIn('기록한 날이 적어',m['note'])
+        # One recorded day each side: values stay, the difference and rate are held back.
+        self.assertEqual((m['change']['available'],m['change']['reason']),(False,'기록한 날이 적어요'))
 
     def test_weight_daily_last_measurement_not_weighted_by_count(self):
         self.make_at('weight',8,weight='8');a=self.make_at('weight',1,weight='9')
@@ -94,7 +95,7 @@ class TypedComparisonTests(RecordActionCase):
         self.assertEqual(distance['recent']['partial_days'],1)
 
     def test_explicit_zero_distance_differs_from_missing(self):
-        self.make_at('walk',8,distance='0');self.make_at('walk',1,distance='0')
+        for ago in (1,2,3,4,8,9,10,11):self.make_at('walk',ago,distance='0')
         m=self.metric('walk_distance');self.assertEqual(m['recent']['value'],0)
         self.assertTrue(m['change']['available']);self.assertIsNone(m['change']['percent'])
 

@@ -11,7 +11,7 @@ from django.utils import timezone
 
 from .observations import completed_interval, measured_water_ml, offered_quantities, walk_distance_km
 from ..models import Activity, Reference, RoutineRun
-from ..modules import MODULES, UNIT_LABELS, compact, decimal
+from ..modules import MODULES, UNIT_LABELS, compact, decimal, stat_text
 from ..services import local_date, visible_modules
 
 ZERO = Decimal(0)
@@ -38,7 +38,8 @@ def label_choice(module, field, value):
 
 def metric(label, value, unit="", note=""):
     if isinstance(value, (int, float, Decimal)):
-        shown = compact(value)
+        # Money keeps its cents; other computed numbers show one decimal.
+        shown = compact(value) if unit in ("KRW", "USD", "EUR", "JPY", "CNY", "원", "엔") else stat_text(value)
     else:
         shown = value if value is not None else "미기록"
     return {"label": label, "value": shown, "unit": unit if value is not None else "", "note": note,
@@ -157,7 +158,7 @@ def get_statistics(room, module, start, end, all_records=None, *, member=None, i
 
     def primary(value, unit=""):
         stats["_primary_value"] = value
-        stats["primary"] = compact(value) if isinstance(value, (Decimal, int, float)) else str(value)
+        stats["primary"] = stat_text(value) if isinstance(value, (Decimal, int, float)) else str(value)
         stats["primary_unit"] = unit
     def groups(field, title=None):
         c = Counter(a.payload.get(field, "미입력") for a in rows)
@@ -181,7 +182,7 @@ def get_statistics(room, module, start, end, all_records=None, *, member=None, i
             for unit, name, n in offered_quantities(automatic):
                 label = "자동 급여량" + (" · " + name if name else "")
                 add("automatic_offered_quantity", label, n, UNIT_LABELS.get(unit, unit), "루틴에 저장된 급여량", product=name)
-                stats["automatic_summary"].append({"label": label, "value": compact(n), "unit": UNIT_LABELS.get(unit, unit)})
+                stats["automatic_summary"].append({"label": label, "value": stat_text(n), "unit": UNIT_LABELS.get(unit, unit)})
         stats["notes"].append("자동 기록은 직접 확인하기 전까지 그래프에 넣지 않아요.")
     if module in ("meal", "treat"):
         known = [a for a in rows if a.nutrition.get("kcal") is not None]
@@ -407,7 +408,7 @@ def get_statistics(room, module, start, end, all_records=None, *, member=None, i
             name = str(label_choice(module, "metric", kind)) + " · " + location
             values = [v for _, v in readings]
             mean = sum(values, ZERO) / len(values)
-            stats["breakdown"].append({"label": name, "value": f"최근 {compact(values[-1])} · 평균 {compact(mean)} · 최소 {compact(min(values))} · 최대 {compact(max(values))}", "_parts": [("최근",values[-1]),("평균",mean),("최소",min(values)),("최대",max(values))], "unit": UNIT_LABELS.get(unit, unit),
+            stats["breakdown"].append({"label": name, "value": f"최근 {compact(values[-1])} · 평균 {stat_text(mean)} · 최소 {compact(min(values))} · 최대 {compact(max(values))}", "_parts": [("최근",values[-1]),("평균",mean),("최소",min(values)),("최대",max(values))], "unit": UNIT_LABELS.get(unit, unit),
                 "dimensions": {"metric": kind, "location": location},
                 "statistics": {"last": values[-1], "mean": mean, "minimum": min(values), "maximum": max(values)}})
             daily = {}

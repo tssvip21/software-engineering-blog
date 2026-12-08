@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 from django.urls import reverse
 
 from care.models import Activity
-from care.modules import MODULES, compact, decimal
+from care.modules import MODULES, compact, decimal, stat_text
 from care.reporting.stats import bounds, overview
 from care.services import visible_modules
 
@@ -42,14 +42,14 @@ def integrated_context(member):
             selected = [a for a in known if a.nutrition.get("basis") == basis]
             if selected:
                 kcal = sum((decimal(a.nutrition["kcal"]) for a in selected), Decimal(0))
-                text += f" {label} {len(selected)}건은 {compact(kcal)} kcal예요."
+                text += f" {label} {len(selected)}건은 {stat_text(kcal)} kcal예요."
         story("먹은 것과 기록한 양", text, f"열량 모름 {len(foods)-len(known)}건은 열량 계산에서 빠졌어요.", foods[0].module, modules=[a.module for a in foods])
     activities = [a for a in records if a.module in ("walk", "play", "training")]
     if activities:
         timed = [a for a in activities if a.payload.get("minutes") is not None]
         minutes = sum((decimal(a.payload["minutes"]) for a in timed), Decimal(0))
         text = f"산책·놀이·훈련을 {len(activities)}번 기록했어요."
-        text += f" 시간을 남긴 활동은 총 {compact(minutes)}분이에요." if timed else " 활동 시간은 아직 입력하지 않았어요."
+        text += f" 시간을 남긴 활동은 총 {stat_text(minutes)}분이에요." if timed else " 활동 시간은 아직 입력하지 않았어요."
         story("함께 보낸 활동 시간", text, f"시간 없음 {len(activities)-len(timed)}건은 시간 합계에서 빠졌어요.", max(Counter(a.module for a in activities), key=Counter(a.module for a in activities).get), modules=[a.module for a in activities])
     weight = lookup.get("weight")
     if weight and weight["current"].get("measurement_date"):

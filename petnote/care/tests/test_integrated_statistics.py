@@ -15,6 +15,9 @@ from .test_functional import CareCase
 TZ = ZoneInfo("Asia/Seoul")
 END = date(2026, 11, 18)
 NOW = datetime(2026, 12, 1, 12, tzinfo=TZ)
+# Four of seven days on each side: enough recorded days to state a change.
+OLD_DAYS = tuple(date(2026, 11, d) for d in (6, 7, 8, 9))
+NEW_DAYS = tuple(date(2026, 11, d) for d in (15, 16, 17, 18))
 
 
 class IntegratedStatisticsTests(CareCase):
@@ -31,6 +34,9 @@ class IntegratedStatisticsTests(CareCase):
                                        ended_at=ended, payload=payload, nutrition=nutrition or {}, status=status)
 
     def report(self, **kwargs):
+        # These cases check card logic on a fixed seven-day pair (11.05-11.11 against 11.12-11.18).
+        # Calendar week boundaries are covered in test_calendar_periods.
+        kwargs.setdefault("period_start", END - timedelta(days=6))
         return build_report(kwargs.pop("member", self.owner), end=END, **kwargs)
 
     def result(self, **kwargs):
@@ -40,9 +46,9 @@ class IntegratedStatisticsTests(CareCase):
         return next(c for c in self.result(**kwargs)["cards"] if c["key"] == key)
 
     def food_periods(self, *, old_quantity=100, quantity=100, old_eaten=80, eaten=80):
-        for day in (date(2026, 11, 6), date(2026, 11, 7)):
+        for day in OLD_DAYS:
             self.record("meal", day, quantity=old_quantity, consumed=old_eaten, unit="g", food_name="사료")
-        for day in (date(2026, 11, 16), date(2026, 11, 17)):
+        for day in NEW_DAYS:
             self.record("meal", day, quantity=quantity, consumed=eaten, unit="g", food_name="사료")
 
     def test_contract_has_five_cards_and_only_serializable_evidenced_points(self):
@@ -142,7 +148,8 @@ class IntegratedStatisticsTests(CareCase):
         self.record("meal", END, quantity=100, consumed=None, unit="g")
         card = self.card("balance")
         zero = next(b for b in card["breakdown"] if b["key"] == "meal_consumed_g_observed")
-        self.assertEqual(zero["recent_days"], 2)
+        # END already has a full record; the missing amount drops that day from the four.
+        self.assertEqual(zero["recent_days"], 3)
         self.assertEqual(zero["value"], "0")
 
     def test_water_refill_and_sleep_alarm_never_become_measurements(self):
@@ -163,8 +170,7 @@ class IntegratedStatisticsTests(CareCase):
         self.assertEqual(points[(END-timedelta(days=1)).isoformat()], 10)
 
     def test_activity_composition_only_does_not_claim_total_decline(self):
-        for day, walk, play in ((date(2026, 11, 6), 40, 10), (date(2026, 11, 7), 40, 10),
-                                (date(2026, 11, 16), 20, 30), (date(2026, 11, 17), 20, 30)):
+        for day, walk, play in ((date(2026, 11, 6), 40, 10), (date(2026, 11, 7), 40, 10), (date(2026, 11, 8), 40, 10), (date(2026, 11, 9), 40, 10), (date(2026, 11, 15), 20, 30), (date(2026, 11, 16), 20, 30), (date(2026, 11, 17), 20, 30), (date(2026, 11, 18), 20, 30)):
             self.record("walk", day, hour=8, minutes=walk)
             self.record("play", day, hour=10, minutes=play, kind="공")
         card = self.card("balance")
@@ -173,8 +179,7 @@ class IntegratedStatisticsTests(CareCase):
         self.assertEqual(self.result()["advice"], [])
 
     def test_food_composition_only_is_detected_without_nutritional_equivalence(self):
-        for day, meal, treat in ((date(2026, 11, 6), 90, 10), (date(2026, 11, 7), 90, 10),
-                                 (date(2026, 11, 16), 80, 20), (date(2026, 11, 17), 80, 20)):
+        for day, meal, treat in ((date(2026, 11, 6), 90, 10), (date(2026, 11, 7), 90, 10), (date(2026, 11, 8), 90, 10), (date(2026, 11, 9), 90, 10), (date(2026, 11, 15), 80, 20), (date(2026, 11, 16), 80, 20), (date(2026, 11, 17), 80, 20), (date(2026, 11, 18), 80, 20)):
             self.record("meal", day, hour=8, quantity=meal, unit="g")
             self.record("treat", day, hour=10, quantity=treat, unit="g")
         card = self.card("balance")
@@ -212,9 +217,9 @@ class IntegratedStatisticsTests(CareCase):
         self.assertTrue(card["series"])
 
     def test_midnight_circular_time_is_small_shift_not_noon(self):
-        for day in (date(2026, 11, 6), date(2026, 11, 7)):
+        for day in OLD_DAYS:
             self.record("meal", day, hour=23, minute=50, quantity=100, unit="g")
-        for day in (date(2026, 11, 16), date(2026, 11, 17)):
+        for day in NEW_DAYS:
             self.record("meal", day, hour=0, minute=10, quantity=100, unit="g")
         card = self.card("pattern")
         self.assertEqual(card["value"], "00:10")
@@ -244,9 +249,9 @@ class IntegratedStatisticsTests(CareCase):
         self.assertEqual(result["advice"], [])
 
     def test_condition_increase_decrease_and_conflict_keep_distinct_days(self):
-        for day in (date(2026, 11, 6), date(2026, 11, 7)):
+        for day in OLD_DAYS:
             self.record("toilet", day, kind="stool", condition="usual")
-        for day in (date(2026, 11, 16), date(2026, 11, 17)):
+        for day in NEW_DAYS:
             self.record("toilet", day, kind="stool", condition="different")
         card = self.card("condition")
         self.assertEqual(card["findings"][0]["change"], "increase")
@@ -342,9 +347,9 @@ class IntegratedStatisticsTests(CareCase):
         self.assertTrue(all("간식" in f["label"] for f in facts))
 
     def test_play_interest_is_response_not_explicit_abnormal_body_observation(self):
-        for day in (date(2026, 11, 6), date(2026, 11, 7)):
+        for day in OLD_DAYS:
             self.record("play", day, kind="ball", minutes=10, reaction="engaged")
-        for day in (date(2026, 11, 16), date(2026, 11, 17)):
+        for day in NEW_DAYS:
             self.record("play", day, kind="ball", minutes=10, reaction="little")
         card = self.card("condition")
         self.assertEqual(card["value"], "반응 변화")
@@ -380,14 +385,14 @@ class IntegratedStatisticsTests(CareCase):
         self.assertEqual(self.result()["advice"], [])
 
     def test_condition_decrease_keeps_missing_days_unknown(self):
-        for day in (date(2026, 11, 6), date(2026, 11, 7)):
+        for day in OLD_DAYS:
             self.record("observation", day, category="skin", condition="different")
-        for day in (date(2026, 11, 16), date(2026, 11, 17)):
+        for day in NEW_DAYS:
             self.record("observation", day, category="skin", condition="usual")
         self.record("observation", END, category="skin", condition="unknown")
         card = self.card("condition")
         self.assertIn("decrease", card["changes"])
-        self.assertEqual(card["coverage"]["observed_days"], 2)
+        self.assertEqual(card["coverage"]["observed_days"], 4)
         self.assertEqual(card["coverage"]["unknown_records"], 1)
         self.assertEqual(self.result()["advice"], [])
 
@@ -407,12 +412,11 @@ class IntegratedStatisticsTests(CareCase):
         self.record("walk", END, hour=8, minute=50, minutes=30)
         self.record("training", END, hour=9, minutes=30, skill="기다려")
         self.record("play", END, hour=9, minute=50, minutes=30, reaction="unknown")
-        row = next(b for b in self.card("weight")["breakdown"] if "직전 측정 이후 활동 시간" in b["label"])
+        row = next(b for b in self.card("weight")["breakdown"] if "지난 측정 이후 활동 시간" in b["label"])
         self.assertEqual(row["value"], "40")
 
     def test_pattern_variability_can_change_with_same_representative_time(self):
-        for day, hour in ((date(2026, 11, 6), 7), (date(2026, 11, 7), 9),
-                          (date(2026, 11, 16), 6), (date(2026, 11, 17), 10)):
+        for day, hour in ((date(2026, 11, 6), 7), (date(2026, 11, 7), 9), (date(2026, 11, 8), 7), (date(2026, 11, 9), 9), (date(2026, 11, 15), 6), (date(2026, 11, 16), 10), (date(2026, 11, 17), 6), (date(2026, 11, 18), 10)):
             self.record("meal", day, hour=hour, quantity=100, unit="g")
         card = self.card("pattern")
         self.assertEqual(card["value"], "08:00")
@@ -420,8 +424,7 @@ class IntegratedStatisticsTests(CareCase):
         self.assertEqual(card["changes"], ["time"])
 
     def test_meal_gap_changes_even_when_first_time_stays_the_same(self):
-        for day, second in ((date(2026, 11, 6), 12), (date(2026, 11, 7), 12),
-                            (date(2026, 11, 16), 18), (date(2026, 11, 17), 18)):
+        for day, second in ((date(2026, 11, 6), 12), (date(2026, 11, 7), 12), (date(2026, 11, 8), 12), (date(2026, 11, 9), 12), (date(2026, 11, 15), 18), (date(2026, 11, 16), 18), (date(2026, 11, 17), 18), (date(2026, 11, 18), 18)):
             self.record("meal", day, hour=8, quantity=50, unit="g")
             self.record("meal", day, hour=second, quantity=50, unit="g")
         card = self.card("pattern")
@@ -432,8 +435,7 @@ class IntegratedStatisticsTests(CareCase):
 
     def test_duplicate_action_text_across_food_modules_merges_its_evidence(self):
         self.food_periods(quantity=120)
-        for day, n in ((date(2026, 11, 6), 10), (date(2026, 11, 7), 10),
-                       (date(2026, 11, 16), 12), (date(2026, 11, 17), 12)):
+        for day, n in ((date(2026, 11, 6), 10), (date(2026, 11, 7), 10), (date(2026, 11, 8), 10), (date(2026, 11, 9), 10), (date(2026, 11, 15), 12), (date(2026, 11, 16), 12), (date(2026, 11, 17), 12), (date(2026, 11, 18), 12)):
             self.record("treat", day, quantity=n, consumed=8, unit="g")
         advice = self.result()["advice"]
         portion = [a for a in advice if a["key"].startswith("review_food_portion_")]

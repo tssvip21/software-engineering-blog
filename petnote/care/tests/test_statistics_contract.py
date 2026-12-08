@@ -13,6 +13,7 @@ from care.forms import RoomForm
 from care.models import Activity
 
 from .test_functional import CareCase
+from care.tests.periods_helpers import RollingPeriods
 
 
 END = date(2026, 11, 18)
@@ -21,7 +22,7 @@ TITLES = ("체중 변화", "식사·활동", "생활 패턴", "몸 상태", "병
 QUESTIONS = ("체중 변화", "식사·활동", "생활 패턴", "몸 상태", "병원·관리 이력")
 
 
-class StatisticsContractTests(CareCase):
+class StatisticsContractTests(RollingPeriods, CareCase):
     def setUp(self):
         super().setUp()
         clock = patch("django.utils.timezone.now", return_value=datetime(2026, 12, 1, 12, tzinfo=ZoneInfo("Asia/Seoul")))
@@ -78,14 +79,17 @@ class StatisticsContractTests(CareCase):
         self.assertEqual(cards["weight"]["measurement_date"], "2026-11-18")
         self.assertEqual([n for n in chart["weight"] if n is not None], [5, 5.2, 5.4])
         self.assertIn("11월 6일보다 0.4kg 늘었어요", html)
-        self.assertIn(("직전 측정 이후 먹이·급여 섭취량", "160"), [(r["label"], r["value"]) for r in cards["weight"]["breakdown"]])
-        self.assertEqual((cards["balance"]["value"], cards["balance"]["change"]), ("40", "구성 변화"))
+        self.assertIn(("지난 측정 이후 먹이·급여 섭취량", "160"), [(r["label"], r["value"]) for r in cards["weight"]["breakdown"]])
+        # Two of seven recorded days on each side: values stay, but no change or advice is stated.
+        self.assertEqual((cards["balance"]["value"], cards["balance"]["change"]), ("40", "비교 범위 확인"))
+        self.assertEqual(cards["balance"]["summary"], "기록이 적어 아직 비교 전이에요.")
         self.assertEqual(chart["balance"], [["섭취량", [80, 10], [80, 10], 90, "g"], ["시간", [40, 60], [40, 60], 100, "분"]])
         self.assertEqual([n for n in chart["act"] if n is not None], [40] * 4)
         self.assertEqual([n for n in chart["eat"] if n is not None], [90] * 4)
         facts = {r["key"]: r for r in cards["balance"]["chart"]["comparisons"]}
         self.assertEqual((facts["meal_provided_g_observed"]["before"], facts["meal_provided_g_observed"]["recent"]), (100, 120))
-        self.assertEqual((cards["pattern"]["value"], cards["pattern"]["change"]), ("09:00", "시간대 이동"))
+        self.assertEqual((facts["meal_provided_g_observed"]["comparable"], facts["meal_provided_g_observed"]["reason"]), (False, "기록한 날이 적어요"))
+        self.assertEqual((cards["pattern"]["value"], cards["pattern"]["change"]), ("09:00", "비교 자료 부족"))
         self.assertEqual(chart["times"]["급여"], [540, 540])
         gap = next(r for r in cards["pattern"]["chart"]["comparisons"] if r["key"] == "meal_gaps")
         self.assertEqual((gap["before"], gap["recent"]), (600, 600))
@@ -97,7 +101,8 @@ class StatisticsContractTests(CareCase):
         care = {r["key"]: r for r in cards["care"]["chart"]["comparisons"]}
         self.assertEqual((care["observation:appetite"]["before"], care["observation:appetite"]["recent"]), (0, 100))
         self.assertEqual(len(result["advice"]), 2)
-        self.assertEqual({a["action_key"] for a in result["advice"]}, {"review_food_portion_meal", "review_observation"})
+        # Portion advice needs a stated change; observation and weight advice come from their own records.
+        self.assertEqual({a["action_key"] for a in result["advice"]}, {"review_observation", "review_weight_measurements"})
         for item in result["advice"]:
             self.assertIn(item["text"], html)
             for proof in item["evidence"]:

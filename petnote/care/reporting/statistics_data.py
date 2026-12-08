@@ -123,6 +123,8 @@ def integrated_module_details(report, room):
     counts = {item['module']: item for item in report.get('counts') or []}
     result = []
     date_query = {'start': str(report.get('start') or ''), 'end': str(report.get('end') or '')}
+    if report.get('mode'):
+        date_query['mode'] = str(report['mode'])
     for key in SELECTABLE_MODULES:
         if key not in enabled or key not in MODULES:
             continue
@@ -131,7 +133,7 @@ def integrated_module_details(report, room):
         entry = {'key': key, 'name': spec.name, 'icon': spec.icon, 'comparison': card, 'count': count,
                  'url': reverse('statistics', args=[room.pk, key]) + '?' + urlencode(date_query),
                  'records_url': (count or {}).get('url') or reverse('records', args=[room.pk]) + '?' + urlencode({**date_query, 'modules': key, 'state': 'done'}),
-                 'headline': '기록 없음', 'headline_value': None, 'unit': '', 'caption': '최근 기간'}
+                 'headline': '기록 없음', 'headline_value': None, 'unit': '', 'caption': report.get('current_name') or '최근 기간'}
         if card:
             usable = [metric for metric in card.get('metrics') or [] if metric.get('recent', {}).get('value') is not None]
             if usable:

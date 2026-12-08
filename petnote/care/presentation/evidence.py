@@ -87,10 +87,10 @@ def weight_change(before, recent):
         return '아직 한 번만 쟀어요'
     delta = round(recent - before, 3)
     if delta == 0:
-        return '지난번과 같아요'
+        return '지난 측정과 같아요'
     grams = abs(delta) * 1000
     size = f'{grams:,.0f}g' if grams < 1000 else f'{abs(delta):.2f}'.rstrip('0').rstrip('.') + 'kg'
-    return f'지난번보다 {size} ' + ('늘었어요' if delta > 0 else '줄었어요')
+    return f'지난 측정보다 {size} ' + ('늘었어요' if delta > 0 else '줄었어요')
 
 
 CHANGE_PIECE = re.compile(r'^(.+?) (늘어남|줄어듦|늦어짐|빨라짐)$')
@@ -117,10 +117,14 @@ BIG_LABELS = {'condition': '평소와 다른 날', 'care': '주요 이력'}
 ROW_LIMIT = 5
 
 
+
+
 def evidence_view(card, report):
     """Build the fields the simple evidence template reads."""
     key = card.get('key')
     days = span_days(report.get('start'), report.get('end'))
+    current_name = report.get('current_name') or (f'최근 {days}일' if days else '최근')
+    previous_name = report.get('previous_name') or (f'그 전 {days}일' if days else '이전')
     coverage = card.get('coverage') or {}
     chart = card.get('chart') or {}
     findings = {item.get('key'): item.get('change') for item in card.get('findings') or []}
@@ -132,9 +136,11 @@ def evidence_view(card, report):
         span = event.get('window_days') or 0
         view['columns'] = (f'전 {span}일', f'후 {span}일')
     elif key == 'weight':
-        view['columns'] = ('지난번', '이번')
+        view['columns'] = ('지난 측정', '이번 측정')
     else:
-        view['columns'] = (f'이전 {days}일', f'최근 {days}일') if days else ('이전', '최근')
+        view['columns'] = (previous_name, current_name)
+        ranges = [(report.get('previous_start'), report.get('previous_end')), (report.get('start'), report.get('end'))]
+
 
     rows = []
     for item in chart.get('comparisons') or []:
@@ -144,7 +150,8 @@ def evidence_view(card, report):
         if unit == '°C' and direction in ('increase', 'decrease'):
             words = '올랐어요' if direction == 'increase' else '내려갔어요'
         if not item.get('comparable'):
-            words = '비교할 기록이 부족해요' if item.get('before') is None or item.get('recent') is None else '기록 방식이 달라요'
+            words = ('비교할 기록이 부족해요' if item.get('before') is None or item.get('recent') is None else
+                     '기록한 날이 적어요' if item.get('reason') == '기록한 날이 적어요' else '기록 방식이 달라요')
         rows.append({'label': plain_label(item.get('label')),
                      'before': item.get('before_text') if unit == '시각' else amount(item.get('before'), unit),
                      'recent': item.get('recent_text') if unit == '시각' else amount(item.get('recent'), unit),
@@ -174,29 +181,25 @@ def evidence_view(card, report):
             label = str(item.get('label') or '')
             if item.get('state') == 'observed':
                 view['score'] = f'체형 점수(BCS) 9점 중 {item.get("value")}점 · {korean_date(str(item.get("change"))[:10])}'
-            elif label.startswith('직전 측정 이후 '):
-                name = plain_label(label.replace('직전 측정 이후 ', ''))
+            elif label.startswith('지난 측정 이후 '):
+                name = plain_label(label.replace('지난 측정 이후 ', ''))
                 view['context'].append(f'{name} {amount(item.get("value"), item.get("unit"))}')
         if view['context']:
-            view['context_title'] = '직전 측정 이후'
+            view['context_title'] = '지난 측정 이후'
         period = (card.get('weight_benchmarks') or {}).get('period') or {}
         measured_days = period.get('measurement_days')
         if measured_days is not None and days:
             if measured_days == 0:
-                view['tip'] = f'최근 {days}일 동안 체중 기록이 없어요.'
+                view['tip'] = f'{current_name} 동안 체중 기록이 없어요.'
             elif measured_days == 1:
-                view['tip'] = f'최근 {days}일 동안 체중을 하루만 쟀어요. 자주 잴수록 추이를 정확히 볼 수 있어요.'
+                view['tip'] = f'{current_name} 동안 체중을 하루만 쟀어요. 자주 잴수록 추이를 정확히 볼 수 있어요.'
             else:
-                view['median'] = f'최근 {days}일 체중 중앙값 {period.get("median_text")}kg'
-    elif card.get('has_data') and not event and days:
-        observed, compared = coverage.get('observed_days') or 0, coverage.get('comparison_days') or 0
-        if observed <= 1:
-            view['tip'] = f'최근 {days}일 중 {observed}일만 기록이 있어요. 기록이 쌓일수록 정확해져요.'
-        elif compared == 0:
-            view['tip'] = '이전 기간 기록이 없어 아직 비교할 수 없어요.'
+                view['median'] = f'{current_name} 체중 중앙값 {period.get("median_text")}kg'
     # Changed rows first, then the rest in their original order; long tables fold.
     rows.sort(key=lambda row: not row['moved'])
     view['rows'], view['more_rows'] = rows[:ROW_LIMIT], rows[ROW_LIMIT:]
+    from care.reporting.daily_grid import card_grid
+    view['grid'] = card_grid(report.get('daily_grid'), key, report)
     if key != 'weight':
         for item in card.get('breakdown') or []:
             if item.get('value') == '보류':
