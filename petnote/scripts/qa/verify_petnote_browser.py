@@ -450,7 +450,8 @@ def summary_bounds(page):
         const dockBox = dock?.getBoundingClientRect();
         const limit = dockBox?.height ? dockBox.top : innerHeight;
         const advice = board.querySelector('.focus-advice');
-        const items = [board, advice, advice.querySelector('p'), ...board.querySelectorAll('[data-focus]')];
+        // The advice box is shown only when there is something to say.
+        const items = [board, ...(advice ? [advice, advice.querySelector('p')] : []), ...board.querySelectorAll('[data-focus]')];
         return {
             width: innerWidth, height: innerHeight, bottom: limit,
             overflow: document.documentElement.scrollWidth - innerWidth,
@@ -475,8 +476,12 @@ def check_summary_viewport(page, root, passed, *, empty=False):
         if not empty:
             expect(page.locator('[data-source-chart] svg')).to_have_count(5)
         median_row = page.locator('[data-focus="weight"] .weight-period-median')
-        if median_row.count():
-            expect(median_row).to_be_visible()
+        has_median = bool(median_row.count())
+        if has_median:
+            if layout == "mobile":
+                expect(median_row).to_be_hidden()
+            else:
+                expect(median_row).to_be_visible()
         geometry = summary_bounds(page)
         assert geometry["overflow"] <= 1, geometry
         for item in geometry["items"]:
@@ -493,6 +498,12 @@ def check_summary_viewport(page, root, passed, *, empty=False):
             expect(comparison.get_by_role("columnheader", name="지난 측정", exact=True)).to_be_visible()
             expect(comparison.get_by_role("columnheader", name="이번 측정", exact=True)).to_be_visible()
             expect(evidence.get_by_text(PERIOD_NAME, exact=False).first).to_be_visible()
+            if has_median:
+                # One measured day has the same value as its median; multiple
+                # days display the median explicitly in the evidence.
+                expect(evidence.locator(".ev-note, .ev-tip").filter(
+                    has_text=re.compile(r"체중 중앙값|체중을 하루만 쟀어요")
+                ).first).to_be_visible()
             evidence.get_by_role("button", name="기록 근거 닫기").click()
             expect(evidence).not_to_be_visible()
             if width == 1366:
@@ -502,7 +513,7 @@ def check_summary_viewport(page, root, passed, *, empty=False):
                 browser_name = page.context.browser.browser_type.name
                 page.screenshot(path=str(OUT.parent / f"{browser_name}-overview-mobile-{width}x{height}.png"), full_page=True)
             check_long_summary_advice(page, width, height, passed, layout=layout)
-        passed(f"{width}×{height} {'빈' if empty else '기록이 있는'} 종합 통계 다섯 항목과 조언을 스크롤 없이 확인")
+        passed(f"{width}×{height} {'빈' if empty else '기록이 있는'} 종합 통계 다섯 항목{'과 조언' if page.locator('.focus-advice').count() else ''}을 스크롤 없이 확인")
     page.set_viewport_size({"width": 1440, "height": 950})
     go(page, root + "?layout=desktop")
 
@@ -515,6 +526,21 @@ def check_long_summary_advice(page, width, height, passed, *, layout):
         "평소와 다른 관찰이 여러 날 있어요. 그날의 급여·활동 기록과 함께 살펴보세요.",
     )
     paragraph = page.locator(".focus-advice p")
+    created = not paragraph.count()
+    if created:
+        expect(page.locator(".focus-advice")).to_have_count(0)
+        passed(f"{width}×{height} 비교할 내용이 없으면 조언 칸을 숨김")
+        # The real server fixture has no advice. Insert a layout-only
+        # equivalent of the conditional template to exercise long text too.
+        page.locator(".focus-board .top").evaluate(
+            """element => {
+                const aside = document.createElement('aside');
+                aside.className = 'ask focus-advice';
+                aside.innerHTML = '<div><small>함께 살펴보면</small><p></p></div>'
+                    + '<a aria-label="근거가 된 기록 보기"><i>→</i></a>';
+                element.after(aside);
+            }"""
+        )
     original = paragraph.text_content()
     try:
         paragraph.evaluate("(element, text) => { element.textContent = text; }", " ".join(messages))
@@ -530,7 +556,10 @@ def check_long_summary_advice(page, width, height, passed, *, layout):
         page.screenshot(path=str(OUT.parent / f"{browser_name}-overview-{layout}-{width}x{height}-long-advice.png"), full_page=True)
         passed(f"{width}×{height} 두 조언 문장 길이의 별도 레이아웃 검사")
     finally:
-        paragraph.evaluate("(element, text) => { element.textContent = text; }", original)
+        if created:
+            page.locator(".focus-advice").evaluate("element => element.remove()")
+        else:
+            paragraph.evaluate("(element, text) => { element.textContent = text; }", original)
 
 
 PERIOD_NAME = re.compile(r"(이번|지난) (주|달)|\d+(주|달) 전|최근 90일")
