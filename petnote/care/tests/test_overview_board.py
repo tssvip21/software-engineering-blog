@@ -49,7 +49,8 @@ class OverviewBoardTests(RollingPeriods, CareCase):
         for days in (7, 30, 90):
             response = self.client.get(reverse("overview", args=[self.room.pk]), {"days": days, "end": self.end})
             self.assertContains(response, 'data-focus="', count=5)
-            self.assertContains(response, 'class="ask focus-advice"')
+            # No records: the generic "nothing to compare" box is not shown.
+            self.assertNotContains(response, 'class="ask focus-advice"')
             self.assertContains(response, '<details class="integrated-modules overview-module-disclosure"')
             self.assertContains(response, f'class="on" aria-current="page">최근 {days}일</a>', count=1)
 
@@ -59,7 +60,7 @@ class OverviewBoardTests(RollingPeriods, CareCase):
         self.assertContains(self.client.get(url, period), "아직 비교할 기록이 없어요.")
         self.add_record("weight", 1, weight="8.0", unit="kg")
         response = self.client.get(url, period)
-        self.assertContains(response, "기록은 있지만 아직 변화를 비교하기 어려워요.")
+        self.assertNotContains(response, "기록은 있지만 아직 변화를 비교하기 어려워요.")
         self.assertContains(response, "아직 한 번만 쟀어요")
 
     def test_measured_change_links_to_its_card_and_stable_measurements_are_identified(self):

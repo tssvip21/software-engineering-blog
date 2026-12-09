@@ -135,12 +135,16 @@ def card_grid(grid, key, report):
             return "before"
         return ""
 
-    days = [{"date": d, "label": f"{d.month}.{d.day}", "weekday": WEEKDAYS[d.weekday()], "side": side(d)}
+    last = grid["dates"][-1]
+    # "older" marks the first week; phones show only the last seven days.
+    days = [{"date": d, "label": f"{d.month}.{d.day}", "weekday": WEEKDAYS[d.weekday()], "side": side(d),
+             "older": (last - d).days >= 7}
             for d in grid["dates"]]
     rows = []
     for k in keys[:6]:
         row = grid["rows"][k]
         rows.append({"label": row["label"], "cells": [
-            {"text": row["values"].get(d["date"], ""), "side": d["side"], "flag": (row.get("flags") or {}).get(d["date"], "")}
+            {"text": row["values"].get(d["date"], ""), "side": d["side"], "older": d["older"],
+             "flag": (row.get("flags") or {}).get(d["date"], "")}
             for d in days]})
     return {"days": days, "rows": rows}

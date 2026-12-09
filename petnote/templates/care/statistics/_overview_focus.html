@@ -1,10 +1,10 @@
 {% load overview_charts l10n %}{% overview_focus report as view %}{% source_charts view report as chart_data %}{% overview_text view report as t %}{% localize off %}
-<section class="focus-board" data-board-design="1" data-layout="A" aria-label="종합 통계">{{ chart_data|json_script:"source-chart-data" }}<div class="screen"><div class="top"><div><h1>최근 통계</h1><small>{{ room.name }} · {{ report.start|date:'m.d' }}–{{ report.end|date:'m.d' }} · {{ report.previous_with|default:'이전 기간과' }} 비교{% if report.period_note %} · {{ report.period_note }}{% endif %}</small></div><nav class="seg" aria-label="통계 기간">{% for p in report.periods %}<a href="{{ p.url }}" {% if p.selected %}class="on" aria-current="page"{% endif %}>{{ p.label }}</a>{% endfor %}</nav></div>
-<aside class="ask focus-advice">
+<section class="focus-board" data-board-design="1" data-layout="A" aria-label="종합 통계">{{ chart_data|json_script:"source-chart-data" }}<div class="screen"><div class="top"><div><h1>최근 통계</h1><small>{{ room.name }} · {{ report.start|date:'m.d' }}–{{ report.end|date:'m.d' }} · {{ report.previous_with|default:'이전 기간과' }} 비교</small></div><nav class="seg" aria-label="통계 기간">{% for p in report.periods %}<a href="{{ p.url }}" {% if p.selected %}class="on" aria-current="page"{% endif %}>{{ p.label }}</a>{% endfor %}</nav></div>
+{% if report.integrated.advice or t.weight.observation or view.fallback.key %}<aside class="ask focus-advice">
     <div><small>함께 살펴보면 {% if demo_mode or public_demo %}<span class="ex">예시</span>{% endif %}</small>
       <p>{% for item in report.integrated.advice %}{{ item.text }}{% if not forloop.last %} {% endif %}{% empty %}{% if t.weight.observation %}{{ t.weight.observation }}{% else %}{{ t.fallback }}{% endif %}{% endfor %}</p>
     </div><a {% if not report.integrated.advice and view.fallback.key and not t.weight.observation %}href="#analysis-{{ view.fallback.key }}" data-analysis-open="{{ view.fallback.key }}"{% else %}href="#integrated-evidence" data-open-evidence{% endif %} aria-label="근거가 된 기록 보기"><i>→</i></a>
-  </aside>
+  </aside>{% endif %}
 <div class="g A">
 <article class="card k-weight focus-panel" data-focus="weight"><header><div><h4><a data-analysis-open="weight" href="#analysis-weight">{{ t.weight.title }}</a></h4><p class="q">{{ t.weight.sub }}</p></div><div class="fig"><b>{{ view.cards.weight.value }}<small>{{ view.cards.weight.unit }}</small></b><span>{{ t.weight.say }}</span></div></header>
       <div class="split weight-body"><div data-source-chart="weight"></div><div class="tbl weight-table"><h3>함께 볼 기록</h3><dl>{% for label,val in t.weight.rows %}<div{% if label == '체중 중앙값' %} class="weight-period-median"{% endif %}><dt>{{ label }}</dt><dd>{{ val }}</dd></div>{% endfor %}</dl></div>
@@ -17,7 +17,7 @@
 <article class="card k-pattern focus-panel" data-focus="pattern"><header><div><h4><a data-analysis-open="pattern" href="#analysis-pattern">{{ t.pattern.title }}</a></h4><p class="q">{{ t.pattern.sub }}</p></div><div class="fig"><b>{{ view.cards.pattern.value }}</b><span>{{ t.pattern.caption }}</span></div></header>
       <div data-source-chart="pattern"></div><p class="foot">{{ t.pattern.foot }}</p>
     </article>
-<article class="card k-condition focus-panel" data-focus="condition"><header><div><h4><a data-analysis-open="condition" href="#analysis-condition">{{ t.condition.title }}</a></h4><p class="q">{{ t.condition.sub }}</p></div><div class="fig"><b>{{ view.cards.condition.value }}<small>{{ view.cards.condition.unit }}</small></b><span>{{ t.condition.caption }}</span></div></header>
+<article class="card k-condition focus-panel" data-focus="condition"><header><div><h4><a data-analysis-open="condition" href="#analysis-condition">{{ t.condition.title }}</a></h4><p class="q">{{ t.condition.sub }}</p></div><div class="fig"><b>{{ t.condition.big }}<small>{{ t.condition.unit }}</small></b><span>{{ t.condition.caption }}</span></div></header>
       {% if view.condition.rows %}<div data-source-chart="condition"></div><div class="leg focus-legend condition-legend"><span><i class="state-usual"></i>평소 같음</span><span><i class="state-different"></i>평소와 다름</span><span><i class="state-unknown"></i>확인 안 함</span>{% if view.condition.conflict %}<span><i class="state-conflict"></i>관찰이 서로 다름</span>{% endif %}</div>
       
       {% else %}<p class="focus-empty">상태를 확인한 날짜가 없어요.</p>{% endif %}

@@ -49,9 +49,8 @@ def weight_text(cards, report, days):
     rows, related = [], []
     benchmarks = card.get('weight_benchmarks') or {}
     period = benchmarks.get('period')
-    if period:
-        rows.append(('체중 중앙값', f'{period["median_text"]}kg · {period["measurement_days"]}일 측정'
-                     if period.get('measurement_days') else '측정 기록 없음'))
+    if period and period.get('measurement_days'):
+        rows.append(('체중 중앙값', f'{period["median_text"]}kg · {period["measurement_days"]}일 측정'))
     findings = {f['key']: f for f in balance.get('findings') or []}
     comparisons = {r['key']: r for r in (balance.get('chart') or {}).get('comparisons') or []}
     for series in balance.get('daily_context') or []:
@@ -97,6 +96,9 @@ def overview_text(view, report):
         unit = balance.get('unit') or ''
         big = amount(balance.get('raw_value'), '') if balance.get('raw_value') is not None else '—'
         caption = (plain_label((balance.get('chart') or {}).get('label')) + ' · 하루 평균') if balance.get('has_data') else '기록 없음'
+    if unit == '분' and big not in ('—', '') and (n := number(activity['recent'] if activity and activity.get('comparable') else balance.get('raw_value'))) is not None and 0 < n < 1:
+        # A few seconds of activity reads as "0.2분"; say it plainly.
+        big, unit = '1분 미만', ''
     text['balance'] = {'title': '식사·활동', 'sub': f'하루 평균 · {report["previous_with"]} 비교' if report.get('previous_with') else '하루 평균',
                        'big': big, 'unit': '' if big == '—' else unit, 'caption': caption, 'foot': sentence(plain_summary(balance.get('summary')))}
 
@@ -111,7 +113,14 @@ def overview_text(view, report):
         caption = f'확인한 {checked}일 모두 평소 같음' if condition.get('value') == '0' else f'확인한 {checked}일 중 평소와 다른 날'
     else:
         caption = plain_label(condition.get('change'))
-    text['condition'] = {'title': '몸 상태', 'sub': '배변·식욕·활력 변화', 'caption': caption}
+    value = condition.get('value')
+    if number(value) is None:
+        # The big slot holds numbers only; a label such as "관련 기록" becomes the caption.
+        caption = {'관련 기록': '활동 반응·환경 기록만 있어요', '반응 변화': '놀이·훈련 반응이 달라졌어요'}.get(value, '상태를 확인한 기록이 없어요')
+        big, big_unit = '—', ''
+    else:
+        big, big_unit = value, condition.get('unit') or ''
+    text['condition'] = {'title': '몸 상태', 'sub': '배변·식욕·활력 변화', 'caption': caption, 'big': big, 'unit': big_unit}
 
     care = view['care']
     event = cards['care'].get('event') or {}
@@ -122,7 +131,7 @@ def overview_text(view, report):
         if care.get('span'):
             foot += f' 전후 {care["span"]}일 기록을 함께 볼 수 있어요.'
     text['care'] = {'title': '병원·관리 이력', 'sub': '투약·병원·손질·청소 이력',
-                    'caption': f'{care.get("date_count", 0)}일 기록', 'foot': foot,
+                    'caption': f'{care["date_count"]}일 기록' if care.get('date_count') else '기록 없음', 'foot': foot,
                     'legend': [(kind, EVENT_WORDS.get(kind, label), count) for kind, label, count in care.get('legend') or []]}
 
     fallback = view.get('fallback') or {}

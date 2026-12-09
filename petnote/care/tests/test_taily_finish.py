@@ -28,7 +28,8 @@ class OverviewDisclosureTests(TailyCase):
         self.assertContains(response, "<h1>최근 통계</h1>", html=True)
         self.assertContains(response, "오늘 평소와 다르다고")
         self.assertNotContains(response, "data-summary-primary")
-        self.assertContains(response, "<dt>체중 중앙값</dt>", html=True)
+        # The median row appears only when this period has a measurement; never "측정 기록 없음".
+        self.assertNotContains(response, "측정 기록 없음")
         for term in ("MAD", "기울기", "계산 방법과 한계"):
             self.assertNotContains(response, term)
         # Legacy analysis links remain accessible alongside the five integrated views.

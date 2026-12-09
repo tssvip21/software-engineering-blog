@@ -506,7 +506,14 @@ body:has(.integrated-report) .demo-banner {padding-top:4px;padding-bottom:4px;fo
 .ev-grid-key i {display:inline-block;width:10px;height:10px;border-radius:2px}
 .ev-grid-key i.before {background:#f3f6f4;border:1px solid #dfe6e1}
 .ev-grid-key i.recent {background:#e7f3ec;border:1px solid #cfe5d8}
+.ev-grid-short {display:none}
 @media (max-width:860px) {
   .ev-split {grid-template-columns:1fr}
-  .ev-days {min-width:640px}
+}
+@media (max-width:700px) {
+  /* Phones: the last seven days fit without sideways scrolling. */
+  .ev-days .older {display:none}
+  .ev-days tbody th,.ev-days thead th:first-child {width:64px}
+  .ev-grid-title {font-size:0}
+  .ev-grid-title .ev-grid-short {display:inline;font-size:13px}
 }
