@@ -211,7 +211,7 @@
       const recovered = stored('gps:' + id);
       state = {metres: recovered?.metres || 0, samples: recovered?.samples || 0,
         gaps: recovered ? recovered.gaps + 1 : 0, hidden: Boolean(recovered?.hidden),
-        last: null, watch: null, error: '',
+        last: null, watch: null, foregroundSince: null, error: '',
         manuallyEdited: Boolean(scope.querySelector('[data-distance7]')?.value),
         wholeSession: Date.now() - Date.parse(scope.dataset.startedAt) < 60000};
       gps.set(id, state);
@@ -222,6 +222,9 @@
     state.watch=navigator.geolocation.watchPosition(position=>{
       if (!currentWatch()) return;
       const point={lat:position.coords.latitude,lon:position.coords.longitude,at:position.timestamp,accuracy:position.coords.accuracy};
+      // A queued background fix may arrive after visibility changes. It must
+      // not count as a sample or become the anchor of the new segment.
+      if (!Number.isFinite(point.at) || (state.foregroundSince !== null && point.at < state.foregroundSince)) return;
       if(!Number.isFinite(point.accuracy)||point.accuracy>50){breakGpsSegment(id,state,'위치가 부정확한 구간은 거리에서 뺐어요.');return;}
       state.error='';state.samples++;
       if(state.last){const dt=(point.at-state.last.at)/1000,distance=haversine(state.last,point);if(dt>0&&dt<=120&&distance/dt<=15)state.metres+=distance;else{state.gaps++;}}
@@ -291,7 +294,23 @@
     else if(!event.shiftKey&&(active===last||!memberDialog.contains(active))){event.preventDefault();first.focus();}
   });
   memberDialog?.addEventListener('close',()=>{++memberGeneration;memberController?.abort();memberController=null;delete memberDialog.dataset.dirty;body.classList.remove('has-member-panel7');if(memberTrigger?.isConnected)memberTrigger.focus({preventScroll:true});else{const next=[...document.querySelectorAll('[data-member-open7]')].find(a=>a.href===memberDialog.dataset.url);next?.focus({preventScroll:true});}});
-  document.addEventListener('visibilitychange',()=>{syncTimers();if(!document.hidden)return;gps.forEach((s,id)=>{if(s.watch!==null){s.hidden=true;breakGpsSegment(id,s);}});});
+  document.addEventListener('visibilitychange', () => {
+    syncTimers();
+    if (document.hidden) {
+      gps.forEach((state, id) => {
+        if (state.watch !== null) {
+          state.hidden = true;
+          breakGpsSegment(id, state);
+        }
+      });
+    } else {
+      const resumedAt = Date.now();
+      gps.forEach(state => {
+        state.foregroundSince = resumedAt;
+        state.last = null;
+      });
+    }
+  });
   document.addEventListener('input',e=>{if(e.target.matches('[data-distance7]')){const s=gps.get(e.target.closest('[data-timer-id]')?.dataset.timerId);if(s)s.manuallyEdited=true;}});
   document.addEventListener('click',async e=>{
     const action=e.target.closest('[data-action7]');if(action){e.preventDefault();runAction(action);return;}

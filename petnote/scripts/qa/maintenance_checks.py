@@ -376,13 +376,20 @@ def gps_gaps(browser, passed):
                     '<input type="number" step=".001" data-distance7><span data-gps-status7></span></section>')
         page.set_content(timer("gps") + timer("manual"))
         page.evaluate("""() => {
-          const watches = [];
+          const watches = [], base = Date.now();
+          let now = base;
+          Date.now = () => now;
+          window.setGpsClock = n => { now = base + (n+1)*10000; };
           Object.defineProperty(navigator, 'geolocation', {value: {
             watchPosition(ok, err) {watches.push({ok, err}); return watches.length;},
             clearWatch() {}
           }});
-          window.fix = (watch, n) => watches[watch].ok({timestamp: (n+1)*10000,
-            coords: {latitude: 35 + n*.001, longitude: 129, accuracy: 5}});
+          window.fix = (watch, n) => {
+            const timestamp = base + (n+1)*10000;
+            now = Math.max(now, timestamp);
+            watches[watch].ok({timestamp,
+              coords: {latitude: 35 + n*.001, longitude: 129, accuracy: 5}});
+          };
           window.gpsError = (watch, code) => watches[watch].err({code});
         }""")
         page.add_script_tag(path=str(Path(__file__).resolve().parents[2] / "static/care/record-actions.js"))
@@ -403,9 +410,15 @@ def gps_gaps(browser, passed):
           Object.defineProperty(document, 'hidden', {configurable:true,value:true});
           document.dispatchEvent(new Event('visibilitychange')); fix(1,7); fix(1,8);
           delete document.hidden;
-          document.dispatchEvent(new Event('visibilitychange')); fix(1,9);
+          setGpsClock(9);
+          document.dispatchEvent(new Event('visibilitychange'));
+          fix(1,7); fix(1,8); // queued background samples delivered after return
         }""")
         expect(value).to_have_value("0.334")
+        page.evaluate("fix(1,9); fix(1,10)")
+        expect(value).to_have_value("0.445")
+        page.evaluate("fix(1,8); fix(1,11)")  # another queued sample, after fresh ones
+        expect(value).to_have_value("0.556")
         page.evaluate("gpsError(1,1)")
         expect(button).to_have_text("GPS로 거리 재기")
         manual = page.locator('[data-timer-id="manual"]')
