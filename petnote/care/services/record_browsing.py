@@ -93,7 +93,9 @@ def category_previews(query, categories):
                 rows.append(row)
     if not limit_by_date and len(recent) < sample_size:
         return previews
-    if all(len(previews.get(entry["key"], ())) == 3 for entry in populated):
+    # Counts precede optional module filters, so they are upper bounds for
+    # the supplied query. A category with only one or two matches is complete too.
+    if all(len(previews.get(entry["key"], ())) == min(3, entry["count"]) for entry in populated):
         return previews
 
     # A rare category can be far back in time. For that case, use the complete

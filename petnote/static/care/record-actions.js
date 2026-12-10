@@ -185,20 +185,56 @@
     if(input&&!state.manuallyEdited&&state.samples>=2)input.value=(state.metres/1000).toFixed(3);
     if(button)button.textContent=state.watch!==null?'GPS 측정 멈추기':'GPS로 거리 재기';
   }
+  function saveGpsProgress(id, state) {
+    const {metres, samples, gaps, hidden} = state;
+    persist('gps:' + id, {metres, samples, gaps, hidden});
+  }
+  function breakGpsSegment(id, state, reason = '') {
+    state.last = null;
+    state.gaps++;
+    state.error = reason;
+    saveGpsProgress(id, state);
+    gpsNotice(id);
+  }
   function startGps(button) {
     const scope=button.closest('[data-timer-id]'),id=scope?.dataset.timerId;if(!id)return;
     if(!navigator.geolocation){announce('이 브라우저는 위치를 잴 수 없어요. 거리를 직접 입력해 주세요.',{error:true});return;}
     let state=gps.get(id);
-    if(state?.watch!==null&&state?.watch!==undefined){navigator.geolocation.clearWatch(state.watch);state.watch=null;state.gaps++;gpsNotice(id);return;}
-    if(!state){const recovered=stored('gps:'+id);state={metres:recovered?.metres||0,samples:recovered?.samples||0,gaps:recovered?recovered.gaps+1:0,hidden:Boolean(recovered?.hidden),last:null,watch:null,manuallyEdited:false,error:'',wholeSession:Date.now()-Date.parse(scope.dataset.startedAt)<60000};gps.set(id,state);}
+    if (state && state.watch !== null) {
+      navigator.geolocation.clearWatch(state.watch);
+      state.watch = null;
+      state.tracker = null;
+      breakGpsSegment(id, state);
+      return;
+    }
+    if (!state) {
+      const recovered = stored('gps:' + id);
+      state = {metres: recovered?.metres || 0, samples: recovered?.samples || 0,
+        gaps: recovered ? recovered.gaps + 1 : 0, hidden: Boolean(recovered?.hidden),
+        last: null, watch: null, error: '',
+        manuallyEdited: Boolean(scope.querySelector('[data-distance7]')?.value),
+        wholeSession: Date.now() - Date.parse(scope.dataset.startedAt) < 60000};
+      gps.set(id, state);
+    }
+    const tracker = Symbol();
+    state.tracker = tracker;
+    const currentWatch = () => gps.get(id) === state && state.tracker === tracker && !document.hidden;
     state.watch=navigator.geolocation.watchPosition(position=>{
+      if (!currentWatch()) return;
       const point={lat:position.coords.latitude,lon:position.coords.longitude,at:position.timestamp,accuracy:position.coords.accuracy};
-      if(!Number.isFinite(point.accuracy)||point.accuracy>50){state.gaps++;state.last=null;state.error='위치가 부정확한 구간은 거리에서 뺐어요.';gpsNotice(id);return;}
+      if(!Number.isFinite(point.accuracy)||point.accuracy>50){breakGpsSegment(id,state,'위치가 부정확한 구간은 거리에서 뺐어요.');return;}
       state.error='';state.samples++;
       if(state.last){const dt=(point.at-state.last.at)/1000,distance=haversine(state.last,point);if(dt>0&&dt<=120&&distance/dt<=15)state.metres+=distance;else{state.gaps++;}}
-      state.last=point;persist('gps:'+id,{metres:state.metres,samples:state.samples,gaps:state.gaps,hidden:state.hidden});gpsNotice(id);
-    },error=>{state.error=error.code===1?'위치 권한이 없어요. 거리를 직접 입력해 주세요.':'위치를 받지 못했어요. 시간은 계속 재고 있어요.';state.gaps++;gpsNotice(id);},
-    {enableHighAccuracy:true,maximumAge:0,timeout:15000});gpsNotice(id);
+      state.last=point;saveGpsProgress(id,state);gpsNotice(id);
+    },error=>{
+      if (!currentWatch()) return;
+      if (error.code === 1) {
+        navigator.geolocation.clearWatch(state.watch);
+        state.watch = null;
+        state.tracker = null;
+      }
+      breakGpsSegment(id,state,error.code===1?'위치 권한이 없어요. 거리를 직접 입력해 주세요.':'위치를 받지 못했어요. 시간은 계속 재고 있어요.');
+    },{enableHighAccuracy:true,maximumAge:0,timeout:15000});gpsNotice(id);
   }
   let timerNodes = [], timerHandle;
   function syncTimers() {
@@ -255,7 +291,7 @@
     else if(!event.shiftKey&&(active===last||!memberDialog.contains(active))){event.preventDefault();first.focus();}
   });
   memberDialog?.addEventListener('close',()=>{++memberGeneration;memberController?.abort();memberController=null;delete memberDialog.dataset.dirty;body.classList.remove('has-member-panel7');if(memberTrigger?.isConnected)memberTrigger.focus({preventScroll:true});else{const next=[...document.querySelectorAll('[data-member-open7]')].find(a=>a.href===memberDialog.dataset.url);next?.focus({preventScroll:true});}});
-  document.addEventListener('visibilitychange',()=>{syncTimers();if(!document.hidden)return;gps.forEach((s,id)=>{if(s.watch!==null){s.hidden=true;s.gaps++;s.last=null;persist('gps:'+id,{metres:s.metres,samples:s.samples,gaps:s.gaps,hidden:true});}});});
+  document.addEventListener('visibilitychange',()=>{syncTimers();if(!document.hidden)return;gps.forEach((s,id)=>{if(s.watch!==null){s.hidden=true;breakGpsSegment(id,s);}});});
   document.addEventListener('input',e=>{if(e.target.matches('[data-distance7]')){const s=gps.get(e.target.closest('[data-timer-id]')?.dataset.timerId);if(s)s.manuallyEdited=true;}});
   document.addEventListener('click',async e=>{
     const action=e.target.closest('[data-action7]');if(action){e.preventDefault();runAction(action);return;}

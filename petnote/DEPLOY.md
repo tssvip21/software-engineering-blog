@@ -16,7 +16,7 @@ flowchart TD
 
 현재 함수 실행 지역은 Vercel `bom1`, DB는 Supabase `ap-south-1`이다. 두 지역을 맞춰 사용하며 예시 지역을 따르기 위해 운영 DB를 이전하지 않는다. 예약 실행은 Supabase의 `pg_cron`이 분 단위로 확인하고, 활성 자동 기록 규칙이 있을 때 `pg_net`이 Vault에 보관한 전용 비밀값으로 앱에 요청하는 구조다.
 
-이전 배포의 기준 상태는 [12월 1일 점검](docs/deployment-review.md), 실제 백업 복원과 권한 정비 결과는 [12월 2일 운영 검수](docs/operations-review.md)에 있다.
+이전 배포의 기준 상태는 [12월 1일 점검](docs/history/deployment-review.md), 실제 백업 복원과 권한 정비 결과는 [12월 2일 운영 검수](docs/history/operations-review.md)에 있다.
 
 ## 실행 전 준비
 

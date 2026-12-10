@@ -41,8 +41,8 @@
 | 문서 | 내용 |
 |---|---|
 | [성능 비교](history/performance-review.md) | 12월 1~2일 로그인 화면·통계·첫 방문 응답 측정 |
-| [운영·성능 점검](operations-review.md) | 12월 2일 백업 복원, 최소 권한, 동시 접속 검증 |
-| [운영 점검 기록](deployment-review.md) | 운영 도메인·예약 실행·접근 권한의 당시 상태 |
+| [운영·성능 점검](history/operations-review.md) | 12월 2일 백업 복원, 최소 권한, 동시 접속 검증 |
+| [운영 점검 기록](history/deployment-review.md) | 운영 도메인·예약 실행·접근 권한의 당시 상태 |
 | [배포와 운영 기록](21_배포와운영.md) | 서버 관리 도구와 시점별 배포 과정 |
 | [정리·보완 기록](maintenance.md) | 이전 구조 변경의 이유와 당시 회귀 시험 결과 |
 

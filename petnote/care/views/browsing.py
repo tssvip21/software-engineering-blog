@@ -21,6 +21,7 @@ from care.reporting.stats import bounds
 from care.services.configuration import apply_category, category_state
 from care.services.organization import CATEGORIES, CATEGORY_OF
 from care.services.record_browsing import category_counts, category_previews, search_records
+from care.services.record_visibility import prepare_routine_versions
 
 
 @transaction.atomic
@@ -129,10 +130,13 @@ def records(request, room_id):
             if v:
                 params[k] = v
         return root + ("?" + params.urlencode() if params else "")
-    def prepare(activity):
-        record_card(activity, member, hidden_names=hidden)
-        activity.detail_url = with_return(reverse("record_detail", args=[room.pk, activity.pk]), return_to)
-        return activity
+    def prepare_cards(rows):
+        rows = list(rows)
+        versions = prepare_routine_versions(member, ((row.module, row.payload) for row in rows))
+        for activity in rows:
+            record_card(activity, member, hidden_names=hidden, versions=versions)
+            activity.detail_url = with_return(reverse("record_detail", args=[room.pk, activity.pk]), return_to)
+        return rows
     for entry in categories:
         key = entry['key']
         entry.update(selected=category == key, url=link(category=key, module="", modules="", group=""))
@@ -141,7 +145,7 @@ def records(request, room_id):
     matching = qs.filter(module__in=CATEGORIES[category][1]) if category else qs
     def record_page():
         page = Paginator(matching, 20).get_page(request.GET.get("page"))
-        page.object_list = [prepare(a) for a in page.object_list]
+        page.object_list = prepare_cards(page.object_list)
         return page
 
     # The all-categories view renders previews only. Keep its full page available
@@ -153,7 +157,7 @@ def records(request, room_id):
     if not category:
         previews = category_previews(qs, categories)
         for entry in categories:
-            recent = [prepare(activity) for activity in previews.get(entry["key"], [])]
+            recent = prepare_cards(previews.get(entry["key"], ()))
             sections.append({**entry, "recent": recent})
     params = request.GET.copy()
     params.pop("page", None)

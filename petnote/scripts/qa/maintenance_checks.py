@@ -366,7 +366,60 @@ def responsive_layout(page, root, flows, passed):
     passed("키보드로 사이드바 너비 조절")
 
 
+
+def gps_gaps(browser, passed):
+    """Only continuous foreground fixes may contribute to a recorded walk."""
+    page = browser.new_page()
+    try:
+        def timer(key):
+            return (f'<section data-timer-id="{key}"><button data-gps-start7>GPS</button>'
+                    '<input type="number" step=".001" data-distance7><span data-gps-status7></span></section>')
+        page.set_content(timer("gps") + timer("manual"))
+        page.evaluate("""() => {
+          const watches = [];
+          Object.defineProperty(navigator, 'geolocation', {value: {
+            watchPosition(ok, err) {watches.push({ok, err}); return watches.length;},
+            clearWatch() {}
+          }});
+          window.fix = (watch, n) => watches[watch].ok({timestamp: (n+1)*10000,
+            coords: {latitude: 35 + n*.001, longitude: 129, accuracy: 5}});
+          window.gpsError = (watch, code) => watches[watch].err({code});
+        }""")
+        page.add_script_tag(path=str(Path(__file__).resolve().parents[2] / "static/care/record-actions.js"))
+        scope = page.locator('[data-timer-id="gps"]')
+        button, value = scope.locator("[data-gps-start7]"), scope.locator("[data-distance7]")
+        button.click()
+        page.evaluate("fix(0,0); fix(0,1)")
+        expect(value).to_have_value("0.111")
+        button.click()
+        button.click()
+        page.evaluate("fix(0,2); fix(1,3)")
+        expect(value).to_have_value("0.111")
+        page.evaluate("fix(1,4); gpsError(1,2); fix(1,5)")
+        expect(value).to_have_value("0.222")
+        page.evaluate("fix(1,6)")
+        expect(value).to_have_value("0.334")
+        page.evaluate("""() => {
+          Object.defineProperty(document, 'hidden', {configurable:true,value:true});
+          document.dispatchEvent(new Event('visibilitychange')); fix(1,7); fix(1,8);
+          delete document.hidden;
+          document.dispatchEvent(new Event('visibilitychange')); fix(1,9);
+        }""")
+        expect(value).to_have_value("0.334")
+        page.evaluate("gpsError(1,1)")
+        expect(button).to_have_text("GPS로 거리 재기")
+        manual = page.locator('[data-timer-id="manual"]')
+        manual.locator("[data-distance7]").fill("1.5")
+        manual.locator("[data-gps-start7]").click()
+        page.evaluate("fix(2,0); fix(2,1)")
+        expect(manual.locator("[data-distance7]")).to_have_value("1.5")
+        passed("산책 GPS 중단·오류·화면 숨김 구간 제외 및 직접 입력한 거리 유지")
+    finally:
+        page.close()
+
+
 def gps_controls(browser, root, cookie, flows, passed):
+    gps_gaps(browser, passed)
     context = browser.new_context(
         locale="ko-KR", permissions=["geolocation"],
         geolocation={"latitude": 35.1595, "longitude": 129.0756, "accuracy": 5},
