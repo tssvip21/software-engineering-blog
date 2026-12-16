@@ -22,7 +22,6 @@ from django.db import transaction
 from django.utils import timezone
 
 from care import services
-from care.demo_fixtures import SAMPLE_FIELDS
 from care.forms import RecordForm, RoomForm, RoutineForm
 from care.models import (
     ActionReceipt,
@@ -96,6 +95,7 @@ class _Pet:
     def record(self, module, moment, member=None, simple=False, routine=None, **fields):
         member = member or self.owner
         data = {"client_key": str(uuid.uuid4()), "status": "done", "occurred_at": moment.strftime("%Y-%m-%dT%H:%M"), "note": ""}
+        from care.demo_fixtures import SAMPLE_FIELDS
         data.update(SAMPLE_FIELDS[module])
         data.update({k: str(v) for k, v in fields.items() if v is not None})
         if routine:
