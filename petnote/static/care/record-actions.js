@@ -373,8 +373,7 @@
     catch(e){if(generation!==memberGeneration||!memberDialog.open)return;content.innerHTML='';const h=document.createElement('h2');h.id='member-panel-title7';h.textContent='구성원 정보';const p=document.createElement('p');p.setAttribute('role','alert');p.textContent=e.name==='AbortError'?'응답이 늦어지고 있어요. 다시 열어 주세요.':e.message;const retry=document.createElement('a');retry.href=anchor.href;retry.className='button secondary';retry.textContent='전체 화면으로 다시 열기';content.append(h,p,retry);}
     finally{clearTimeout(timeout);if(memberController===controller)memberController=null;}
   }
-  function memberFormState(){
-    const form=memberDialog?.querySelector('[data-member-form7]');
+  function memberFormState(form = memberDialog?.querySelector('[data-member-form7]')) {
     return form?JSON.stringify([...new FormData(form).entries()].sort(([a],[b])=>a.localeCompare(b))):null;
   }
   function mayCloseMember() { return !memberDialog?.dataset.dirty || window.confirm('저장하지 않은 입력이 있어요. 닫을까요?'); }
@@ -453,10 +452,18 @@
   document.addEventListener('submit',async e=>{
     if (e.defaultPrevented) return;
     const memberForm=e.target.closest('[data-member-form7]');
-    if(memberForm&&memberDialog?.open){
-      e.preventDefault();if(memberForm.dataset.saving==='1')return;memberForm.dataset.saving='1';const submitter=e.submitter;
-      const data=new FormData(memberForm);if(submitter?.name)data.set(submitter.name,submitter.value);
-      const buttons=[...memberForm.querySelectorAll('button')];buttons.forEach(b=>b.disabled=true);
+    if(memberForm&&memberDialog?.open&&memberDialog.contains(memberForm)){
+      e.preventDefault();
+      if (memberDialog.querySelector('[data-member-form7][data-saving="1"]')) return;
+      const generation = memberGeneration;
+      const currentPanel = () => memberDialog.open && generation === memberGeneration;
+      const ownsForm = () => currentPanel() && memberDialog.contains(memberForm);
+      const sent = memberFormState(memberForm);
+      const data = new FormData(memberForm);
+      if (e.submitter?.name) data.set(e.submitter.name, e.submitter.value);
+      memberForm.dataset.saving = '1';
+      const buttons = [...memberDialog.querySelectorAll('[data-member-form7] button:enabled')];
+      buttons.forEach(b => b.disabled = true);
       try {
         // A field named "action" masks the form's action property.
         const url = memberForm.getAttribute('action');
@@ -464,21 +471,35 @@
           method:'POST', credentials:'same-origin', body:data,
           headers:{'X-CSRFToken':csrf(),'X-Taily-Panel':'1'}
         });
+        if (!ownsForm()) return;
         if (response.redirected || (!response.ok && response.status !== 422)) {
           throw new Error('설정을 저장하지 못했어요. 구성원 목록을 새로고침한 뒤 다시 시도해 주세요.');
         }
         const html = await response.text();
+        if (!ownsForm()) return;
+        if (data.get('action') !== 'remove' && memberFormState(memberForm) !== sent) {
+          if (response.ok) memberDialog.dataset.initial = sent;
+          memberDialog.dataset.dirty = '1';
+          announce(response.ok ? '이전 내용을 저장했어요. 지금 수정한 내용은 다시 저장해 주세요.'
+            : '현재 입력을 유지했어요. 확인하고 다시 저장해 주세요.', {error: !response.ok});
+          return;
+        }
         memberDialog.querySelector('[data-member-content7]').innerHTML = html;
         if (response.ok) {
           memberDialog.dataset.initial = memberFormState() || '';
           delete memberDialog.dataset.dirty;
           announce('설정을 저장했어요.');
-          await refreshSurface();
+          await refreshSurface(currentPanel);
+          if (!currentPanel() || memberDialog.dataset.dirty) return;
           const heading = memberDialog.querySelector('#member-panel-title7');
           if (heading) { heading.tabIndex = -1; heading.focus({preventScroll:true}); }
         }
+      } catch (err) {
+        if (currentPanel()) announce(err.message, {error:true});
+      } finally {
+        buttons.forEach(b => b.disabled = false);
+        delete memberForm.dataset.saving;
       }
-      catch(err){announce(err.message,{error:true});buttons.forEach(b=>b.disabled=false);delete memberForm.dataset.saving;}
       return;
     }
     const form=e.target.closest('[data-safe-submit7]') || (e.target.querySelector('input[name="request_token"]') ? e.target : null);

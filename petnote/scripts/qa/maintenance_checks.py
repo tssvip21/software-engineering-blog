@@ -46,6 +46,57 @@ def member_panel_race(page, root, flows):
           document.querySelector('#member-dialog7')?.close();
         }""")
 
+    member_save_race(page, links)
+
+
+def member_save_race(page, links):
+    """Delay the actual profile response until a different person's panel is open."""
+    panel = page.locator("#member-dialog7")
+    close = panel.locator("[data-member-close7]")
+    own_form = panel.locator("[data-member-form7]:has(#member-name7)")
+    mine = links.filter(has=page.locator("strong .meta"))
+    other = links.filter(has_not=page.locator("strong .meta")).first
+    mine.click()
+    expect(own_form).to_be_visible()
+    target = other.get_attribute("href")
+    name = other.locator("strong").inner_text().strip()
+    page.evaluate("""() => {
+      const native = window.fetch;
+      window.__memberFetch = native;
+      window.fetch = async (url, options) => {
+        const response = await native(url, options);
+        if (options?.method === 'POST' && options?.headers?.['X-Taily-Panel']) {
+          window.fetch = native;
+          document.body.dataset.saveHeld = String(response.status);
+          await new Promise(resolve => { window.__releaseSave = resolve; });
+        }
+        return response;
+      };
+    }""")
+    try:
+        own_form.locator("button[type=submit]").first.click()
+        expect(page.locator('body[data-save-held="200"]')).to_have_count(1)
+        close.click()
+        expect(panel).not_to_be_visible()
+        other.click()
+        heading = panel.locator("#member-panel-title7")
+        expect(heading).to_contain_text(name)
+        page.evaluate("""async () => {
+          window.__releaseSave();
+          await new Promise(resolve => setTimeout(resolve, 250));
+        }""")
+        expect(heading).to_contain_text(name)
+        expect(own_form).to_have_count(0)
+        assert panel.get_attribute("data-url").endswith(target)
+    finally:
+        page.evaluate("""() => {
+          window.fetch = window.__memberFetch;
+          window.__releaseSave?.();
+          delete window.__releaseSave;
+          delete document.body.dataset.saveHeld;
+          document.querySelector('#member-dialog7')?.close();
+        }""")
+
 
 def day_bar_refresh(browser, root, cookie, flows):
     context = browser.new_context(locale="ko-KR", timezone_id="Asia/Seoul", viewport={"width": 1440, "height": 950})
