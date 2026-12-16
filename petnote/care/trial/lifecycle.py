@@ -53,6 +53,10 @@ class TrialUnavailable(Exception):
     """The trial cannot start now; the message is shown to the visitor."""
 
 
+class RetryExpired(TrialUnavailable):
+    """The browser must submit a new trial attempt."""
+
+
 def trial_of(user):
     """The user's TrialAccount, or None. Costs a query only for ``trial_`` usernames."""
     if not getattr(user, "is_authenticated", False) or not user.username.startswith(PREFIX):
@@ -129,7 +133,7 @@ def start(key, now=None):
 
 def _rejoin(trial, now):
     if expired(trial, now) or now - trial.created_at > REJOIN_WINDOW:
-        raise TrialUnavailable("체험을 다시 시작해 주세요.")
+        raise RetryExpired("체험을 다시 시작해 주세요.")
     return trial.user
 
 

@@ -218,6 +218,59 @@ class TrialEntryTests(TrialCase):
         self.assertEqual(TrialAccount.objects.count(), 1)
         self.assertNotIn(ATTEMPT_COOKIE, retry.get(reverse("home")).cookies)
 
+    def test_retry_when_the_intro_was_open_longer_than_the_start_hint(self):
+        from care.views.trial import ATTEMPT_COOKIE
+
+        visitor = Client()
+        opened = visitor.get(reverse("home"))
+        token = opened.cookies[ATTEMPT_COOKIE].value
+        # Keep the same anonymous browser state, but let its short-lived hint
+        # expire before the first POST. Its redirect never reaches the browser.
+        del visitor.cookies[ATTEMPT_COOKIE]
+        retry = Client()
+        retry.cookies[settings.CSRF_COOKIE_NAME] = visitor.cookies[settings.CSRF_COOKIE_NAME].value
+        visitor.post(reverse("trial_start"), {"token": token})
+        original = visitor.session["_auth_user_id"]
+        again = retry.get(reverse("home")).cookies[ATTEMPT_COOKIE].value
+        retry.post(reverse("trial_start"), {"token": again})
+        self.assertEqual(retry.session["_auth_user_id"], original)
+        self.assertEqual(TrialAccount.objects.count(), 1)
+        retry.post(reverse("trial_end"), {"confirm": "1"})
+        self.assertFalse(TrialAccount.objects.exists())
+
+    def test_a_late_retry_still_requires_a_new_trial(self):
+        from care.views.trial import ATTEMPT_COOKIE
+
+        visitor = Client()
+        token = visitor.get(reverse("home")).cookies[ATTEMPT_COOKIE].value
+        retry = Client()
+        retry.cookies[settings.CSRF_COOKIE_NAME] = visitor.cookies[settings.CSRF_COOKIE_NAME].value
+        visitor.post(reverse("trial_start"), {"token": token})
+        trial = TrialAccount.objects.get(user_id=visitor.session["_auth_user_id"])
+        late = trial.created_at + lifecycle.REJOIN_WINDOW + timedelta(seconds=1)
+        with patch.object(lifecycle.timezone, "now", return_value=late):
+            stale = retry.get(reverse("home")).cookies[ATTEMPT_COOKIE].value
+            response = retry.post(reverse("trial_start"), {"token": stale}, follow=True)
+            self.assertContains(response, "체험을 다시 시작해 주세요.")
+            self.assertNotIn("_auth_user_id", retry.session)
+            fresh = retry.cookies[ATTEMPT_COOKIE].value
+            self.assertNotEqual(fresh, stale)
+            retry.post(reverse("trial_start"), {"token": fresh})
+            self.assertNotEqual(retry.session["_auth_user_id"], visitor.session["_auth_user_id"])
+            self.assertEqual(TrialAccount.objects.count(), 2)
+
+    def test_distinct_visitors_have_independent_trials_after_their_hints_expire(self):
+        from care.views.trial import ATTEMPT_COOKIE
+
+        visitors = [Client(), Client()]
+        for visitor in visitors:
+            visitor.get(reverse("home"))
+            del visitor.cookies[ATTEMPT_COOKIE]
+            form = visitor.get(reverse("home"))
+            visitor.post(reverse("trial_start"), {"token": form.cookies[ATTEMPT_COOKIE].value})
+        self.assertNotEqual(visitors[0].session["_auth_user_id"], visitors[1].session["_auth_user_id"])
+        self.assertEqual(TrialAccount.objects.count(), 2)
+
     def test_disabled_trials_and_signed_in_accounts_do_not_get_a_pending_start(self):
         from care.views.trial import ATTEMPT_COOKIE
 

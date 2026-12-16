@@ -7,8 +7,10 @@ from django.contrib import messages
 from django.contrib.auth import login, logout
 from django.core.exceptions import PermissionDenied
 from django.db import OperationalError
+from django.middleware.csrf import get_token, rotate_token
 from django.shortcuts import redirect, render
 from django.urls import reverse
+from django.utils.crypto import salted_hmac
 from django.views.decorators.http import require_POST
 
 from care import services
@@ -20,13 +22,21 @@ ATTEMPT_COOKIE = "care_trial_attempt"
 
 
 def entry_token(request):
-    """Give open tabs the same short-lived request ID, never an account credential."""
+    """Give open tabs the same pending request ID, never an account credential."""
     if not settings.TRIAL_ENABLED or request.user.is_authenticated or request.session.get(GUEST_SESSION):
         return ""
     try:
         return str(uuid.UUID(request.COOKIES.get(ATTEMPT_COOKIE, "")))
     except ValueError:
-        return str(uuid.uuid4())
+        # The introduction may be open longer than the hint cookie lives.
+        # Recover the same opaque ID even if the first reply is lost. Login
+        # rotates the browser secret; the retry deadline is checked in start().
+        get_token(request)
+        secret = request.META.get("CSRF_COOKIE")
+        if not secret:
+            return str(uuid.uuid4())
+        digest = salted_hmac("care.trial.entry", secret, algorithm="sha256").digest()
+        return str(uuid.UUID(bytes=digest[:16], version=4))
 
 
 def remember_entry(request, response, token):
@@ -64,7 +74,12 @@ def start(request):
         user = lifecycle.start(key)
     except lifecycle.TrialUnavailable as problem:
         messages.info(request, str(problem))
-        return _no_store(redirect("home"))
+        response = _no_store(redirect("home"))
+        if isinstance(problem, lifecycle.RetryExpired):
+            # Require an explicit new start, never an extension of the old one.
+            rotate_token(request)
+            response.delete_cookie(ATTEMPT_COOKIE, samesite="Lax")
+        return response
     except OperationalError:
         logger.warning("Trial start interrupted by a temporary database error.")
         messages.warning(request, "체험 준비를 확인하지 못했어요. 잠시 후 체험하기를 다시 눌러 주세요.")
