@@ -197,10 +197,13 @@ def input_field(spec):
     return forms.CharField(max_length=300, strip=True, **args)
 
 
-class RecordNoteField(forms.CharField):
-    def to_python(self, value):
+class MultilineTextarea(forms.Textarea):
+    def value_from_datadict(self, data, files, name):
         # Browsers count LF in a textarea but submit CRLF in an HTML form.
-        return super().to_python(value).replace("\r\n", "\n").replace("\r", "\n")
+        value = super().value_from_datadict(data, files, name)
+        if isinstance(value, str):
+            return value.replace("\r\n", "\n").replace("\r", "\n")
+        return value
 
 
 class RecordForm(forms.Form):
@@ -271,7 +274,7 @@ class RecordForm(forms.Form):
         participants = Membership.objects.filter(room=room)
         participants = participants.filter(Q(active=True) | Q(pk=instance.performer_id)) if instance and instance.performer_id else participants.filter(active=True)
         self.fields["performer"] = forms.ModelChoiceField(label="담당자 (선택)", queryset=participants.order_by("display_name"), required=False, empty_label="지정하지 않음", help_text="비워 두면 내 이름으로 남아요.")
-        self.fields["note"] = RecordNoteField(label="메모 (선택)", max_length=2000, required=False, widget=forms.Textarea(attrs={"rows": 3}))
+        self.fields["note"] = forms.CharField(label="메모 (선택)", max_length=2000, required=False, widget=MultilineTextarea(attrs={"rows": 3}))
         if instance:
             self.fields["edit_reason"] = forms.CharField(label="수정 이유 (선택)", max_length=300, required=False)
             if instance.payload.get('_provenance', {}).get('source') == 'automatic':
@@ -312,7 +315,7 @@ class RecordForm(forms.Form):
             elif module == "observation":
                 self.fields["detail"].required = False
                 self.fields["detail"].label = "관찰한 내용 (선택)"
-                self.fields["detail"].widget = forms.Textarea(attrs={"rows": 3})
+                self.fields["detail"].widget = MultilineTextarea(attrs={"rows": 3})
                 for key,value in (("category", "other"), ("condition", "unknown")):
                     self.initial.setdefault(key,value)
                     self.fields[key].required = False
@@ -537,14 +540,14 @@ class JoinForm(forms.Form):
 
 class CancelForm(forms.Form):
     version = forms.IntegerField(widget=forms.HiddenInput, min_value=1)
-    reason = forms.CharField(label="취소 이유", max_length=300, min_length=1, widget=forms.Textarea(attrs={"rows": 2}))
+    reason = forms.CharField(label="취소 이유", max_length=300, min_length=1, widget=MultilineTextarea(attrs={"rows": 2}))
 
 
 class RoutineForm(forms.Form):
     request_token = forms.UUIDField(widget=forms.HiddenInput, required=False, initial=uuid.uuid4)
     start_date = forms.DateField(label="시작일", widget=DateInput(), required=False)
     end_date = forms.DateField(label="종료일 (선택)", widget=DateInput(), required=False)
-    note = forms.CharField(label="메모 (선택)", max_length=1000, required=False, widget=forms.Textarea(attrs={"rows": 3}))
+    note = forms.CharField(label="메모 (선택)", max_length=1000, required=False, widget=MultilineTextarea(attrs={"rows": 3}))
     name = forms.CharField(label="루틴 이름", max_length=80)
     at = forms.TimeField(label="예정 시간", widget=forms.TimeInput(attrs={"type": "time"}, format="%H:%M"))
     weekdays = forms.MultipleChoiceField(label="반복 요일", choices=WEEKDAYS, widget=forms.CheckboxSelectMultiple, initial=[str(i) for i in range(7)])

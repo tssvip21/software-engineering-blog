@@ -14,7 +14,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from care import services
-from care.forms import ProductForm
+from care.forms import MultilineTextarea, ProductForm
 from care.inventory import ledger as inventory_ledger
 from care.models import Activity, Product, RecordPreset
 from care.record_fields import JSONTextValue
@@ -194,7 +194,7 @@ class SupplyForm(ProductForm):
     class Meta(ProductForm.Meta):
         fields=['name','brand','category','notes','package_label','package_amount','package_unit',*ProductForm.Meta.fields[3:]]
         labels={**ProductForm.Meta.labels,'name':'물품 이름','category':'물품 종류','notes':'물품 메모 (선택)','active':'기록에서 선택할 수 있게 하기'}
-        widgets={**ProductForm.Meta.widgets,'notes':forms.Textarea(attrs={'rows':2})}
+        widgets={**ProductForm.Meta.widgets,'notes':MultilineTextarea(attrs={'rows':2})}
 
     def __init__(self,*args,member,**kwargs):
         self.member=member

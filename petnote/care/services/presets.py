@@ -9,7 +9,7 @@ from django.db.models import F, Q
 from django.utils import timezone
 
 from care import services
-from care.forms import RecordForm
+from care.forms import MultilineTextarea, RecordForm
 from care.models import RecordPreset
 from care.modules import SELECTABLE_MODULES
 
@@ -51,7 +51,7 @@ class PresetForm(forms.Form):
         if module in ('meal','treat'):
             self.fields['quantity'].required=True
             self.fields['quantity'].help_text='기본으로 줄 양이에요.'
-        self.fields['note']=forms.CharField(label='메모 (선택)',required=False,max_length=1000,widget=forms.Textarea(attrs={'rows':3}),initial=initial.get('note',''))
+        self.fields['note']=forms.CharField(label='메모 (선택)',required=False,max_length=1000,widget=MultilineTextarea(attrs={'rows':3}),initial=initial.get('note',''))
 
     def clean(self):
         data=super().clean()

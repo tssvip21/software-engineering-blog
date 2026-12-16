@@ -16,7 +16,7 @@ from django.utils import timezone
 
 from care import services
 from care.demo_fixtures import record_data
-from care.forms import RecordForm, RoomForm
+from care.forms import CancelForm, RecordForm, RoomForm, RoutineForm
 from care.inventory import supplies
 from care.models import Activity, Membership, Product, Room
 from care.modules import SELECTABLE_MODULES
@@ -27,6 +27,33 @@ from .test_functional import CareCase
 
 
 class BackendQualityTests(CareCase):
+    def test_multiline_fields_count_each_line_break_once(self):
+        cases = (
+            ("reason", 300, lambda text: CancelForm({"version": "1", "reason": text})),
+            ("note", 1000, lambda text: RoutineForm(
+                {"name": "저녁", "at": "16:00", "weekdays": ["1"], "modules": ["meal"],
+                 "start_date": str(services.local_date(self.room)), "active": "on", "note": text},
+                room=self.room, visible_keys=list(SELECTABLE_MODULES))),
+            ("notes", 1000, lambda text: supplies.SupplyForm(
+                {"name": "돌봄 물품", "category": "hygiene", "active": "on",
+                 "notes": text, "request_token": str(uuid.uuid4())},
+                member=self.owner)),
+            ("note", 1000, lambda text: PresetForm(
+                {"title": "양치", "task": "teeth", "active": "on", "note": text},
+                member=self.owner, module="hygiene")),
+            ("detail", 300, lambda text: RecordForm(
+                record_data("observation", detail=text), room=self.room,
+                module="observation", member=self.owner, simple=True)),
+        )
+        for name, limit, build in cases:
+            value = "첫 줄\n".ljust(limit - 1, "가") + "끝"
+            submitted = value.replace("\n", "\r\n")
+            form = build(submitted)
+            with self.subTest(form=type(form).__name__, name=name):
+                self.assertTrue(form.is_valid(), form.errors)
+                self.assertEqual(form.cleaned_data[name], value)
+                self.assertTrue(build(submitted + "밖").has_error(name, "max_length"))
+
     def test_finishing_timer_keeps_the_recorded_performer(self):
         for module in ("walk", "play", "training"):
             with self.subTest(module=module):
