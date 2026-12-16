@@ -359,6 +359,14 @@ class TrialLimitTests(TrialCase):
         self.assertEqual(self.trial_client.post(reverse("api_v1:logout")).status_code, 403)
         self.assertEqual(self.rooms(self.user).count(), 3)
 
+    def test_deletion_only_mentions_archiving_when_it_is_available(self):
+        for client, room, archive in ((self.trial_client, self.trial_room, False), (self.client, self.room, True)):
+            with self.subTest(archive=archive):
+                response = client.get(reverse("space_management", args=[room.pk]))
+                self.assertContains(response, "되돌릴 수 없어요.")
+                self.assertContains(response, 'id="archive-confirm"', count=int(archive))
+                self.assertContains(response, "위에서 공간을 보관해 주세요.", count=int(archive))
+
     def test_up_to_five_pets(self):
         url = reverse("room_new")
         for index in range(2):
