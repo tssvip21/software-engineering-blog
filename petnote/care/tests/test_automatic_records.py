@@ -557,6 +557,22 @@ class AutomaticRecordTests(CareCase):
         self.assertEqual(occurrence.day, self.origin.date())
         self.assertEqual(occurrence.due_at.astimezone(ZoneInfo("America/Los_Angeles")).time(), time(8))
 
+    def test_one_day_catchup_keeps_the_due_slot_after_the_calendar_moves_back(self):
+        rule, _, _ = self.setup_rule("water")
+        due = self.origin + timedelta(days=1, hours=1)
+        earlier = automation.catch_up_rule(rule.pk, now=due - timedelta(seconds=5), force=True)
+        self.assertEqual(earlier["created"], 1)
+        first = rule.occurrences.get()
+        self.change_timezone("America/Los_Angeles", at=due + timedelta(seconds=5))
+        for seconds, expected in ((6, 1), (36, 0)):
+            result = automation.catch_up_rule(rule.pk, now=due + timedelta(seconds=seconds), max_days=1)
+            self.assertEqual(result["created"], expected)
+        self.assertTrue(rule.occurrences.filter(pk=first.pk, activity_id=first.activity_id).exists())
+        self.assertEqual(rule.occurrences.get(day=due.date()).due_at, due)
+        following = datetime.combine(due.date() + timedelta(days=1), time(8), ZoneInfo("America/Los_Angeles"))
+        self.assertEqual(automation.catch_up_rule(rule.pk, now=following, force=True)["created"], 1)
+        self.assertEqual(rule.occurrences.get(day=following.date()).due_at, following)
+
     def test_one_day_catchup_batches_advance_through_the_backlog(self):
         rule, _, _ = self.setup_rule()
         for expected in (1, 2, 3):

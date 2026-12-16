@@ -296,6 +296,15 @@ def _catch_up_rule(rule_id, room_id, *, now, max_days, force, deadline, skip_loc
     horizon = max([today, *(now.astimezone(zone).date() for zone in zones)])
     last = min(horizon, first + timedelta(days=max_days - 1))
     days = set(first + timedelta(days=i) for i in range(max(0, (last-first).days+1)))
+    # A westward move may put an already due slot on tomorrow's date in the old
+    # zone. Give it the single-day budget if today needs no new entry. Keep the
+    # cursor on today so the new local schedule is still checked next time.
+    if max_days == 1 and first == today < horizon:
+        prior_zone_day = today + timedelta(days=1)
+        if _candidate(versions, prior_zone_day, now):
+            recorded = set(rule.occurrences.filter(day__in=(today, prior_zone_day)).values_list("day", flat=True))
+            if prior_zone_day not in recorded and (today in recorded or not _candidate(versions, today, now)):
+                days = {prior_zone_day}
     days.update(rule.occurrences.filter(state="failed", day__lte=horizon).values_list("day", flat=True)[:max_days])
     created, errors, last_error, inspected = 0, 0, "", None
     for day in sorted(days):
