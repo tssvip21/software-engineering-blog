@@ -21,10 +21,12 @@ from care.models import (
     NoticeDismissal,
     Room,
     Routine,
+    RoutineVersion,
 )
 from care.services.access import fresh_member, guest_identity, my_memberships, require_owner
 from care.services.accounts import lock_user
-from care.services.common import Conflict, bump
+from care.services.common import Conflict, bump, local_date
+from care.services.routines import routine_snapshot
 
 
 @transaction.atomic
@@ -202,7 +204,15 @@ def merge_guest_memberships(guest_key, user):
         Activity.objects.filter(performer=guest).update(performer=existing)
         ActivityRevision.objects.filter(actor=guest).update(actor=existing)
         ActionReceipt.objects.filter(actor=guest).update(actor=existing)
-        Routine.objects.filter(assignee=guest).update(assignee=existing)
+        # Calendars and personal notices use dated snapshots, not the live row.
+        # Never reactivate an assignment left behind by a removed participant.
+        if guest.active and existing.active:
+            day = local_date(guest.room)
+            for routine in Routine.objects.filter(room=guest.room, assignee=guest):
+                routine.assignee = existing
+                routine.version += 1
+                routine.save(update_fields=["assignee", "version"])
+                RoutineVersion.objects.create(routine=routine, effective_on=day, snapshot=routine_snapshot(routine))
         Invitation.objects.filter(created_by=guest).update(created_by=existing)
         AuditEvent.objects.filter(actor=guest).update(actor=existing)
         # Keep the historical membership for protected relations and consume the old guest identity.

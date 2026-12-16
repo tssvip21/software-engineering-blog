@@ -528,6 +528,28 @@ class StateTests(CareCase):
         self.assertEqual(self.guest.role, "guest")
         self.assertIsNone(self.guest.guest_key)
 
+    def test_linking_guest_updates_current_assignment_without_rewriting_history(self):
+        from care.services import schedule
+
+        form = RoutineForm({"name": "매일 물 주기", "at": "00:00", "weekdays": [str(i) for i in range(7)],
+                            "modules": ["water"], "active": "on", "assignee": str(self.guest.pk)},
+                           room=self.room, visible_keys=list(MODULES))
+        routine = services.save_routine(self.owner, form)
+        earlier = routine.versions.get()
+        day = services.local_date(self.room)
+        services.merge_guest_memberships(self.guest_key, self.member_user)
+        services.merge_guest_memberships(self.guest_key, self.member_user)
+
+        routine.refresh_from_db()
+        earlier.refresh_from_db()
+        self.assertEqual(earlier.snapshot["assignee_id"], str(self.guest.pk))
+        self.assertEqual(routine.assignee, self.member)
+        self.assertEqual(routine.version, 2)
+        self.assertEqual(routine.versions.count(), 2)
+        rows = schedule.opportunities(self.member, day, day + timedelta(days=1))
+        self.assertEqual([row["assignee_name"] for row in rows], [self.member.display_name] * 2)
+        self.assertEqual(len(schedule.notices(self.member, only_type="routine")), 1)
+
     def test_guest_merge_into_existing_account_preserves_author(self):
         a = self.make("meal", member=self.guest)
         services.merge_guest_memberships(self.guest_key, self.member_user)
