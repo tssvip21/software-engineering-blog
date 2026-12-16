@@ -112,6 +112,28 @@
     announce((result.routine_title||'일정')+' 완료 · 완료한 루틴에서 확인할 수 있어요.',{url:result.url,undo:result.undo_allowed?result.undo_url:null,version:result.version});
   }
   window.TailyUI=Object.freeze({refresh:refreshSurface,announce,completedRoutine});
+  const walkRetry = '산책 저장 여부를 다시 확인해 주세요. 확인 전에는 거리를 바꿀 수 없어요.';
+  function showWalkRequest(button, request, retry = false) {
+    const scope = button.closest('[data-timer-id]');
+    const distance = scope?.querySelector('[data-distance7]');
+    if (!distance) return;
+    const control = scope.querySelector('[data-gps-start7]');
+    distance.readOnly = Boolean(request);
+    if (control) control.disabled = Boolean(request);
+    const gpsStatus = scope.querySelector('[data-gps-status7]');
+    if (gpsStatus) gpsStatus.hidden = Boolean(request);
+    button.textContent = retry ? '저장 결과 다시 확인' : '끝내고 저장';
+    if (!request) return;
+    // Retries resend the first snapshot. Do not offer edits that would be discarded.
+    distance.value = request.fields?.distance ?? '';
+    const id = request.activity_id, state = gps.get(id);
+    if (state?.watch != null) {
+      navigator.geolocation?.clearWatch(state.watch);
+      state.watch = state.tracker = null;
+      breakGpsSegment(id, state);
+    }
+    if (retry) feedback(button, walkRetry, true);
+  }
   async function runAction(button) {
     if (!endpoint) return;
     const key = actionKey(button); if (busy.has(key)) return;
@@ -150,6 +172,8 @@
       }
       pending.set(key, request); persist(key, request);
     }
+    const finishingWalk = request.operation === 'finish' && request.module === 'walk';
+    if (finishingWalk) showWalkRequest(button, request);
     busy.add(key); markButtons(key, true); feedback(button, '저장 중…');
     let result;
     try {
@@ -173,9 +197,18 @@
         return;
       }
       // A response-lost retry retains exactly the same token and body.
+      const rejected = [400,403,404,409,422].includes(e.status);
+      if (finishingWalk) {
+        const current = [...document.querySelectorAll('[data-action7="finish"]')].find(b => actionKey(b) === key);
+        showWalkRequest(current || button, rejected ? null : request, !rejected);
+        if (!rejected) {
+          announce(walkRetry, {error:true});
+          return;
+        }
+      }
       feedback(button,e.name==='AbortError' ? '응답이 늦어지고 있어요. 같은 버튼을 다시 눌러 확인해 주세요.' : e.message,true);
       announce(e.name==='AbortError' ? '응답이 늦어지고 있어요. 다시 눌러도 두 번 저장되지 않아요.' : e.message,{error:true});
-      if ([400,403,404,409,422].includes(e.status)) {pending.delete(key);persist(key,null);}
+      if (rejected) {pending.delete(key);persist(key,null);}
     } finally {busy.delete(key);markButtons(key,false);}
   }
   function haversine(a,b) {
@@ -187,7 +220,7 @@
     const state=gps.get(id),scope=document.querySelector('[data-timer-id="'+CSS.escape(id)+'"]');if(!state||!scope)return;
     const node=scope.querySelector('[data-gps-status7]'),input=scope.querySelector('[data-distance7]'),button=scope.querySelector('[data-gps-start7]');
     if(node)node.textContent=(state.error || '기록된 GPS 거리 '+(state.metres/1000).toFixed(3)+' km · 위치 '+state.samples+'개') + (state.gaps||state.hidden||!state.wholeSession?' · 일부 구간이 빠졌을 수 있어요.':' · 화면이 켜져 있던 동안 잰 거리예요.');
-    if(input&&!state.manuallyEdited&&state.samples>=2)input.value=(state.metres/1000).toFixed(3);
+    if(input&&!input.readOnly&&!state.manuallyEdited&&state.samples>=2)input.value=(state.metres/1000).toFixed(3);
     if(button)button.textContent=state.watch!==null?'GPS 측정 멈추기':'GPS로 거리 재기';
   }
   function saveGpsProgress(id, state) {
@@ -259,6 +292,13 @@
       const previous = stored('gps:' + id);
       if (previous && Number.isFinite(previous.metres) && Number.isInteger(previous.samples) &&
           Number.isInteger(previous.gaps)) gps.set(id, gpsState(scope, previous));
+    }
+    const finish = scope.querySelector('[data-action7="finish"]');
+    if (finish) {
+      const key = actionKey(finish), request = pending.get(key) || stored(key);
+      if (request?.operation === 'finish' && request.activity_id === id) {
+        showWalkRequest(finish, request, !busy.has(key));
+      }
     }
   }
   function startGps(button) {
