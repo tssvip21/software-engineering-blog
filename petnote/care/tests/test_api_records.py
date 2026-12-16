@@ -36,6 +36,19 @@ class RecordApiTests(CareCase):
         self.assertEqual(response.json()['api_version'], 1)
         return response.json()['data']
 
+    def test_quick_sleep_checks_the_calculated_start_in_room_time(self):
+        create = self.url('records')
+        for end in ('1970-01-01T00:00', '1970-01-01T00:00:59'):
+            with self.subTest(end=end):
+                body = self.new('sleep', occurred_at=end, minutes='1')
+                self.assertEqual(self.post(create, body).status_code, 422)
+        self.assertFalse(Activity.objects.filter(room=self.room, module='sleep').exists())
+        body = self.new('sleep', occurred_at='1970-01-01T00:01', minutes='1')
+        created = self.data(self.post(create, body), 201)['record']
+        change = {'request_token': str(uuid.uuid4()), 'version': 1, 'fields': {'note': '수면 메모'}}
+        edited = self.data(self.post(created['url'], change))['record']
+        self.assertEqual(edited['note'], '수면 메모')
+
     def test_all_eighteen_create_read_update_history_cancel(self):
         for module in SELECTABLE_MODULES:
             with self.subTest(module=module):

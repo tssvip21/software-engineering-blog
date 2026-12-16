@@ -382,6 +382,8 @@ class RecordForm(forms.Form):
         if self.quick and not self.instance and self.spec.key == "sleep" and occurred and data.get("minutes"):
             occurred = (occurred.astimezone(utc_timezone.utc) - timedelta(minutes=float(data["minutes"]))).astimezone(occurred.tzinfo)
             data["occurred_at"] = occurred
+            if occurred.astimezone(ZoneInfo(self.room.timezone)).year < 1970:
+                self.add_error("minutes", "수면·휴식 시작이 1970년 이전이에요. 기록 시각과 시간을 확인해 주세요.")
         ended = data.get("ended_at")
         now = timezone.now()
         if occurred:
