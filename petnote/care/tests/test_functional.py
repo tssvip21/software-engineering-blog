@@ -105,6 +105,22 @@ class CareCase(TestCase):
 
 
 class ModuleCRUDTests(CareCase):
+    def test_multiline_note_uses_the_textarea_length(self):
+        # HTML form encoding expands each line break to CRLF after the
+        # browser has already checked its single-character length.
+        note = "첫 줄\n두 번째 줄\n".ljust(1999, "가") + "끝"
+        submitted = note.replace("\n", "\r\n")
+        record = self.make("weight", note=submitted)
+        record.refresh_from_db()
+        self.assertEqual(record.note, note)
+        self.assertEqual(len(record.note), 2000)
+
+    def test_multiline_note_above_limit_is_rejected_in_full(self):
+        value = "가" * 1999 + "\r\n끝"
+        form = self.form("weight", note=value)
+        self.assertFalse(form.is_valid())
+        self.assertTrue(form.has_error("note", "max_length"))
+
     def test_exactly_twenty_distinct_module_types(self):
         self.assertEqual(len(MODULES), 20)
         self.assertEqual(self.room.module_settings.count(), 20)

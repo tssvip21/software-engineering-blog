@@ -197,6 +197,12 @@ def input_field(spec):
     return forms.CharField(max_length=300, strip=True, **args)
 
 
+class RecordNoteField(forms.CharField):
+    def to_python(self, value):
+        # Browsers count LF in a textarea but submit CRLF in an HTML form.
+        return super().to_python(value).replace("\r\n", "\n").replace("\r", "\n")
+
+
 class RecordForm(forms.Form):
     timezone_conflict = "작성 중 기록 시간대가 바뀌었어요. 저장하지 않았으니 입력창을 다시 열고 시각을 확인해 주세요."
     # Older clients and server-side actions may supply an absolute instant instead.
@@ -265,7 +271,7 @@ class RecordForm(forms.Form):
         participants = Membership.objects.filter(room=room)
         participants = participants.filter(Q(active=True) | Q(pk=instance.performer_id)) if instance and instance.performer_id else participants.filter(active=True)
         self.fields["performer"] = forms.ModelChoiceField(label="담당자 (선택)", queryset=participants.order_by("display_name"), required=False, empty_label="지정하지 않음", help_text="비워 두면 내 이름으로 남아요.")
-        self.fields["note"] = forms.CharField(label="메모 (선택)", max_length=2000, required=False, widget=forms.Textarea(attrs={"rows": 3}))
+        self.fields["note"] = RecordNoteField(label="메모 (선택)", max_length=2000, required=False, widget=forms.Textarea(attrs={"rows": 3}))
         if instance:
             self.fields["edit_reason"] = forms.CharField(label="수정 이유 (선택)", max_length=300, required=False)
             if instance.payload.get('_provenance', {}).get('source') == 'automatic':
