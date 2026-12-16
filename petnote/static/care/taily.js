@@ -339,7 +339,13 @@
     function changed() {
       epoch++; configDirty = !equal(current(), stored); catalog();
       clearTimeout(timer);
-      if (!blocked) { announce('저장 중…'); timer = setTimeout(save, 160); }
+      if (blocked) return;
+      if (!configDirty && !saving) {
+        announce('저장할 변경 사항이 없어요.');
+        return;
+      }
+      announce('저장 중…');
+      timer = setTimeout(save, 160);
     }
     async function retrySave() {
       if (saving) return;

@@ -297,6 +297,17 @@ def open_account(page, passed):
 
 
 def enable_modules(browser, root, cookie, passed):
+    editor = browser.new_page(viewport={"width": 390, "height": 820}, locale="ko-KR")
+    editor.context.add_cookies([cookie])
+    go(editor, root + "modules/settings/")
+    pin = editor.locator("[data-pin-module=meal]")
+    was_pinned = pin.is_checked()
+    pin.evaluate("input => { input.click(); input.click(); }")
+    expect(editor.locator("#config-status")).to_have_text("저장할 변경 사항이 없어요.")
+    expect(editor.locator("[data-module-config]")).to_have_attribute("data-status", "saved")
+    assert pin.is_checked() == was_pinned
+    editor.close()
+    passed("항목 표시를 연속으로 되돌린 뒤 저장 대기 해제")
     # Also exercise the HTML-only module editor, which exposes every selectable module.
     plain = browser.new_context(java_script_enabled=False)
     plain.add_cookies([cookie])
