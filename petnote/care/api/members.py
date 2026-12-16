@@ -8,20 +8,23 @@ from care import services
 from care.forms import InvitationForm
 from care.models import Membership
 from care.services.memberships import update_personal
+from care.trial.lifecycle import is_trial
 from .common import ApiProblem, form_data, form_schema, invalid_form, ok, room_endpoint
 from .management import token_field
 
 
-def person(row, viewer):
+def person(row, viewer, *, manage_roles=False):
     return {"id": row.pk, "name": row.display_name, "role": row.role, "role_label": row.role_label,
             "is_self": row.pk == viewer.pk,
-            "can_promote": viewer.role == "owner" and row.role == "guest" and row.user_id is not None}
+            "can_promote": manage_roles and row.role == "guest" and row.user_id is not None}
 
 
 @room_endpoint("GET")
 def people(request, member):
     rows = member.room.members.filter(active=True).order_by("joined_at", "pk")
-    return ok({"members": [person(row, member) for row in rows], "can_manage_roles": member.role == "owner"})
+    manage_roles = member.role == "owner" and not is_trial(request.user)
+    return ok({"members": [person(row, member, manage_roles=manage_roles) for row in rows],
+               "can_manage_roles": manage_roles})
 
 
 @room_endpoint("GET", "POST")

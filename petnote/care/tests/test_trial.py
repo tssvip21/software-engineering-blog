@@ -368,6 +368,17 @@ class TrialLimitTests(TrialCase):
         self.assertEqual(response.status_code, 403)
         self.assertTrue(member.active)
 
+    def test_trial_member_list_reports_read_only_roles(self):
+        listing = self.trial_client.get(self.api("members")).json()["data"]
+        self.assertFalse(listing["can_manage_roles"])
+        self.assertFalse(any(row["can_promote"] for row in listing["members"]))
+
+        ordinary = reverse("api_v1:members", args=[self.room.pk])
+        self.client.force_login(self.owner_user)
+        self.assertTrue(self.client.get(ordinary).json()["data"]["can_manage_roles"])
+        self.client.force_login(self.member_user)
+        self.assertFalse(self.client.get(ordinary).json()["data"]["can_manage_roles"])
+
     def test_reading_members_and_everyday_features_stay_available(self):
         member = self.trial_room.members.filter(user__isnull=True).first()
         self.assertEqual(self.trial_client.get(reverse("members", args=[self.trial_room.pk])).status_code, 200)
