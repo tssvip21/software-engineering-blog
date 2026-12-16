@@ -203,7 +203,7 @@ body .original-style-29{left:-3%;top:74%;--c:#D4614C}
 .guide-art { width: clamp(104px, 12vw, 170px); height: auto; aspect-ratio: 1; color: inherit; align-self: center; margin-block: auto; }
 .guide-card[open] summary { padding-bottom: 106px; }
 .guide-card p { position: absolute; bottom: clamp(20px, 2.2vw, 32px); left: clamp(18px, 2.2vw, 32px); right: clamp(18px, 2.2vw, 32px); margin: 0; font-size: clamp(14px, 1.1vw, 16px); line-height: 1.65; pointer-events: none; }
-.my-spaces { padding-block: clamp(32px, 4vw, 56px) clamp(48px, 7vw, 96px); box-sizing: border-box; outline: none; }
+.my-spaces { scroll-margin-block-start: var(--topbar-h); padding-block: clamp(32px, 4vw, 56px) clamp(48px, 7vw, 96px); box-sizing: border-box; outline: none; }
 .spaces-head, .spaces-actions, .pet-caption { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .spaces-head { flex-wrap: wrap; }
 .spaces-head h2 { font-size: clamp(32px, 3.6vw, 44px); }
