@@ -1,3 +1,5 @@
+import re
+from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
@@ -24,3 +26,23 @@ class DeploymentSourceTests(TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.touch()
             self.assertEqual(set(application_files(root)), included)
+
+    def test_cache_versions_match_browser_files(self):
+        root = Path(__file__).resolve().parents[2]
+        # Hash line endings as they appear in source control, including on Windows.
+        layouts = {
+            "cover.html": ("cover-a.css", "trial.js"),
+            "layout_desktop.html": (
+                "app.js", "trial.js", "taily.js", "module-editor.js", "record-actions.js",
+                "today-records.js", "input-dialog.js", "workspace.js",
+            ),
+            "statistics/vet_print.html": ("app.js", "vet-report.js"),
+        }
+        for template, assets in layouts.items():
+            markup = (root / "templates/care" / template).read_text(encoding="utf-8")
+            tags = re.findall(r"""{%\s*static\s+['"]care/([^'"]+)['"]\s*%}([^'"]*)""", markup)
+            for name in assets:
+                with self.subTest(template=template, name=name):
+                    raw = (root / "static/care" / name).read_bytes().replace(b"\r\n", b"\n")
+                    version = sha256(raw).hexdigest()[:12]
+                    self.assertEqual({query for path, query in tags if path == name}, {"?v=" + version})
