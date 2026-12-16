@@ -296,6 +296,27 @@ def open_account(page, passed):
     return root, cookie
 
 
+def check_editor_keyboard(editor):
+    rows = editor.locator("#chosen-modules .chosen-row")
+    order = rows.evaluate_all("items => items.map(row => row.dataset.key)")
+    assert len(order) > 1
+    handle = editor.locator(f'.chosen-row[data-key="{order[0]}"] .drag-handle')
+    handle.focus()
+    editor.keyboard.press("Space")
+    editor.keyboard.press("End")
+    expect(rows.last).to_have_attribute("data-key", order[0])
+    editor.locator("#chosen-modules").evaluate("""list =>
+        Promise.allSettled(list.getAnimations({subtree: true}).map(animation => animation.finished))
+    """)
+    assert handle.evaluate("""el => {
+        const box = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+    }""")
+    editor.keyboard.press("Escape")
+    expect(handle).to_be_focused()
+    assert rows.evaluate_all("items => items.map(row => row.dataset.key)") == order
+
+
 def enable_modules(browser, root, cookie, passed):
     editor = browser.new_page(viewport={"width": 390, "height": 820}, locale="ko-KR")
     editor.context.add_cookies([cookie])
@@ -330,6 +351,8 @@ def enable_modules(browser, root, cookie, passed):
     reload_settings.click()
     expect(editor.locator("[data-module-config]")).to_have_attribute("data-status", "saved")
     assert pin.is_checked() == was_pinned and other.is_checked() == original
+    check_editor_keyboard(editor)
+    passed("키보드로 항목을 끝으로 옮긴 뒤 취소하면 순서와 초점 복구")
     editor.close()
     passed("최신 항목 설정 조회 도중 바꾼 선택 보존과 재확인")
     # Also exercise the HTML-only module editor, which exposes every selectable module.

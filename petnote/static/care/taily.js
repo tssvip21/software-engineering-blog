@@ -493,6 +493,15 @@
     window.addEventListener('pointercancel', event => { if(drag&&event.pointerId===drag.pointer) finishDrag(true); });
     window.addEventListener('blur', () => { if(drag) finishDrag(true); });
     document.addEventListener('keydown', event => { if(event.key==='Escape'&&drag) { event.preventDefault(); finishDrag(true); } });
+    function focusMovedHandle(handle) {
+      handle.focus({preventScroll:true});
+      handle.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+      const box=handle.getBoundingClientRect();
+      // A compact desktop layout can show a dock without mobile scroll margins.
+      if(!handle.contains(document.elementFromPoint(box.left+box.width/2,box.top+box.height/2))) {
+        handle.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
+      }
+    }
     list.addEventListener('keydown', event => {
       const handle=event.target.closest('.drag-handle'); if(!handle) return;
       const row=handle.closest('.chosen-row');
@@ -509,13 +518,13 @@
         const step={ArrowLeft:-1,ArrowRight:1,ArrowUp:-columns,ArrowDown:columns}[event.key]||0;
         const target=event.key==='Home'?0:event.key==='End'?rows.length-1:Math.max(0,Math.min(rows.length-1,index+step));
         const others=rows.filter(item=>item!==row);reorder(row,others[target]||null);
-        catalog();handle.focus({preventScroll:true});row.scrollIntoView({block:'nearest'});
+        catalog();focusMovedHandle(handle);
         announce(`${order().indexOf(row.dataset.key)+1}번째 위치예요. Enter로 저장해요.`);
       }
       if(['Enter',' ','Escape','Tab'].includes(event.key)) {
         if(event.key!=='Tab') event.preventDefault();
         const initial=keyboard.initial; keyboard=null; row.classList.remove('is-picked'); handle.removeAttribute('aria-pressed');
-        if(event.key==='Escape') { restoreOrder(initial); catalog(); announce('순서 변경을 취소했어요.'); }
+        if(event.key==='Escape') { restoreOrder(initial); catalog(); focusMovedHandle(handle); announce('순서 변경을 취소했어요.'); }
         else if(JSON.stringify(initial)!==JSON.stringify(order())) changed();
         if(configDirty&&!blocked) save();
       }
