@@ -374,6 +374,27 @@ def enable_modules(browser, root, cookie, passed):
     return modules
 
 
+def check_compact_today_list(page, panel):
+    original = page.viewport_size
+    page.set_viewport_size({"width": 320, "height": 640})
+    page.evaluate("document.documentElement.style.fontSize = '200%'")
+    try:
+        assert panel.locator("[data-today-log-delete]").evaluate("""button => {
+            const item = button.closest("li");
+            const list = item.closest(".today-log");
+            const label = item.querySelector(".today-log-text");
+            const rect = button.getBoundingClientRect();
+            const bounds = list.getBoundingClientRect();
+            const text = label.getBoundingClientRect();
+            return rect.right <= bounds.right + 1 && rect.left >= bounds.left - 1 &&
+                label.scrollWidth <= label.clientWidth + 1 &&
+                (rect.left >= text.right - 1 || rect.top >= text.bottom - 1 || rect.bottom <= text.top + 1);
+        }""")
+    finally:
+        page.evaluate("document.documentElement.style.removeProperty('font-size')")
+        page.set_viewport_size(original)
+
+
 def check_today_pages(browser, root, cookie, passed):
     """A card must show the oldest record, including a partial final page."""
     page = browser.new_page(viewport={"width": 390, "height": 820}, locale="ko-KR", timezone_id="Asia/Seoul")
@@ -429,6 +450,8 @@ def check_today_pages(browser, root, cookie, passed):
     expect(rows).to_have_count(101)
     assert pages == [None, "older"]
     passed("오늘 기록 카드에서 두 페이지를 시간순으로 표시")
+    check_compact_today_list(page, panel)
+    passed("큰 글자와 좁은 화면에서 오늘 기록과 삭제 버튼을 겹치지 않게 표시")
 
     page.route(BASE + endpoint + "100/cancel/", lambda route: route.fulfill(status=200, json={"data": {}}))
     page.once("dialog", lambda prompt: prompt.accept())
