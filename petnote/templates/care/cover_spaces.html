@@ -42,7 +42,7 @@
         {% endif %}
       </div>
     </div>
-    {% if messages %}<div class="spaces-messages" role="status">{% for message in messages %}<p>{{ message }}</p>{% endfor %}</div>{% endif %}
+    {% if user.is_authenticated or memberships %}{% if messages %}<div class="spaces-messages" role="status">{% for message in messages %}<p>{{ message }}</p>{% endfor %}</div>{% endif %}{% endif %}
     {% if memberships %}
       <div class="space-list">
         {% for member in memberships %}

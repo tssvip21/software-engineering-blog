@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.db import OperationalError
 from django.test import Client, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -175,6 +176,24 @@ class TrialEntryTests(TrialCase):
         first = get_user_model().objects.get(pk=first)
         self.assertEqual(TrialAccount.objects.count(), 1)
         self.assertEqual(self.rooms(first).count(), 3)
+
+    def test_interrupted_copy_returns_to_the_same_form_without_partial_rooms(self):
+        from care.views.trial import ATTEMPT_COOKIE
+
+        visitor = Client()
+        token = visitor.get(reverse("home")).cookies[ATTEMPT_COOKIE].value
+        original = (get_user_model().objects.count(), Room.objects.count(), Activity.objects.count())
+        with patch.object(clone, "_insert_activities", side_effect=OperationalError), self.assertLogs("care.views.trial"):
+            failure = visitor.post(reverse("trial_start"), {"token": token}, follow=True)
+        self.assertRedirects(failure, reverse("home"))
+        self.assertContains(failure, "체험하기를 다시 눌러 주세요.", count=1)
+        page = failure.content.decode()
+        self.assertLess(page.index("체험하기를 다시 눌러 주세요."), page.index('class="cover-story"'))
+        self.assertContains(failure, f'name="token" value="{token}"')
+        self.assertEqual(original, (get_user_model().objects.count(), Room.objects.count(), Activity.objects.count()))
+        self.assertNotIn("_auth_user_id", visitor.session)
+        _, user = self.begin(visitor, token)
+        self.assertEqual(self.rooms(user).count(), 3)
 
     def test_form_reuses_a_pending_start_when_the_redirect_never_arrives(self):
         from care.views.trial import ATTEMPT_COOKIE

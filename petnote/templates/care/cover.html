@@ -11,7 +11,9 @@
 <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 2l16 9-7 2-3 7Z" fill="currentColor" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></symbol></svg>
 
 <header class="topbar"><nav class="nav"><span class="brand"><svg><use href="#logo"/></svg>펫노트</span>{% include 'care/_cover_cta.html' with cta_class='cta' trial_entry=True %}</nav></header>
-<main><div class="cover-story"><div class="cover-viewport"><section class="hero">
+<main>
+{% if messages and not user.is_authenticated and not memberships %}<div class="spaces-messages spaces-wrap" role="status">{% for message in messages %}<p>{{ message }}</p>{% endfor %}</div>{% endif %}
+<div class="cover-story"><div class="cover-viewport"><section class="hero">
   <div class="stage">
     <div class="copy">
       <h1>함께 쓰는<br>반려동물 생활 기록</h1>

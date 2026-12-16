@@ -1,10 +1,12 @@
 """Start and end an anonymous trial; see care.trial.lifecycle for the rules."""
+import logging
 import uuid
 
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login, logout
 from django.core.exceptions import PermissionDenied
+from django.db import OperationalError
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
@@ -12,6 +14,7 @@ from django.views.decorators.http import require_POST
 from care import services
 from care.trial import lifecycle
 
+logger = logging.getLogger(__name__)
 GUEST_SESSION = "guest_identity"
 ATTEMPT_COOKIE = "care_trial_attempt"
 
@@ -61,6 +64,10 @@ def start(request):
         user = lifecycle.start(key)
     except lifecycle.TrialUnavailable as problem:
         messages.info(request, str(problem))
+        return _no_store(redirect("home"))
+    except OperationalError:
+        logger.warning("Trial start interrupted by a temporary database error.")
+        messages.warning(request, "체험 준비를 확인하지 못했어요. 잠시 후 체험하기를 다시 눌러 주세요.")
         return _no_store(redirect("home"))
     login(request, user, backend="django.contrib.auth.backends.ModelBackend")
     request.session.set_expiry(user.trial.expires_at)
