@@ -6,7 +6,7 @@ import subprocess
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -314,6 +314,36 @@ def enable_modules(browser, root, cookie, passed):
     plain.close()
     passed("기록 항목 선택 저장과 재조회")
     return modules
+
+
+def check_today_pages(browser, root, cookie, passed):
+    """A card must show the oldest record, including a partial final page."""
+    page = browser.new_page(viewport={"width": 390, "height": 820}, locale="ko-KR", timezone_id="Asia/Seoul")
+    page.context.add_cookies([cookie])
+    go(page, root + "modules/?layout=mobile")
+    board = page.locator("[data-today-records]")
+    today = board.get_attribute("data-today")
+    endpoint = board.get_attribute("data-records-api")
+    pages = []
+
+    def respond(route):
+        query = parse_qs(urlsplit(route.request.url).query)
+        assert query["module"] == ["meal"] and query["start"] == query["end"] == [today]
+        cursor = query.get("cursor", [None])[0]
+        pages.append(cursor)
+        indices = range(100, 0, -1) if cursor is None else [0]
+        records = [{"id": str(i), "summary": f"식사 {i}",
+                    "occurred_at": f"{today}T00:00:00" + (f".{i:06d}" if i else "") + "+09:00"} for i in indices]
+        route.fulfill(json={"data": {"records": records, "next_cursor": "older" if cursor is None else None}})
+
+    page.route(BASE + endpoint + "?**", respond)
+    page.locator("[data-today-log=meal]").click()
+    rows = page.locator("[data-today-log-panel=meal] .today-log-text")
+    expect(rows).to_have_count(101)
+    assert rows.all_text_contents() == [f"식사 {i}" for i in range(101)]
+    assert pages == [None, "older"]
+    page.close()
+    passed("오늘 기록 카드에서 두 페이지를 시간순으로 표시")
 
 
 def create_records(page, root, modules, passed):
@@ -636,6 +666,7 @@ def exercise(browser, passed, failed):
     page.on("dialog", lambda dialog: dialog.accept())
     root, cookie = open_account(page, passed)
     modules = enable_modules(browser, root, cookie, passed)
+    check_today_pages(browser, root, cookie, passed)
     check_summary_viewport(page, root, passed, empty=True)
     saved = create_records(page, root, modules, passed)
     check_history(page, root, saved, passed)

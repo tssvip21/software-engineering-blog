@@ -2,15 +2,17 @@
 (() => {
   'use strict';
   const opened = new Set();
+  const pending = new WeakMap();
   const csrf = () => document.querySelector('#flow-csrf7 [name=csrfmiddlewaretoken]')?.value || document.querySelector('[name=csrfmiddlewaretoken]')?.value || '';
   const root = () => document.querySelector('[data-today-records]');
   const panelFor = key => document.querySelector(`[data-today-log-panel="${CSS.escape(key)}"]`);
   const toggleFor = key => document.querySelector(`[data-today-log="${CSS.escape(key)}"]`);
 
-  function timeLabel(iso, timeZone) {
+  function timeLabels(timeZone) {
     try {
-      return new Intl.DateTimeFormat('ko-KR', {hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone}).format(new Date(iso));
-    } catch (_) { return iso.slice(11, 16); }
+      const clock = new Intl.DateTimeFormat('ko-KR', {hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone});
+      return iso => clock.format(new Date(iso));
+    } catch (_) { return iso => iso.slice(11, 16); }
   }
   function message(panel, text) {
     panel.replaceChildren();
@@ -28,22 +30,49 @@
   }
   async function load(key) {
     const board = root(), panel = panelFor(key);
-    if (!board || !panel) return;
+    if (!board || !panel || panel.hidden) return;
+    pending.get(panel)?.abort();
+    const controller = new AbortController();
+    pending.set(panel, controller);
     message(panel, '불러오는 중…');
     const query = new URLSearchParams({module: key, start: board.dataset.today, end: board.dataset.today, limit: '100'});
-    let records;
-    try { records = (await request(board.dataset.recordsApi + '?' + query)).records; }
-    catch (error) { if (panel.isConnected) message(panel, error.message); return; }
-    if (!panel.isConnected) return;
+    const records = [], ids = new Set(), cursors = new Set();
+    try {
+      while (true) {
+        const page = await request(board.dataset.recordsApi + '?' + query, {signal: controller.signal});
+        if (!panel.isConnected || controller.signal.aborted) return;
+        if (!Array.isArray(page?.records)) throw new Error('기록 목록을 확인하지 못했어요. 다시 시도해 주세요.');
+        for (const record of page.records) {
+          if (!record?.id || !Number.isFinite(Date.parse(record.occurred_at))) {
+            throw new Error('기록 시각을 확인하지 못했어요. 다시 시도해 주세요.');
+          }
+          if (ids.has(record.id)) throw new Error('조회 중에 기록이 바뀌었어요. 목록을 다시 열어 주세요.');
+          ids.add(record.id);
+          records.push(record);
+        }
+        if (!page.next_cursor) break;
+        if (!page.records.length || cursors.has(page.next_cursor)) throw new Error('다음 기록을 불러오지 못했어요. 다시 시도해 주세요.');
+        cursors.add(page.next_cursor);
+        query.set('cursor', page.next_cursor);
+      }
+    } catch (error) {
+      if (panel.isConnected && !controller.signal.aborted) message(panel, error.message);
+      return;
+    } finally {
+      if (pending.get(panel) === controller) pending.delete(panel);
+    }
     if (!records.length) { message(panel, '오늘 남긴 기록이 없어요.'); return; }
     const list = document.createElement('ul');
     list.className = 'today-log-list';
-    records.sort((a, b) => a.occurred_at.localeCompare(b.occurred_at));
+    const timeLabel = timeLabels(board.dataset.timezone);
+    // The API orders by timestamp, creation time and id, newest first.
+    // Reversing preserves ties and sub-millisecond precision across pages.
+    records.reverse();
     for (const record of records) {
       const item = document.createElement('li');
       const time = document.createElement('time');
       time.dateTime = record.occurred_at;
-      time.textContent = timeLabel(record.occurred_at, board.dataset.timezone);
+      time.textContent = timeLabel(record.occurred_at);
       const text = document.createElement('span');
       text.className = 'today-log-text';
       text.textContent = record.summary || record.module_label;
@@ -70,7 +99,13 @@
     panel.hidden = !open;
     toggle.setAttribute('aria-expanded', String(open));
     toggle.classList.toggle('is-open', open);
-    if (open) { opened.add(key); load(key); } else opened.delete(key);
+    if (open) {
+      opened.add(key);
+      load(key);
+    } else {
+      opened.delete(key);
+      pending.get(panel)?.abort();
+    }
   }
   async function remove(button) {
     if (!confirm(`${button.dataset.label} 기록을 삭제할까요?`)) return;
