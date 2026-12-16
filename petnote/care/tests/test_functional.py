@@ -447,6 +447,25 @@ class StateTests(CareCase):
                 previous.cookies[cookie] = original
                 self.assertEqual(previous.get(page).status_code, 404)
 
+    def test_last_invitation_seat_can_be_revisited_only_by_an_active_member(self):
+        invite, token = services.create_invitation(self.owner, 1, 1)
+        browser = Client()
+        fields = {"token": token, "display_name": "새 보호자", "agree": "on"}
+        self.assertEqual(browser.post(reverse("join_confirm"), fields).status_code, 302)
+        member = self.room.members.get(guest_key=browser.session["guest_identity"])
+        for user, expected in ((browser, 200), (Client(), 410)):
+            with self.subTest(expected=expected):
+                self.assertEqual(user.post(reverse("join_preview"), {"token": token}).status_code, expected)
+                response = user.post(reverse("api_v1:join-preview"), {"token": token}, content_type="application/json")
+                self.assertEqual(response.status_code, expected)
+        self.assertEqual(browser.post(reverse("join_confirm"), {**fields, "agree": ""}).status_code, 400)
+        member.active = False
+        member.save(update_fields=["active"])
+        self.assertEqual(browser.post(reverse("join_preview"), {"token": token}).status_code, 410)
+        self.assertEqual(browser.post(reverse("join_confirm"), fields).status_code, 410)
+        invite.refresh_from_db()
+        self.assertEqual(invite.uses, 1)
+
     def test_two_open_invitation_forms_resolve_to_one_guest(self):
         from django.contrib.auth.models import AnonymousUser
         from django.contrib.sessions.middleware import SessionMiddleware

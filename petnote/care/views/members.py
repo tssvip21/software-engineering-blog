@@ -65,7 +65,7 @@ def join_preview(request):
     if "#" in token:
         token = token.rsplit("#", 1)[-1]
     try:
-        invite = services.get_invitation(token)
+        invite = services.get_invitation(token, preview_for=request)
     except ValidationError as exc:
         return error(request, "초대를 확인하지 못했어요", " ".join(exc.messages), 410)
     prepare_guest_join(request)
@@ -86,7 +86,7 @@ def join_confirm(request):
         messages.success(request, "공간에 참여했어요.")
         return redirect("today", room_id=member.room_id)
     try:
-        invite = services.get_invitation(request.POST.get("token", ""))
+        invite = services.get_invitation(request.POST.get("token", ""), preview_for=request)
     except ValidationError as exc:
         return error(request, "초대를 확인하지 못했어요", " ".join(exc.messages), 410)
     return render(request, "care/join.html", {"title": "공간 참여", "invited_room": invite.room, "form": form, "expires_at": invite.expires_at}, status=400)

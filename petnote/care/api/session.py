@@ -111,7 +111,7 @@ def preview_invitation(request):
     if not services.rate_limit(request, "invite-preview", 30, 60):
         raise ApiProblem(429, "rate_limited", "요청이 많아요. 잠시 후 다시 시도해 주세요.")
     try:
-        invite = services.get_invitation(_invitation_token(request.api_data))
+        invite = services.get_invitation(_invitation_token(request.api_data), preview_for=request)
     except ValidationError:
         raise ApiProblem(410, "invitation_unavailable", "사용할 수 없는 초대예요.") from None
     prepare_guest_join(request)

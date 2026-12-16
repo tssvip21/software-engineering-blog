@@ -22,7 +22,7 @@ from care.models import (
     Room,
     Routine,
 )
-from care.services.access import fresh_member, guest_identity, require_owner
+from care.services.access import fresh_member, guest_identity, my_memberships, require_owner
 from care.services.accounts import lock_user
 from care.services.common import Conflict, bump
 
@@ -49,7 +49,7 @@ def create_invitation(member, hours, max_uses, *, request_token=None):
     return invite, token
 
 
-def get_invitation(token, lock=False, *, allow_exhausted=False):
+def get_invitation(token, lock=False, *, allow_exhausted=False, preview_for=None):
     if not isinstance(token, str) or not 32 <= len(token) <= 120:
         raise ValidationError("초대 링크를 확인해 주세요.")
     qs = Invitation.objects.select_related("room")
@@ -61,9 +61,13 @@ def get_invitation(token, lock=False, *, allow_exhausted=False):
             invite = None
         else:
             invite = qs.select_for_update().filter(pk=invite.pk).first()
-    if (invite is None or invite.revoked or invite.expires_at <= timezone.now() or invite.room.archived_at
-            or (not allow_exhausted and invite.uses >= invite.max_uses)):
-        raise ValidationError("만료됐거나 중단된 초대예요. 방장에게 새 링크를 받아 주세요.")
+    unavailable = "만료됐거나 중단된 초대예요. 방장에게 새 링크를 받아 주세요."
+    if invite is None or invite.revoked or invite.expires_at <= timezone.now() or invite.room.archived_at:
+        raise ValidationError(unavailable)
+    if not allow_exhausted and invite.uses >= invite.max_uses:
+        # Reopening an accepted invitation does not require another seat.
+        if preview_for is None or not my_memberships(preview_for).filter(room_id=invite.room_id).exists():
+            raise ValidationError(unavailable)
     return invite
 
 
