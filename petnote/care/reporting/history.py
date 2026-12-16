@@ -3,6 +3,7 @@ from datetime import timedelta, timezone
 
 from django.db.models import Q
 
+from .observations import interval_cutoffs
 from .stats import bounds
 
 
@@ -144,14 +145,13 @@ def report_records(query, *, room, enabled, start, end, days, now, today, weight
             needed |= (Q(module__in=("walk", "play", "training"), occurred_at__lt=recent)
                        & ((Q(ended_at__isnull=True) & possible_older_interval(before)) | Q(ended_at__gt=before)))
 
-    # Integrated activity splits actual intervals across midnight. Keep the
-    # preceding day's starts, matching that calculation's supported window.
+    # Keep starts that can still overlap the first observed local day.
+    activity_lower, rest_lower = interval_cutoffs(lower)
     needed |= Q(module__in=("walk", "play", "training"),
-                occurred_at__gte=lower-timedelta(days=1), occurred_at__lt=upper)
+                occurred_at__gte=activity_lower, occurred_at__lt=upper)
     if "sleep" in enabled:
         # Include the integrated rest window and older uncertain or long
         # durations for midnight overlaps and missing-measurement counters.
-        rest_lower = lower - timedelta(days=3)
         if integrated_only:
             needed |= Q(module="sleep", occurred_at__gte=rest_lower, occurred_at__lt=upper)
         else:

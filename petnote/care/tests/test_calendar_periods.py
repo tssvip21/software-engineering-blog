@@ -224,6 +224,31 @@ class DailyGridTests(CareCase):
         self.assertEqual(pattern["rows"][0]["cells"][-1]["text"], "08:00")
         self.assertIsNone(card_grid(grid, "care", report))
 
+    def test_long_activity_and_rest_enter_first_day_after_short_civil_day(self):
+        from care.reporting.daily_grid import recent_days
+        zone = ZoneInfo("America/New_York")
+        self.room.timezone = str(zone)
+        self.room.save(update_fields=["timezone"])
+        self.owner.room = self.room
+        first = date(2026, 3, 9)
+        for module, days in (("walk", 1), ("sleep", 3)):
+            start = datetime.combine(first - timedelta(days=days + 1), time(23, 45), zone)
+            payload = {"minutes": days * 1440}
+            if module == "sleep":
+                payload["kind"] = "rest"
+            Activity.objects.create(room=self.room, author=self.owner, module=module, status="done",
+                                    occurred_at=start, payload=payload)
+        end = first + timedelta(days=13)
+        with patch("django.utils.timezone.now", return_value=datetime(2026, 3, 23, 12, tzinfo=zone)):
+            grid = recent_days(self.owner, end)
+            for key in ("activity_min", "rest_min"):
+                self.assertEqual(grid["rows"][key]["values"], {first: "45"})
+            report = build_report(self.owner, end=end, period_start=first + timedelta(days=7),
+                                  integrated_only=True)
+            card = next(c for c in report["integrated"]["cards"] if c["key"] == "balance")
+            self.assertEqual({f["key"] for f in card["findings"] if f["key"] in ("rest_time", "activity_total")},
+                             {"activity_total", "rest_time"})
+
     def test_sleep_grid_merges_intervals_and_splits_midnight(self):
         from care.reporting.daily_grid import recent_days
         end = date(2026, 12, 7)

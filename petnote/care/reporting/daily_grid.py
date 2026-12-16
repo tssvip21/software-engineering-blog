@@ -29,6 +29,7 @@ CARD_ROWS = {
 def recent_days(member, end, days=14):
     from care.inventory.supplies import filter_rows
     from .integrated import actual_time, interval_points
+    from .observations import interval_cutoffs
     from .module_reports import eligible, mass_amount, value, weight_kg
     from .observations import measured_water_ml
 
@@ -39,11 +40,12 @@ def recent_days(member, end, days=14):
     allowed = set(services.visible_modules(member))
     lower = datetime.combine(first, time.min, tz)
     upper = datetime.combine(end + timedelta(days=1), time.min, tz)
+    activity_lower, rest_lower = interval_cutoffs(lower)
     query = Activity.objects.filter(room=room, module__in=allowed, voided=False, status="done",
                                     occurred_at__lt=upper).filter(
         Q(occurred_at__gte=lower)
-        | Q(module__in=("walk", "play", "training"), occurred_at__gte=lower - timedelta(days=1))
-        | Q(module="sleep", occurred_at__gte=lower - timedelta(days=3))
+        | Q(module__in=("walk", "play", "training"), occurred_at__gte=activity_lower)
+        | Q(module="sleep", occurred_at__gte=rest_lower)
     )
     rows = filter_rows(member, eligible(list(query), room.pk, allowed, now))
     rows = [a for a in rows if (a.payload.get("_provenance") or {}).get("source") != "automatic"]

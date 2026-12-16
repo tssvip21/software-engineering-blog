@@ -23,7 +23,7 @@ from care.models import Activity
 from care.modules import MODULES, SELECTABLE_MODULES, compact, signed_stat_text as signed, stat_text
 from care.services.schedule import logical_module
 
-from .observations import completed_interval, food_group, measured_water_ml
+from .observations import completed_interval, food_group, interval_cutoffs, measured_water_ml
 from .module_reports import MASS, chronology, eligible, mass_amount, value, weight_benchmarks, weight_observations
 from . import periods
 from .stats import bounds, union_seconds
@@ -388,8 +388,8 @@ def quantitative_facts(ctx):
                       ("자동 " if src == "automatic" else "") + ("식사·간식 섭취량" if consumed else "식사·간식 급여량"),
                       "g", food_rows, lambda a, c=consumed: mass_amount(a, consumed=c),
                       family="food_total", modules={a.module for a in food_rows}, advice=src == "observed")
-    activity = [a for a in ctx.actual if a.module in ACTIVITY and a.occurred_at < ctx.upper and
-                (a.occurred_at >= ctx.lower - timedelta(days=1))]
+    activity_lower, rest_lower = interval_cutoffs(ctx.lower)
+    activity = [a for a in ctx.actual if a.module in ACTIVITY and activity_lower <= a.occurred_at < ctx.upper]
     if activity:
         interval_fact(ctx, activity, "activity_total", "총 활동 시간")
         for module in ACTIVITY:
@@ -397,7 +397,7 @@ def quantitative_facts(ctx):
             if selected:
                 interval_fact(ctx, selected, module + "_time", MODULES[module].name)
     rest = [a for a in ctx.actual if a.module == "sleep" and a.payload.get("_entry_kind") != "schedule"
-            and ctx.lower - timedelta(days=3) <= a.occurred_at < ctx.upper]
+            and rest_lower <= a.occurred_at < ctx.upper]
     if rest:
         interval_fact(ctx, rest, "rest_time", "수면·휴식 시간", family="rest")
     measured = [a for a in ctx.actual_window if a.module == "water" and a.payload.get("kind") == "measured"]

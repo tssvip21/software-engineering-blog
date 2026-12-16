@@ -1,5 +1,6 @@
 """Validated cross-module measurements used by detail and comparison statistics."""
 from collections import defaultdict
+from datetime import timedelta, timezone
 from decimal import Decimal, InvalidOperation
 
 
@@ -20,6 +21,13 @@ def walk_distance_km(row):
     if amount is None or unit not in ("m", "km"):
         return None
     return amount / 1000 if unit == "m" else amount
+
+
+def interval_cutoffs(lower):
+    # Limits are elapsed minutes, not civil days. A local day can be shorter
+    # than 24 hours at a daylight-saving transition.
+    start = lower.astimezone(timezone.utc)
+    return start - timedelta(hours=24), start - timedelta(hours=72)
 
 
 def completed_interval(row, now):
