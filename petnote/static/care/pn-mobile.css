@@ -223,12 +223,7 @@ a.pn-check::before {border-color: var(--line)}
 .pn-account-menu nav a:hover, .pn-account-logout:hover {background: var(--fill)}
 .pn-account-menu form {padding-top: .25rem}
 .pn-account-logout {color: var(--danger)}
-/* Phones: the toast spans the screen; the message keeps the first line and the actions move below it instead of breaking per letter. */
-@media (max-width: 640px) {
-  :is(.flow-toast7, .action-feedback) {width: calc(100vw - 2rem); flex-wrap: wrap; row-gap: .25rem}
-  .flow-toast7 > p, .action-feedback > [data-feedback-message] {flex: 1 1 12rem; min-width: 0}
-  :is(.flow-toast7, .action-feedback) .row-actions {margin-left: auto}
-}
+
 
 /* Readable narrow cards and forms without forcing a page-wide scroll. */
 @media (max-width: 40rem) {
@@ -237,9 +232,51 @@ a.pn-check::before {border-color: var(--line)}
   .main .record-filter-grid {grid-template-columns: repeat(auto-fill, minmax(min(100%, 11.25rem), 1fr))}
   .main :is(.spaces-cards, .flow-actions, .form-stack, .form-panel > form, .field, .choice-order, .record-filter-grid label, .preset-list7 > article, .supply-card, .stats-grid > article) {grid-template-columns: minmax(0, 1fr); min-width: 0}
   .main :is(.panel, .form-panel, .spaces-cards .section, .preset-list7 > article, .supply-card, .flow-actions) {overflow-wrap: anywhere}
-  .main :is(.form-actions, .row-actions, .choice-order-row, .care-board-card .flow-primary7) {flex-wrap: wrap}
+  .main :is(.form-actions, .row-actions, .choice-order-row, .flow-primary7) {flex-wrap: wrap}
   .main .detail-list > div {grid-template-columns: min(6.875rem, 40%) minmax(0, 1fr); overflow-wrap: anywhere}
-  .main :is(.form-actions, .row-actions, .panel, .form-panel, .preset-list7, .routine-page-heading, .supply-card, .care-board-card .flow-primary7) .button {max-width: 100%; min-width: 0; height: auto; min-height: max(44px, 2.375rem); padding-inline: min(1rem, 4vw); padding-block: .375rem; overflow-wrap: anywhere; white-space: normal; text-align: center}
+  .main :is(.form-actions, .row-actions, .panel, .form-panel, .preset-list7, .routine-page-heading, .supply-card, .flow-primary7) .button,
+  .main .flow-primary7 .button.primary {max-width: 100%; min-width: 0; height: auto; min-height: max(44px, 2.375rem); padding-inline: min(1rem, 4vw); padding-block: .375rem; overflow-wrap: anywhere; white-space: normal; text-align: center}
   .main .quick-preset-options {min-width: 0}
   .main .quick-preset-options summary {white-space: normal}
+}
+
+/* Keep narrow action rows, day controls and their labels inside their own hit targets. */
+.pn-card:has(.pn-qrow) {container-type: inline-size}
+.pn-qrow-open {flex-basis: 9rem}
+.pn-qrow {flex-wrap: wrap}
+.pn-qrow .pn-go {margin-inline-start: auto}
+@container (max-width: 12rem) {
+  .pn-qrow-open .pn-row-text :is(strong, small) {white-space: normal; overflow-wrap: anywhere}
+}
+@media (max-width: 30rem) {
+  .mobile-dock:is(.is-global, .is-context) {
+    inset-inline: max(min(.75rem, 3vw), env(safe-area-inset-left, 0px)) max(min(.75rem, 3vw), env(safe-area-inset-right, 0px));
+    padding-inline: min(.5rem, 2vw);
+    gap: min(.375rem, 1.25vw);
+  }
+  .mobile-dock .mobile-dock-back {flex-basis: 48px; min-width: 48px; width: 48px; height: 48px; min-height: 48px; margin-left: 0}
+  .mobile-dock .dock-link {grid-template-columns: minmax(0, 1fr)}
+  .mobile-dock .dock-icon {max-width: 100%}
+  .mobile-dock .dock-label {white-space: normal; overflow-wrap: anywhere}
+  .main:has(.pn-week) {container-type: inline-size}
+  @container (max-width: 17.5rem) {
+    .pn-week {grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: .25rem}
+    .pn-week .pn-week-step:first-child {grid-row: 1; grid-column: 1/3}
+    .pn-week .pn-week-step:last-child {grid-row: 1; grid-column: 3/-1}
+    .pn-week a b {max-width: 100%}
+  }
+}
+
+@media (max-width: 40rem) {
+  .app-shell :is(.flow-toast7, .action-feedback) {
+    flex-flow: column nowrap;
+    gap: .5rem;
+    padding: min(.75rem, 4vw);
+    width: calc(100% - min(2rem, 7vw));
+    max-width: 32rem;
+    max-height: calc(100dvh - var(--navigation-feedback-bottom) - .5rem);
+  }
+  :is(.flow-toast7, .action-feedback) :is([data-toast-text7], [data-feedback-message]) {flex: 0 1 auto; min-height: 0; max-width: 100%; overflow: auto; overflow-wrap: anywhere}
+  :is(.flow-toast7, .action-feedback) .row-actions {max-width: 100%; flex-wrap: wrap; justify-content: center; margin-inline: auto}
+  :is(.flow-toast7, .action-feedback) :is(a, button) {height: auto; min-height: max(44px, 1.875rem); max-width: 100%; padding-inline: min(.625rem, 2vw); white-space: normal}
 }
