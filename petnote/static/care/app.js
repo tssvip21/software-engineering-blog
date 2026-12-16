@@ -104,6 +104,11 @@
       const html = await response.text();
       const parsed = new DOMParser().parseFromString(html, "text/html");
       const next = parsed.getElementById("main");
+      if (!next && response.status === 404 && endpoint && status) {
+        status.textContent = "공간이나 기록을 찾을 수 없어요. 참여 상태를 확인하고 다시 열어 주세요.";
+        setBusy(form, false);
+        return;
+      }
       if (!next) throw new Error("Incomplete response");
       document.getElementById("main").replaceWith(document.importNode(next, true));
       document.title = parsed.title || document.title;

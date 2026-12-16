@@ -93,6 +93,15 @@
     try {
       const response=await fetch(node.action||currentURL,{method:'POST',credentials:'same-origin',body:frozenBody,signal:requestController.signal,
         headers:{'X-Taily-Dialog':'1','X-CSRFToken':String(frozenBody.get('csrfmiddlewaretoken')||'')}});
+      if (!response.redirected && [401, 403, 404].includes(response.status)) {
+        const reason = response.status === 404
+          ? '공간이나 기록을 찾을 수 없어요. 참여 상태를 확인하고 다시 열어 주세요.'
+          : '로그인 상태와 참여 권한을 확인하고 다시 열어 주세요.';
+        // A previous attempt may have been committed before access changed.
+        if (!uncertain) { frozenBody = null; dirty = true; }
+        status((uncertain ? '앞선 저장 결과는 확인할 수 없어요. ' : '') + reason, true);
+        return;
+      }
       if(response.headers.get('content-type')?.includes('application/json')){
         const result=await response.json();
         if(!response.ok||!result.ok)throw new Error(result.message||'저장 결과를 확인하지 못했어요.');
@@ -107,7 +116,7 @@
         status(response.status===409?'다른 사람이 먼저 바꿨어요. 최신 기록을 확인해 주세요.':'표시된 입력을 확인해 주세요.',true);
         return;
       }
-      const error=new Error(response.status===403?'로그인 상태나 권한을 확인해 주세요.':'응답을 받지 못했어요. 저장됐는지 다시 확인해 주세요.');error.status=response.status;throw error;
+      throw new Error('응답을 받지 못했어요. 저장됐는지 다시 확인해 주세요.');
     } catch(error) {
       uncertain=true;
       status(error.name==='AbortError'?'응답이 늦어지고 있어요. 저장됐는지 다시 확인해 주세요.':error instanceof TypeError?'연결이 끊겼어요. 저장됐는지 다시 확인해 주세요.':error.message,true);

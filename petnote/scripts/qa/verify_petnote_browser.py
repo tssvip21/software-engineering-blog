@@ -502,6 +502,22 @@ def check_sharing(browser, page, root, saved, passed):
     go(guest, root)
     expect(guest.locator(".mobile-dock")).to_be_visible()
     passed("초대 중단 뒤 기존 구성원 계속 사용")
+
+    go(guest, root + "modules/")
+    guest.locator('[data-module-key="weight"] .flow-primary7 a[href*="/entry/"]').first.click()
+    draft = guest.locator("#input-dialog[open] [data-input-form]")
+    draft.locator("[name=weight]").fill("6.25")
+    page.locator(".member-list-name7").filter(has_text="함께 돌보는 사람").click()
+    settings = page.locator("dialog[open] .member-detail7")
+    settings.locator(".member-danger7 summary").click()
+    with page.expect_response(lambda r: r.request.method == "POST" and "/members/" in r.url) as removal:
+        settings.get_by_role("button", name="이 구성원 내보내기", exact=True).click()
+    assert removal.value.status == 200
+    with guest.expect_response(lambda r: r.request.method == "POST") as rejected:
+        draft.locator('button[type="submit"]:visible').last.click()
+    assert rejected.value.status == 404
+    expect(draft.locator("[data-input-status]")).to_contain_text("참여 상태")
+    passed("참여 종료 뒤 저장이 거절되면 입력창에 참여 상태 확인 안내")
     guest.close()
 
 
