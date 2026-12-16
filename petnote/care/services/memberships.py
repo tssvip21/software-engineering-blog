@@ -154,6 +154,9 @@ def change_member(member, target_id, action, revoke_links=False):
     else:
         raise ValidationError("이 작업은 할 수 없어요. 메뉴에서 다시 선택해 주세요.")
     target.save(update_fields=["role", "active"])
+    if action in ("demote", "remove"):
+        from care.services.automation import pause_member_rules
+        pause_member_rules(target)
     bump(member.room, member, "member." + action, {"member_id": str(target.pk), "links_revoked": bool(revoke_links)})
 
 
@@ -180,6 +183,8 @@ def leave_room(member):
     member.active = False
     member.role = "guest"
     member.save(update_fields=["active", "role"])
+    from care.services.automation import pause_member_rules
+    pause_member_rules(member)
     bump(member.room, member, "member.left")
 
 

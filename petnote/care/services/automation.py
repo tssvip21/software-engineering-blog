@@ -154,6 +154,27 @@ def configure_rule(member, item_id, *, enabled, preset_id=None, expected_version
     return rule
 
 
+def _pause_after_role_change(rule, now):
+    latest = rule.versions.last()
+    rule.enabled, rule.last_error = False, "설정한 구성원의 권한이 바뀌어 자동 기록을 멈췄어요. 관리자가 다시 켜 주세요."
+    rule.version += 1
+    rule.save(update_fields=["enabled", "last_error", "version", "updated_at"])
+    if latest:
+        snap = deepcopy(latest.snapshot)
+        snap["enabled"] = False
+        AutomaticRuleVersion.objects.create(rule=rule, number=rule.version, effective_at=now, snapshot=snap)
+    services.bump(rule.room, None, "automatic.paused", {"rule_id": str(rule.pk)})
+
+
+def pause_member_rules(member):
+    """Called with the room locked, before another manager can reassign the role."""
+    now = timezone.now()
+    rules = AutomaticRecordRule.objects.select_for_update(of=("self",)).filter(
+        room_id=member.room_id, configured_by=member, enabled=True).select_related("room")
+    for rule in rules:
+        _pause_after_role_change(rule, now)
+
+
 def _candidate(versions, day, now):
     candidates = []
     for index, version in enumerate(versions):
@@ -255,15 +276,7 @@ def _catch_up_rule(rule_id, room_id, *, now, max_days, force, deadline, skip_loc
     except PermissionDenied:
         # A removed manager's authority must not silently revive on a later login.
         rule = AutomaticRecordRule.objects.select_for_update().get(pk=rule_id)
-        latest = rule.versions.last()
-        rule.enabled, rule.last_error = False, "설정한 구성원의 권한이 바뀌어 자동 기록을 멈췄어요. 관리자가 다시 켜 주세요."
-        rule.version += 1
-        rule.save(update_fields=["enabled", "last_error", "version", "updated_at"])
-        if latest:
-            snap = deepcopy(latest.snapshot)
-            snap["enabled"] = False
-            AutomaticRuleVersion.objects.create(rule=rule, number=rule.version, effective_at=now, snapshot=snap)
-        services.bump(reference.room, None, "automatic.paused", {"rule_id": str(rule.pk)})
+        _pause_after_role_change(rule, now)
         return {"created": 0, "errors": 1}
     except ValidationError:
         AutomaticRecordRule.objects.filter(pk=rule_id).update(

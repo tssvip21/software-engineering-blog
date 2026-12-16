@@ -133,6 +133,30 @@ class AutomaticRecordTests(CareCase):
         self.assertEqual([x.activity.payload["quantity"] for x in rows], ["10", "30", "30"])
         self.assertEqual([x.activity.nutrition["snapshot"]["energy"] for x in rows], ["380.000", "450.000", "450.000"])
 
+    def test_a_later_promotion_cannot_backfill_a_revoked_managers_schedule(self):
+        rule, item, preset = self.setup_rule("water")
+        rule = automation.configure_rule(self.admin, item.pk, enabled=True, preset_id=preset.pk,
+                                         expected_version=rule.version, now=self.origin + timedelta(minutes=5))
+        first = self.origin + timedelta(hours=1)
+        self.assertEqual(automation.catch_up_rule(rule.pk, now=first, force=True)["created"], 1)
+        due = first + timedelta(days=1)
+        with patch.object(timezone, "now", return_value=due - timedelta(minutes=1)):
+            services.change_member(self.owner, self.admin.pk, "demote")
+        with patch.object(timezone, "now", return_value=due + timedelta(minutes=1)):
+            services.change_member(self.owner, self.admin.pk, "promote")
+
+        # Neither a worker nor a browser checked the rule between role changes.
+        self.assertEqual(automation.catch_up_rule(rule.pk, now=due + timedelta(minutes=2), force=True)["created"], 0)
+        rule.refresh_from_db()
+        self.assertFalse(rule.enabled)
+        self.assertTrue(rule.last_error)
+        automation.configure_rule(self.owner, item.pk, enabled=True, preset_id=preset.pk,
+                                  expected_version=rule.version, now=due + timedelta(minutes=3))
+        following = due + timedelta(days=1)
+        self.assertEqual(automation.catch_up_rule(rule.pk, now=following, force=True)["created"], 1)
+        self.assertEqual(list(rule.occurrences.order_by("day").values_list("day", flat=True)),
+                         [first.date(), following.date()])
+
     def test_disabled_rule_and_revoked_manager_cannot_generate(self):
         rule, item, preset = self.setup_rule()
         automation.configure_rule(self.owner, item.pk, enabled=False, expected_version=rule.version)
