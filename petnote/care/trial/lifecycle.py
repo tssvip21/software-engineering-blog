@@ -45,6 +45,7 @@ LIFETIME = timedelta(hours=24)
 REJOIN_WINDOW = timedelta(minutes=10)
 # Measured at about 1.4 MB each on PostgreSQL including indexes; 60 trials stay near 85 MB.
 MAX_ACTIVE = 60
+FULL = "지금은 체험하는 분이 많아요. 잠시 후 다시 시도해 주세요."
 LABEL_PREFIX = "Guest-"
 
 
@@ -93,7 +94,11 @@ def start(key, now=None):
         return _rejoin(existing, now)
     purge_expired(limit=3, now=now)
     if active_count(now) >= MAX_ACTIVE:
-        raise TrialUnavailable("지금은 체험하는 분이 많아요. 잠시 후 다시 시도해 주세요.")
+        # The same browser may have claimed the final seat since our first read.
+        existing = TrialAccount.objects.select_related("user").filter(request_key=key).first()
+        if existing is not None:
+            return _rejoin(existing, now)
+        raise TrialUnavailable(FULL)
     label = f"{LABEL_PREFIX}{secrets.randbelow(900000) + 100000}"
     User = get_user_model()
     try:
@@ -105,6 +110,14 @@ def start(key, now=None):
             virtual = [str(pk) for pk in Membership.objects.filter(room__in=rooms, user__isnull=True).values_list("pk", flat=True)]
             TrialAccount.objects.create(user=user, label=label, request_key=key, created_at=now,
                                         expires_at=now + LIFETIME, virtual_members=virtual)
+            # The initial check is only a fast exit. Another visitor may have
+            # taken the last seat during the copy. SQLite serializes writers;
+            # on PostgreSQL lock only the final admission check until commit.
+            if connection.vendor == "postgresql":
+                with connection.cursor() as cursor:
+                    cursor.execute("SELECT pg_advisory_xact_lock(hashtext('petnote'), hashtext('trial-capacity'))")
+            if active_count(now) > MAX_ACTIVE:
+                raise TrialUnavailable(FULL)
     except IntegrityError:
         # A concurrent retry from the same browser finished first.
         existing = TrialAccount.objects.select_related("user").filter(request_key=key).first()

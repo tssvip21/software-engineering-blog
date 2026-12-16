@@ -203,6 +203,27 @@ class TrialEntryTests(TrialCase):
         self.assertNotIn("_auth_user_id", client.session)
         self.assertEqual(TrialAccount.objects.count(), 1)
 
+    def test_a_trial_losing_the_last_seat_leaves_no_copied_data(self):
+        def counts():
+            return (TrialAccount.objects.count(), get_user_model().objects.count(),
+                    Room.objects.count(), Membership.objects.count(), Activity.objects.count())
+
+        before = counts()
+        with patch.object(lifecycle, "MAX_ACTIVE", 1), patch.object(lifecycle, "active_count", side_effect=[0, 2]):
+            with self.assertRaises(lifecycle.TrialUnavailable):
+                lifecycle.start(uuid.uuid4().hex)
+        self.assertEqual(counts(), before)
+
+    def test_browser_can_retry_its_own_start_when_its_trial_fills_the_last_seat(self):
+        key = uuid.uuid4().hex
+        with patch.object(lifecycle, "MAX_ACTIVE", 1):
+            first = lifecycle.start(key)
+            self.assertEqual(lifecycle.start(key).pk, first.pk)
+            with self.assertRaises(lifecycle.TrialUnavailable):
+                lifecycle.start(uuid.uuid4().hex)
+        self.assertEqual(TrialAccount.objects.count(), 1)
+        self.assertEqual(self.rooms(first).count(), 3)
+
     @override_settings(TRIAL_ENABLED=False)
     def test_switch_off(self):
         self.assertNotContains(Client().get(reverse("home")), "data-trial-start")
