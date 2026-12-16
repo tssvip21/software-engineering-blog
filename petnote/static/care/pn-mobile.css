@@ -180,3 +180,27 @@ a.pn-check::before {border-color: var(--line)}
   dialog {border-radius: 1.5rem 1.5rem 0 0}
   :is(.input-dialog, .quick-dialog)::before {content: ""; display: block; width: 2.5rem; height: .3125rem; margin: .625rem auto 0; border-radius: .1875rem; background: var(--line)}
 }
+/* Today's schedule panel: a small check at the right end of the same line, within thumb reach. */
+.schedule-rail .compact-schedule-row.schedule-item7{grid-template-columns:minmax(0,1fr) 1.375rem;align-items:center;gap:.625rem;padding:.25rem .875rem}
+.schedule-rail .compact-schedule-row>.schedule-check{grid-column:2;grid-row:1;position:relative;width:1.375rem;height:1.375rem;min-height:0;margin:0}
+.schedule-rail .compact-schedule-row>.schedule-check::after{content:"";position:absolute;inset:-.6875rem}
+.schedule-rail .compact-schedule-row>details{grid-column:1;grid-row:1;min-width:0}
+/* Account menu under the header avatar. */
+.pn-account {position: relative; margin-left: auto}
+.pn-account > summary {list-style: none; cursor: pointer}
+.pn-account > summary::-webkit-details-marker {display: none}
+.pn-account-menu {position: absolute; top: calc(100% + .375rem); right: 0; z-index: 40; width: min(16.5rem, calc(100vw - 1.5rem)); padding: .375rem; border: 1px solid var(--line); border-radius: .875rem; background: var(--surface); box-shadow: var(--shadow-pop)}
+.pn-account-who {display: grid; gap: .125rem; padding: .625rem .75rem .75rem; border-bottom: 1px solid var(--line-soft)}
+.pn-account-who strong {font-size: .9375rem}
+.pn-account-who span {font-size: .8125rem; color: var(--ink-3); overflow-wrap: anywhere}
+.pn-account-menu nav {display: grid; padding: .25rem 0; border-bottom: 1px solid var(--line-soft)}
+.pn-account-menu nav a, .pn-account-logout {display: flex; align-items: center; width: 100%; min-height: 44px; padding: 0 .75rem; border: 0; border-radius: .5rem; background: none; color: var(--ink); font-size: .9375rem; text-align: left; text-decoration: none}
+.pn-account-menu nav a:hover, .pn-account-logout:hover {background: var(--fill)}
+.pn-account-menu form {padding-top: .25rem}
+.pn-account-logout {color: var(--danger)}
+/* Phones: the toast spans the screen; the message keeps the first line and the actions move below it instead of breaking per letter. */
+@media (max-width: 640px) {
+  :is(.flow-toast7, .action-feedback) {width: calc(100vw - 2rem); flex-wrap: wrap; row-gap: .25rem}
+  .flow-toast7 > p, .action-feedback > [data-feedback-message] {flex: 1 1 12rem; min-width: 0}
+  :is(.flow-toast7, .action-feedback) .row-actions {margin-left: auto}
+}

@@ -5,6 +5,17 @@
   // iOS Safari applies :active (press feedback) only once some touch listener exists.
   document.addEventListener("touchstart", () => {}, { passive: true });
 
+  // Header account menu: one open at a time, closed by an outside tap or Escape.
+  const accounts = () => [...document.querySelectorAll("[data-account-menu][open]")];
+  document.addEventListener("click", (event) => {
+    accounts().forEach((details) => { if (!details.contains(event.target)) details.open = false; });
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    accounts().forEach((details) => { details.open = false; details.querySelector("summary")?.focus({preventScroll: true}); });
+  });
+  window.addEventListener("pageshow", () => accounts().forEach((details) => { details.open = false; }));
+
   const menu = document.getElementById("phone-menu");
   const triggers = [...document.querySelectorAll(".phone-menu-trigger")];
   if (!menu || !triggers.length || typeof menu.showModal !== "function") return;

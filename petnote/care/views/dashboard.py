@@ -75,7 +75,7 @@ def modules(request,room_id):
     allowed=set(services.visible_modules(member))
     history=[{'spec':MODULES[s.key]} for s in services.read_module_settings(room) if s.key in allowed and (not s.enabled or s.key in RETIRED_MODULES)]
     return render(request,'care/dashboard/modules.html',{'title':'기록 항목','active_tab':'modules','sections':sections,'enabled_modules':enabled,
-        'inactive_modules':history,'ongoing':record_cards((a for a in records if a.status=='active'), member),'live_page':True,**organization.browse_context(member),**schedule_context(member)})
+        'inactive_modules':history,'today_date':services.local_date(room).isoformat(),'ongoing':record_cards((a for a in records if a.status=='active'), member),'live_page':True,**organization.browse_context(member),**schedule_context(member)})
 
 
 @require_GET

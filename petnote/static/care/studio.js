@@ -16,7 +16,8 @@
       if (open) {
         origin = open;
         if (!library.open) library.showModal();
-        $('#catalog-search', library)?.focus({preventScroll: true});
+        // Focus the sheet title, not the search box: on phones a focused input raises the keyboard.
+        $('#library-title', library)?.focus({preventScroll: true});
       }
       if (event.target.closest('[data-library-close]')) closeLibrary();
       const add = event.target.closest('[data-add-module]');
