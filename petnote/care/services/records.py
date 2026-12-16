@@ -55,6 +55,9 @@ def _save_activity_locked(member, module, form, activity_id=None):
     require_module(member, module, adding=activity_id is None)
     if not form.is_valid():
         raise ValidationError("입력값을 확인해 주세요.")
+    # The preference can also change between validation and acquiring the room lock.
+    if form.room.timezone != member.room.timezone:
+        raise Conflict(form.timezone_conflict)
     data, payload = form.cleaned_data, form.cleaned_payload()
     if module == "inventory":
         from care.inventory.supplies import require_record_access

@@ -198,6 +198,9 @@ def input_field(spec):
 
 
 class RecordForm(forms.Form):
+    timezone_conflict = "작성 중 기록 시간대가 바뀌었어요. 저장하지 않았으니 입력창을 다시 열고 시각을 확인해 주세요."
+    # Older clients and server-side actions may supply an absolute instant instead.
+    input_timezone = forms.CharField(required=False, max_length=64, widget=forms.HiddenInput)
     client_key = forms.UUIDField(widget=forms.HiddenInput)
     version = forms.IntegerField(widget=forms.HiddenInput, required=False)
     routine_item = forms.UUIDField(widget=forms.HiddenInput, required=False)
@@ -215,6 +218,7 @@ class RecordForm(forms.Form):
         self.room, self.spec, self.member, self.instance = room, MODULES[module], member, instance
         initial = kwargs.setdefault("initial", {})
         initial.setdefault("client_key", instance.client_key if instance else uuid.uuid4())
+        initial.setdefault("input_timezone", room.timezone)
         initial.setdefault("occurred_at", timezone.localtime(instance.occurred_at if instance else timezone.now()))
         initial.setdefault("status", instance.status if instance else "done")
         if module == "shedding" and not instance and not self.simple:
@@ -362,6 +366,8 @@ class RecordForm(forms.Form):
 
     def clean(self):
         data = super().clean()
+        if data.get("input_timezone") and data["input_timezone"] != self.room.timezone:
+            raise ValidationError(self.timezone_conflict)
         status = data.get("status")
         occurred = data.get("occurred_at")
         if self.quick and not self.instance and self.spec.key == "sleep" and occurred and data.get("minutes"):

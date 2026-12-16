@@ -318,6 +318,31 @@ class StateTests(CareCase):
         self.assertEqual(denied.status_code, 403)
         self.assertNotIn("입력한 메모", denied.content.decode())
 
+    def test_record_clock_change_keeps_draft_without_shifting_existing_time(self):
+        item = self.make("weight", weight="6.125", note="원래 메모")
+        url = reverse("record_edit", args=[self.room.pk, item.pk])
+        old_zone = self.room.timezone
+        self.assertContains(self.client.get(url), 'name="input_timezone"')
+        draft = record_data("weight", weight="6.125", note="추가한 메모", edit_reason="메모 수정",
+                            occurred_at="2024-02-29T23:55", input_timezone=old_zone,
+                            client_key=str(item.client_key), version=str(item.version))
+        original = (item.occurred_at, item.version, item.note)
+        Room.objects.filter(pk=self.room.pk).update(timezone="America/New_York")
+        response = self.client.post(url, draft, HTTP_X_TAILY_DIALOG="1")
+        self.assertContains(response, "기록 시간대가 바뀌었어요", status_code=422)
+        self.assertContains(response, "추가한 메모", status_code=422)
+        self.assertContains(response, 'value="2024-02-29T23:55"', status_code=422)
+        item.refresh_from_db()
+        self.assertEqual((item.occurred_at, item.version, item.note), original)
+
+    def test_room_clock_change_after_validation_blocks_write_under_lock(self):
+        draft = self.form("weight")
+        self.assertTrue(draft.is_valid(), draft.errors)
+        Room.objects.filter(pk=self.room.pk).update(timezone="America/New_York")
+        with self.assertRaisesMessage(services.Conflict, "기록 시간대가 바뀌었어요"):
+            services.save_activity(self.owner, "weight", draft)
+        self.assertFalse(Activity.objects.filter(room=self.room).exists())
+
     def test_module_off_keeps_history_disallows_new(self):
         a = self.make("meal")
         self.room.module_settings.filter(key="meal").update(enabled=False)
