@@ -229,6 +229,24 @@ class PetSettingsTests(WorkspaceCase):
         self.assertEqual(r.status_code,200);self.assertEqual(list(self.room.module_settings.values()),before)
         a.refresh_from_db();self.assertEqual(a.payload,payload)
 
+    def test_saved_birthday_survives_a_change_to_the_previous_local_day(self):
+        birth = datetime(2028, 2, 29, 0, 5, tzinfo=ZoneInfo("Asia/Seoul"))
+        self.room.birth_date = birth.date()
+        self.room.timezone = "America/Los_Angeles"
+        self.room.save()
+        with timezone.override(ZoneInfo(self.room.timezone)), patch.object(timezone, "now", return_value=birth):
+            self.assertEqual(timezone.localdate(), birth.date() - timedelta(days=1))
+            form = PetProfileForm(self.pet_data(name="새 이름"), instance=self.room, member=self.owner)
+            self.assertTrue(form.is_valid(), form.errors)
+            save_pet(self.owner, form)
+            self.room.refresh_from_db()
+            self.assertEqual((self.room.name, self.room.birth_date), ("새 이름", birth.date()))
+            changed = PetProfileForm(self.pet_data(birth_date=birth.date() + timedelta(days=1)),
+                                     instance=self.room, member=self.owner)
+            self.assertIn("birth_date", changed.errors)
+            new = PetProfileForm({"name": "다른 고양이", "species": "cat", "birth_date": birth.date()})
+            self.assertIn("birth_date", new.errors)
+
     def test_invalid_future_birthday_and_wrong_species_breed(self):
         cat=next(b for b in catalogue().values() if b['species']=='cat')
         f=PetProfileForm(self.pet_data(birth_date=timezone.localdate()+timedelta(days=1),breed_key=cat['key']),instance=self.room,member=self.owner)

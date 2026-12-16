@@ -74,7 +74,12 @@ class PetClassificationForm(forms.ModelForm):
         return value
     def clean_birth_date(self):
         value = self.cleaned_data.get("birth_date")
-        if value and value > timezone.localdate():
+        today = timezone.localdate()
+        if value and value > today:
+            # Changing the room timezone can move the local date back by one day.
+            if (self.instance.created_at and value == self.instance.birth_date
+                    and value == today + timedelta(days=1)):
+                return value
             raise ValidationError("생일은 미래 날짜일 수 없어요.")
         return value
 
