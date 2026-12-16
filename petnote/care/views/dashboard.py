@@ -24,6 +24,7 @@ from care.presentation.records import record_cards
 from care.reporting import module_reports
 from care.reporting.stats import get_statistics
 from care.services import cadences, organization, record_actions, schedule
+from care.services.records import replay_change_notice
 from care.services.presets import PRESET_MODULES, PresetForm, preset_input, save_preset, save_preset_entry, visible_presets
 from care.presentation.dashboard import schedule_context
 
@@ -224,9 +225,11 @@ def entry(request,room_id,module):
                 record,created=save_preset_entry(member,module,form,preset)
             else:
                 record,created=services.save_activity(member,module,form)
+            notice = None if created else replay_change_notice(record)
+            message = notice or ('기록을 저장했어요.' if created else '이미 저장된 기록이에요.')
             if ui_forms.in_dialog(request):
-                return ui_forms.saved(request,'기록을 저장했어요.' if created else '이미 저장된 기록이에요.',reverse('record_detail',args=[room.pk,record.pk]),id=str(record.pk),created=created)
-            messages.success(request,'기록을 저장했어요.' if created else '이미 저장된 기록이에요.')
+                return ui_forms.saved(request,message,reverse('record_detail',args=[room.pk,record.pk]),id=str(record.pk),created=created)
+            messages.add_message(request, messages.INFO if notice else messages.SUCCESS, message)
             return redirect('record_detail',room_id=room.pk,activity_id=record.pk)
         except ValidationError as exc:form.add_error(None,' '.join(exc.messages));status=409 if isinstance(exc,services.Conflict) else 422
         except OperationalError:form.add_error(None,'지금은 저장할 수 없어요. 다시 시도해 주세요.');status=503

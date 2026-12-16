@@ -6,6 +6,7 @@ from django.core.exceptions import ValidationError
 from django.db import OperationalError
 from django.urls import reverse
 
+from care import services
 from care.api.supplies import preset_info
 from care.demo_fixtures import record_data
 from care.models import Activity, RecordPreset, Room, Routine
@@ -133,6 +134,50 @@ class DailyEntryTests(CareCase):
                 record_actions.perform(self.owner, {"operation":"quick", "module":"medication", "token":str(uuid.uuid4()), **selection})
         self.assertFalse(self.room.activities.filter(module="medication").exists())
         self.assertEqual(self.client_for(self.guest).get(card["quick_url"]).status_code, 403)
+
+    def test_lost_reply_after_later_edit_and_cancellation_uses_current_record(self):
+        request = {"operation": "quick", "token": str(uuid.uuid4()), "module": "water", "preset_id": None}
+        first = record_actions.perform(self.owner, request)
+        row = Activity.objects.get(pk=first["id"])
+        self.assertTrue(first["undo_allowed"])
+        self.assertTrue(record_actions.perform(self.owner, request)["undo_allowed"])
+        draft = self.form("water", instance=row, note="수정 메모")
+        self.assertTrue(draft.is_valid(), draft.errors)
+        services.save_activity(self.owner, "water", draft, row.pk)
+        row.refresh_from_db()
+        replay = record_actions.perform(self.owner, request)
+        self.assertTrue(replay["replayed"])
+        self.assertFalse(replay["changed"])
+        self.assertFalse(replay["undo_allowed"])
+        self.assertIn("변경", replay["message"])
+        self.assertEqual(replay["version"], row.version)
+        self.assertFalse(replay["cancelled"])
+        services.cancel_activity(self.owner, row.pk, row.version, "중복 기록")
+        row.refresh_from_db()
+        replay = record_actions.perform(self.owner, request)
+        self.assertIn("취소", replay["message"])
+        self.assertTrue(replay["cancelled"])
+        self.assertFalse(replay["undo_allowed"])
+        self.assertEqual(replay["version"], row.version)
+        self.assertEqual(row.revisions.count(), 3)
+        self.assertEqual(Activity.objects.filter(room=self.room, module="water").count(), 1)
+
+    def test_form_replay_after_cancellation_shows_the_current_state(self):
+        for route, headers in (("record_entry", {"HTTP_X_TAILY_DIALOG": "1"}),
+                               ("record_new", {"HTTP_X_TAILY_DIALOG": "1"}),
+                               ("quick_record", {"HTTP_X_TAILY_UI": "1"})):
+            with self.subTest(route=route):
+                url = reverse(route, args=[self.room.pk, "weight"])
+                data = record_data("weight")
+                created = self.client.post(url, data, **headers)
+                self.assertEqual(created.status_code, 200)
+                item = Activity.objects.get(pk=created.json()["id"])
+                services.cancel_activity(self.owner, item.pk, item.version, "다른 창에서 취소")
+                again = self.client.post(url, data, **headers)
+                self.assertEqual(again.status_code, 200)
+                self.assertIn("취소", again.json()["message"])
+                self.assertFalse(again.json().get("undo_allowed", False))
+                self.assertEqual(item.revisions.count(), 2)
 
     def test_displayed_water_replacement_keeps_its_meaning_if_default_changes(self):
         preset = RecordPreset.objects.create(room=self.room, module="water", active=True, is_default=True,

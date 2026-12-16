@@ -15,6 +15,7 @@ from care.inventory.supplies import require_record_access
 from care.models import ActionReceipt, Activity, RecordPreset, RoutineRun
 from care.modules import MODULES, SELECTABLE_MODULES
 from care.services.presets import input_for, snapshot
+from care.services.records import replay_change_notice
 
 TIMERS = {'walk','play','training'}
 QUICK_WITHOUT_PRESET = {'water','toilet','shedding'}
@@ -97,6 +98,12 @@ def perform(member,request):
                 raise services.Conflict('앞서 저장한 완료 기록이 취소됐어요. 일정을 다시 확인해 주세요.')
         elif old.result.get('module'):services.require_module(member,old.result['module'])
         result = {**old.result, 'replayed': True, 'changed': False, 'message': '이미 저장한 기록이에요.'}
+        if old.activity_id and operation in ('quick', 'start', 'finish'):
+            notice = replay_change_notice(old.activity, old.result.get('version'))
+            if notice:
+                result.update(message=notice, undo_allowed=False, version=old.activity.version,
+                              status=old.activity.status, cancelled=old.activity.voided,
+                              started_at=old.activity.occurred_at.isoformat())
         if 'routine_title' in result:
             from care.presentation.records import routine_reference
             from care.services.record_visibility import SHARED_TITLE

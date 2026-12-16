@@ -22,6 +22,7 @@ from care.json_inputs import load_json
 from care.models import Activity, CareCadence
 from care.modules import MODULES, record_summary
 from care.services import cadences
+from care.services.records import replay_change_notice
 
 CORE_FIELDS = {
     "meal": ("product", "food_name", "quantity", "unit"),
@@ -177,13 +178,14 @@ def quick_record(request, room_id, module=None, activity_id=None):
         if form.is_valid():
             try:
                 record, changed = save_quick(member, module, form, activity)
-                text = ("산책을 시작했어요." if module == "walk" and record.status == "active" else MODULES[module].name + " 기록을 저장했어요.") if changed else "이미 저장한 기록이에요."
+                notice = None if changed else replay_change_notice(record)
+                text = ("산책을 시작했어요." if module == "walk" and record.status == "active" else MODULES[module].name + " 기록을 저장했어요.") if changed else (notice or "이미 저장한 기록이에요.")
                 if wants_fragment(request):
                     return JsonResponse({"ok": True, "id": str(record.pk), "version": record.version, "message": text,
                                          "url": reverse("record_detail", args=[room.pk, record.pk]),
                                          "undo_url": reverse("quick_undo", args=[room.pk, record.pk]),
-                                         "undo_allowed": activity is None, "created": changed and activity is None})
-                messages.success(request, text)
+                                         "undo_allowed": activity is None and not notice, "created": changed and activity is None})
+                messages.add_message(request, messages.INFO if notice else messages.SUCCESS, text)
                 return redirect("record_detail", room_id=room.pk, activity_id=record.pk)
             except ValidationError as exc:
                 form.add_error(None, " ".join(exc.messages))

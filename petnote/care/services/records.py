@@ -28,6 +28,15 @@ from care.services.products import (
 from care.services.routines import require_routine_slot
 
 
+def replay_change_notice(record, saved_version=1):
+    """Explain a successful write without claiming its original state still holds."""
+    if record.voided:
+        return "앞서 저장한 기록은 이후 취소됐어요."
+    if record.version != saved_version:
+        return "앞서 저장한 기록이 이후 변경됐어요. 최신 내용을 확인해 주세요."
+    return ""
+
+
 def activity_snapshot(activity):
     return json_safe({"module": activity.module, "occurred_at": activity.occurred_at, "ended_at": activity.ended_at,
                       "status": activity.status, "payload": activity.payload, "nutrition": activity.nutrition,

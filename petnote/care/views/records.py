@@ -18,6 +18,7 @@ from care.modules import MODULES, payload_display
 from care.presentation import forms as ui_forms
 from care.presentation.records import record_card, routine_reference
 from care.services.common import datetime_for_day
+from care.services.records import replay_change_notice
 from care.presentation.records import record_return, with_return
 from care.views.common import add_form_error, error
 
@@ -69,9 +70,11 @@ def record_form_view(request, room, member, module, activity=None):
     elif request.method == "POST" and form.is_valid():
         try:
             record, changed = services.save_activity(member, module, form, activity.pk if activity else None)
+            notice = None if changed else replay_change_notice(record)
+            message = notice or ("기록을 저장했어요." if changed else "이미 저장한 기록이에요.")
             if ui_forms.in_dialog(request):
-                return ui_forms.saved(request,"기록을 저장했어요." if changed else "이미 저장된 기록이에요.",reverse("record_detail",args=[room.pk,record.pk]),id=str(record.pk),changed=changed)
-            messages.success(request, "기록을 저장했어요." if changed else "이미 저장한 기록이에요.")
+                return ui_forms.saved(request,message,reverse("record_detail",args=[room.pk,record.pk]),id=str(record.pk),changed=changed)
+            messages.add_message(request, messages.INFO if notice else messages.SUCCESS, message)
             return redirect(with_return(reverse("record_detail", args=[room.pk, record.pk]), record_return(request, room)))
         except ValidationError as exc:
             add_form_error(form, exc)
