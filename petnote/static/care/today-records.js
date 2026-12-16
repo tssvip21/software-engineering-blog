@@ -36,6 +36,8 @@
     pending.set(panel, controller);
     message(panel, '불러오는 중…');
     const query = new URLSearchParams({module: key, start: 'today', end: 'today', limit: '100'});
+    const aliases = toggleFor(key)?.dataset.todayAliases;
+    if (aliases) for (const alias of aliases.split(',')) query.append('module', alias);
     const records = [], ids = new Set(), cursors = new Set();
     try {
       while (true) {

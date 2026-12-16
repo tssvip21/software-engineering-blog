@@ -39,6 +39,14 @@ class TodayRecordListTests(CareCase):
             self.assertIn(f'id="today-log-{key}" data-today-log-panel="{key}"', html)
         self.assertContains(response, "care/today-records.js")
 
+    def test_merged_cards_include_historical_keys_for_todays_list(self):
+        page = self.client.get(reverse("modules", args=[self.room.pk]), MOBILE)
+        self.assertContains(page, 'data-today-log="hygiene" data-today-aliases="grooming"')
+        self.assertContains(page, 'data-today-log="observation" data-today-aliases="reproduction"')
+        self.assertNotContains(page, 'data-today-log="meal" data-today-aliases')
+        script = (STATIC / "today-records.js").read_text(encoding="utf-8")
+        self.assertIn("query.append('module', alias)", script)
+
     def test_list_query_returns_only_this_cards_records_of_today(self):
         now = timezone.now()
         mine = self.make("meal", occurred_at=self.at(now - timedelta(hours=3)))

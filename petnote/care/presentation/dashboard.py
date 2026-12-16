@@ -250,9 +250,15 @@ def board_data(member, *, module=None, enabled_only=False, pinned_only=False):
         if record.status == 'done':
             completed[schedule.logical_module(record.module)].append(record)
 
+    aliases = defaultdict(list)
+    for source in sorted(allowed):
+        target = schedule.logical_module(source)
+        if source != target:
+            aliases[target].append(source)
     cards = today_tiles(member, settings_rows, records, day)
     for card in cards:
         key = card['spec'].key
+        card['today_aliases'] = aliases.get(key, ())
         history = completed[key]
         latest = history[0] if history else None
         card['latest'] = {'text': record_summary(latest.module, latest.payload), 'at': latest.occurred_at} if latest else None
