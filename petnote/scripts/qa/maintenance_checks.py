@@ -10,10 +10,11 @@ from playwright.sync_api import expect
 
 def member_panel_race(page, root, flows):
     flows.go(page, root + "members/?layout=desktop")
-    links = page.locator(".member-list [data-member-open7]")
-    assert links.count() >= 2
+    links = page.locator(".member-list .member-list-name7[data-member-open7]")
+    assert links.count() >= 2, "구성원 두 명이 참여 중일 때 확인해야 합니다."
     first, second = links.nth(0), links.nth(1)
     first_url, second_url = first.get_attribute("href"), second.get_attribute("href")
+    assert first_url and second_url and first_url != second_url
     second_name = second.locator("strong").inner_text().strip().removesuffix("나").strip()
     page.evaluate("""first => {
       const original = window.fetch;
@@ -22,6 +23,7 @@ def member_panel_race(page, root, flows):
         if (new URL(url, location.href).pathname === first && options?.headers?.['X-Taily-Panel']) {
           return new Promise((resolve, reject) => {
             window.__releaseMember = () => original(url, options).then(resolve, reject);
+            document.body.dataset.memberHeld = "1";
           });
         }
         return original(url, options);
@@ -30,7 +32,7 @@ def member_panel_race(page, root, flows):
     try:
         first.click()
         expect(page.locator("#member-dialog7")).to_be_visible()
-        page.wait_for_function("typeof window.__releaseMember === 'function'")
+        expect(page.locator('body[data-member-held="1"]')).to_have_count(1)
         page.locator("[data-member-close7]").click()
         second.click()
         expect(page.locator("#member-panel-title7")).to_contain_text(second_name)
@@ -38,7 +40,11 @@ def member_panel_race(page, root, flows):
         expect(page.locator("#member-panel-title7")).to_contain_text(second_name)
         assert page.locator("#member-dialog7").get_attribute("data-url").endswith(second_url)
     finally:
-        page.evaluate("() => { window.fetch = window.__memberFetch; document.querySelector('#member-dialog7')?.close(); }")
+        page.evaluate("""() => {
+          window.fetch = window.__memberFetch;
+          delete document.body.dataset.memberHeld;
+          document.querySelector('#member-dialog7')?.close();
+        }""")
 
 
 def day_bar_refresh(browser, root, cookie, flows):
@@ -68,11 +74,19 @@ def exercise(browser, passed, failed, flows):
     flows.check_summary_viewport(page, root, passed, empty=True)
     saved = flows.create_records(page, root, modules, passed)
     flows.check_history(page, root, saved, passed)
-    flows.check_sharing(browser, page, root, saved, passed)
+
+    def check_member_dialog():
+        label = "구성원 창 재열기에서 늦은 응답 무시"
+        try:
+            member_panel_race(page, root, flows)
+            passed(label)
+        except Exception as error:  # noqa: BLE001 - Keep testing the removal flow.
+            failed(label, error)
+
+    flows.check_sharing(browser, page, root, saved, passed, before_removal=check_member_dialog)
     for label, check in [
         ("브라우저 데이터 API와 재시도", lambda: api_client_workflow(browser, cookie, flows, passed)),
         ("폼 저장 응답과 이동 횟수", lambda: dirty_form_redirects(browser, passed)),
-        ("구성원 창 재열기에서 늦은 응답 무시", lambda: member_panel_race(page, root, flows)),
         ("화면 갱신 뒤 오늘 시간 막대 계속 진행", lambda: day_bar_refresh(browser, root, cookie, flows)),
         ("입력창 오류와 저장 재시도", lambda: input_dialog_recovery(page, root, flows, passed)),
         ("브라우저 보안과 연속 입력", lambda: browser_security(page, root, flows, passed)),
@@ -82,7 +96,7 @@ def exercise(browser, passed, failed, flows):
     ]:
         try:
             check()
-            if label in ("구성원 창 재열기에서 늦은 응답 무시", "화면 갱신 뒤 오늘 시간 막대 계속 진행"):
+            if label == "화면 갱신 뒤 오늘 시간 막대 계속 진행":
                 passed(label)
         except Exception as error:  # noqa: BLE001 - Collect independent scenario failures.
             failed(label, error)

@@ -556,7 +556,7 @@ def check_history(page, root, saved, passed):
     passed("취소한 기록만 다시 조회")
 
 
-def check_sharing(browser, page, root, saved, passed):
+def check_sharing(browser, page, root, saved, passed, *, before_removal=None):
     go(page, root + "members/")
     page.get_by_role("button", name="초대 링크 만들기").click()
     invite = page.locator("#created-invite").input_value()
@@ -614,6 +614,8 @@ def check_sharing(browser, page, root, saved, passed):
     go(guest, root)
     expect(guest.locator(".mobile-dock")).to_be_visible()
     passed("초대 중단 뒤 기존 구성원 계속 사용")
+    if before_removal is not None:
+        before_removal()
 
     go(guest, root + "modules/")
     guest.locator('[data-module-key="weight"] .flow-primary7 a[href*="/entry/"]').first.click()
