@@ -160,6 +160,8 @@ def filtered_records(request, member, *, navigation=False):
         query = visible_records(member, query, hidden_names=hidden)
     query = search_records(member, query, search, allowed).select_related('author', 'performer')
     scope = ['records',str(member.room_id),str(member.pk),sorted(modules),category,state,cancelled,str(start),str(end),author,search]
+    if start or end:
+        scope.append(member.room.timezone)
     return query, selected, hidden, scope
 
 
@@ -185,8 +187,12 @@ def list_data(request, member):
     else:
         rows = list(query[:wanted])
     versions = prepare_routine_versions(member, ((row.module, row.payload) for row in rows[:limit]))
-    return ok({'records': [record_data(member, row, hidden=hidden, versions=versions) for row in rows[:limit]],
-               'next_cursor': cursor(scope, request, fields, row=rows[limit - 1]) if len(rows) > limit else None})
+    response = ok({
+        'records': [record_data(member, row, hidden=hidden, versions=versions) for row in rows[:limit]],
+        'next_cursor': cursor(scope, request, fields, row=rows[limit - 1]) if len(rows) > limit else None,
+    })
+    response['X-Petnote-Zone'] = member.room.timezone
+    return response
 
 
 @room_endpoint('GET')

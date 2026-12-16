@@ -119,6 +119,22 @@ class RecordApiTests(CareCase):
         self.assertEqual(options['choices'][0]['value'],str(product.pk))
         self.assertEqual(self.post(self.url('records'),self.new('inventory',product=str(private.pk),item='비공개 품목'),guest).status_code,403)
 
+    def test_dated_pages_use_one_room_timezone_even_if_calendar_date_is_unchanged(self):
+        for value in ('4', '5'):
+            self.make('weight', weight=value)
+        url = self.url('records')
+        params = {'module': 'weight', 'start': 'today', 'end': 'today', 'limit': 1}
+        first = self.client.get(url, params)
+        self.assertEqual(first['X-Petnote-Zone'], 'Asia/Seoul')
+        previous = self.data(first)['next_cursor']
+        self.assertIsNotNone(previous)
+        self.room.timezone = 'UTC'
+        self.room.save(update_fields=['timezone'])
+        self.assertEqual(self.client.get(url, {**params, 'cursor': previous}).status_code, 400)
+        fresh = self.client.get(url, params)
+        self.assertEqual(fresh['X-Petnote-Zone'], 'UTC')
+        self.assertEqual(len(self.data(fresh)['records']), 1)
+
     def test_today_follows_the_room_clock_and_pages_do_not_cross_midnight(self):
         url = self.url('records')
         day = services.local_date(self.room)

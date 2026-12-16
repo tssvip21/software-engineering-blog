@@ -26,7 +26,7 @@
       headers: {Accept: 'application/json', ...(options.headers || {})}});
     const body = await response.json().catch(() => null);
     if (!response.ok || !body || !('data' in body)) throw new Error(body?.error?.message || '기록을 불러오지 못했어요.');
-    return body.data;
+    return {data: body.data, zone: response.headers.get('X-Petnote-Zone')};
   }
   async function load(key) {
     const board = root(), panel = panelFor(key);
@@ -39,9 +39,11 @@
     const aliases = toggleFor(key)?.dataset.todayAliases;
     if (aliases) for (const alias of aliases.split(',')) query.append('module', alias);
     const records = [], ids = new Set(), cursors = new Set();
+    let timeZone = board.dataset.timezone;
     try {
       while (true) {
-        const page = await request(board.dataset.recordsApi + '?' + query, {signal: controller.signal});
+        const {data: page, zone} = await request(board.dataset.recordsApi + '?' + query, {signal: controller.signal});
+        if (zone) timeZone = zone;
         if (!panel.isConnected || controller.signal.aborted) return;
         if (!Array.isArray(page?.records)) throw new Error('기록 목록을 확인하지 못했어요. 다시 시도해 주세요.');
         for (const record of page.records) {
@@ -66,7 +68,7 @@
     if (!records.length) { message(panel, '오늘 남긴 기록이 없어요.'); return; }
     const list = document.createElement('ul');
     list.className = 'today-log-list';
-    const timeLabel = timeLabels(board.dataset.timezone);
+    const timeLabel = timeLabels(timeZone);
     // The API orders by timestamp, creation time and id, newest first.
     // Reversing preserves ties and sub-millisecond precision across pages.
     records.reverse();
