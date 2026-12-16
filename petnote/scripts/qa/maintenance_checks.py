@@ -429,6 +429,8 @@ def gps_gaps(browser, passed):
         manual.locator("[data-gps-start7]").click()
         page.evaluate("fix(2,0); fix(2,1)")
         expect(manual.locator("[data-distance7]")).to_have_value("1.5")
+        manual.evaluate('node => {node.querySelector("input").value=""; document.dispatchEvent(new Event("taily:refresh"));}')
+        expect(manual.locator("[data-distance7]")).to_have_value("1.5")
         passed("산책 GPS 중단·오류·화면 숨김 구간 제외 및 직접 입력한 거리 유지")
     finally:
         page.close()

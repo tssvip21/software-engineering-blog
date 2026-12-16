@@ -155,7 +155,12 @@
     try {
       result = await post(endpoint, request);
       pending.delete(key);persist(key,null);
-      if (request.operation === 'finish') { const state = gps.get(request.activity_id); if (state?.watch !== null && state?.watch !== undefined) navigator.geolocation?.clearWatch(state.watch); gps.delete(request.activity_id); persist('gps:'+request.activity_id,null); }
+      if (request.operation === 'finish') {
+        const id = request.activity_id, state = gps.get(id);
+        if (state?.watch != null) navigator.geolocation?.clearWatch(state.watch);
+        gps.delete(id); persist('gps:' + id, null);
+        manualDistances.delete(id); persist('walk-km:' + id, null);
+      }
       announce(result.message,{url:result.url,undo:result.undo_allowed ? result.undo_url : null,version:result.version});
       try { await refreshSurface(); if(result.routine_key){completedRoutine(result);return;} const next=[...document.querySelectorAll('[data-action7]')].find(b=>actionKey(b)===key); if(next)next.focus({preventScroll:true}); else {const h=document.querySelector('#main h1');if(h){h.tabIndex=-1;h.focus({preventScroll:true});}} } catch (e) { announce(e.message,{url:result.url,error:true}); }
     } catch (e) {
@@ -196,6 +201,32 @@
     saveGpsProgress(id, state);
     gpsNotice(id);
   }
+  // The session key already includes the current membership. Store numeric
+  // progress only, never a position or a live geolocation subscription.
+  const manualDistances = new Map();
+  function gpsState(scope, saved) {
+    return {
+      metres: saved?.metres || 0, samples: saved?.samples || 0,
+      gaps: saved ? saved.gaps + 1 : 0, hidden: Boolean(saved?.hidden),
+      last: null, watch: null, foregroundSince: saved ? Date.now() : null, error: '',
+      manuallyEdited: manualDistances.has(scope.dataset.timerId) || Boolean(scope.querySelector('[data-distance7]')?.value),
+      wholeSession: !saved && Date.now() - Date.parse(scope.dataset.startedAt) < 60000
+    };
+  }
+  function restoreDistance(scope) {
+    const id = scope.dataset.timerId, input = scope.querySelector('[data-distance7]');
+    if (!id || !input) return;
+    if (!manualDistances.has(id)) {
+      const amount = stored('walk-km:' + id);
+      if (typeof amount === 'string') manualDistances.set(id, amount);
+    }
+    if (manualDistances.has(id)) input.value = manualDistances.get(id);
+    if (!gps.has(id)) {
+      const previous = stored('gps:' + id);
+      if (previous && Number.isFinite(previous.metres) && Number.isInteger(previous.samples) &&
+          Number.isInteger(previous.gaps)) gps.set(id, gpsState(scope, previous));
+    }
+  }
   function startGps(button) {
     const scope=button.closest('[data-timer-id]'),id=scope?.dataset.timerId;if(!id)return;
     if(!navigator.geolocation){announce('이 브라우저는 위치를 잴 수 없어요. 거리를 직접 입력해 주세요.',{error:true});return;}
@@ -208,12 +239,7 @@
       return;
     }
     if (!state) {
-      const recovered = stored('gps:' + id);
-      state = {metres: recovered?.metres || 0, samples: recovered?.samples || 0,
-        gaps: recovered ? recovered.gaps + 1 : 0, hidden: Boolean(recovered?.hidden),
-        last: null, watch: null, foregroundSince: null, error: '',
-        manuallyEdited: Boolean(scope.querySelector('[data-distance7]')?.value),
-        wholeSession: Date.now() - Date.parse(scope.dataset.startedAt) < 60000};
+      state = gpsState(scope, null);
       gps.set(id, state);
     }
     const tracker = Symbol();
@@ -248,6 +274,7 @@
     if (document.hidden) return;
     timerNodes = document.querySelectorAll('[data-timer-id]');
     if (timerNodes.length) {
+      timerNodes.forEach(restoreDistance);
       tick();
       timerHandle = setInterval(tick, 1000);
     }
@@ -314,7 +341,15 @@
       });
     }
   });
-  document.addEventListener('input',e=>{if(e.target.matches('[data-distance7]')){const s=gps.get(e.target.closest('[data-timer-id]')?.dataset.timerId);if(s)s.manuallyEdited=true;}});
+  document.addEventListener('input', e => {
+    if (!e.target.matches('[data-distance7]')) return;
+    const id = e.target.closest('[data-timer-id]')?.dataset.timerId;
+    if (!id) return;
+    const state = gps.get(id);
+    if (state) state.manuallyEdited = true;
+    manualDistances.set(id, e.target.value); // Clearing the field is also an explicit edit.
+    persist('walk-km:' + id, e.target.value);
+  });
   document.addEventListener('click',async e=>{
     const action=e.target.closest('[data-action7]');if(action){e.preventDefault();runAction(action);return;}
     const gs=e.target.closest('[data-gps-start7]');if(gs){e.preventDefault();startGps(gs);return;}
