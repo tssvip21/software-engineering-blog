@@ -229,3 +229,17 @@ a.pn-check::before {border-color: var(--line)}
   .flow-toast7 > p, .action-feedback > [data-feedback-message] {flex: 1 1 12rem; min-width: 0}
   :is(.flow-toast7, .action-feedback) .row-actions {margin-left: auto}
 }
+
+/* Readable narrow cards and forms without forcing a page-wide scroll. */
+@media (max-width: 40rem) {
+  .main :is(.preset-list7, .supply-grid, .ongoing-grid) {grid-template-columns: repeat(auto-fill, minmax(min(100%, 16.25rem), 1fr))}
+  .main :is(.stats-grid, .count-grid7, .stock-grid7) {grid-template-columns: repeat(auto-fill, minmax(min(100%, 12.5rem), 1fr))}
+  .main .record-filter-grid {grid-template-columns: repeat(auto-fill, minmax(min(100%, 11.25rem), 1fr))}
+  .main :is(.spaces-cards, .flow-actions, .form-stack, .form-panel > form, .field, .choice-order, .record-filter-grid label, .preset-list7 > article, .supply-card, .stats-grid > article) {grid-template-columns: minmax(0, 1fr); min-width: 0}
+  .main :is(.panel, .form-panel, .spaces-cards .section, .preset-list7 > article, .supply-card, .flow-actions) {overflow-wrap: anywhere}
+  .main :is(.form-actions, .row-actions, .choice-order-row, .care-board-card .flow-primary7) {flex-wrap: wrap}
+  .main .detail-list > div {grid-template-columns: min(6.875rem, 40%) minmax(0, 1fr); overflow-wrap: anywhere}
+  .main :is(.form-actions, .row-actions, .panel, .form-panel, .preset-list7, .routine-page-heading, .supply-card, .care-board-card .flow-primary7) .button {max-width: 100%; min-width: 0; height: auto; min-height: max(44px, 2.375rem); padding-inline: min(1rem, 4vw); padding-block: .375rem; overflow-wrap: anywhere; white-space: normal; text-align: center}
+  .main .quick-preset-options {min-width: 0}
+  .main .quick-preset-options summary {white-space: normal}
+}
