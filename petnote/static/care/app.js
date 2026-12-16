@@ -243,6 +243,9 @@
         const notice = document.getElementById("refresh-notice");
         const dismissal = response.headers.get("X-Petnote-Dismissal");
         const serverTime = Number(response.headers.get("X-Petnote-Time"));
+        const day = response.headers.get("X-Petnote-Day");
+        const zone = response.headers.get("X-Petnote-Zone");
+        if (day && zone) document.dispatchEvent(new CustomEvent("taily:room-clock", {detail: {day, zone}}));
         const isCurrent = () => {
           const rendered = document.getElementById("main")?.dataset;
           return String(state.revision) === document.body.dataset.revision &&

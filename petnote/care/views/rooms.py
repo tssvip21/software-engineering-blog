@@ -1,6 +1,7 @@
 """Space registration, module settings and lifecycle requests."""
 
 import json
+from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.contrib import messages
@@ -89,9 +90,12 @@ def module_settings(request, room_id):
 @require_GET
 def room_state(request, room_id):
     room, member = services.get_room(request, room_id, navigation=False)
+    now = timezone.now()
     return JsonResponse({"revision": room.revision}, headers={"X-Petnote-Access": member.navigation_context,
                                                             "X-Petnote-Dismissal": str(member.last_dismissal or 0),
-                                                            "X-Petnote-Time": str(int(timezone.now().timestamp()))})
+                                                            "X-Petnote-Day": now.astimezone(ZoneInfo(room.timezone)).date().isoformat(),
+                                                            "X-Petnote-Zone": room.timezone,
+                                                            "X-Petnote-Time": str(int(now.timestamp()))})
 
 
 @require_POST

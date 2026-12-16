@@ -119,6 +119,29 @@ class RecordApiTests(CareCase):
         self.assertEqual(options['choices'][0]['value'],str(product.pk))
         self.assertEqual(self.post(self.url('records'),self.new('inventory',product=str(private.pk),item='비공개 품목'),guest).status_code,403)
 
+    def test_today_follows_the_room_clock_and_pages_do_not_cross_midnight(self):
+        url = self.url('records')
+        day = services.local_date(self.room)
+        yesterday = day - timedelta(days=1)
+        rows = [self.make('weight', weight=str(i)) for i in (10, 11, 12)]
+        Activity.objects.filter(pk=rows[-1].pk).update(occurred_at=timezone.now() - timedelta(days=1))
+        params = {'module': 'weight', 'start': 'today', 'end': 'today'}
+        actual = self.data(self.client.get(url, params))
+        self.assertEqual({r['id'] for r in actual['records']}, {str(r.pk) for r in rows[:2]})
+        fixed = self.data(self.client.get(url, {'module': 'weight', 'start': str(day), 'end': str(day)}))
+        self.assertEqual(actual, fixed)
+        first = self.data(self.client.get(url, {**params, 'limit': 1}))
+        self.assertIsNotNone(first['next_cursor'])
+        with patch('care.services.local_date', return_value=yesterday):
+            other_day = self.data(self.client.get(url, params))
+            self.assertEqual([r['id'] for r in other_day['records']], [str(rows[-1].pk)])
+            self.assertEqual(self.client.get(url, {**params, 'cursor': first['next_cursor']}).status_code, 400)
+        for invalid in ({'start': ''}, {'end': ''}, {'start': str(day)}, {'end': str(day)}):
+            self.assertEqual(self.client.get(url, {**params, **invalid}).status_code, 400)
+        state = self.client.get(reverse('room_state', args=[self.room.pk]))
+        self.assertEqual(state['X-Petnote-Day'], str(day))
+        self.assertEqual(state['X-Petnote-Zone'], self.room.timezone)
+
     def test_scoped_cursor_handles_tied_dates_insertions_private_rows_and_invalid_filters(self):
         fixed=timezone.now()-timedelta(days=1)
         rows=[self.make('weight',weight=str(i)) for i in range(1,8)]

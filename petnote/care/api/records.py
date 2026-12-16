@@ -134,8 +134,11 @@ def filtered_records(request, member, *, navigation=False):
     if cancelled == '0' and state != 'cancelled':
         query = query.filter(voided=False)
     try:
-        start = date.fromisoformat(params['start']) if params.get('start') else None
-        end = date.fromisoformat(params['end']) if params.get('end') else None
+        if params.get('start') == params.get('end') == 'today':
+            start = end = services.local_date(member.room)
+        else:
+            start = date.fromisoformat(params['start']) if params.get('start') else None
+            end = date.fromisoformat(params['end']) if params.get('end') else None
         if any(day and not 1970 <= day.year < 9999 for day in (start, end)):
             raise ValueError()
         if start and end and start > end:

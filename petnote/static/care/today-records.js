@@ -35,7 +35,7 @@
     const controller = new AbortController();
     pending.set(panel, controller);
     message(panel, '불러오는 중…');
-    const query = new URLSearchParams({module: key, start: board.dataset.today, end: board.dataset.today, limit: '100'});
+    const query = new URLSearchParams({module: key, start: 'today', end: 'today', limit: '100'});
     const records = [], ids = new Set(), cursors = new Set();
     try {
       while (true) {
@@ -128,6 +128,14 @@
     if (toggle) { setOpen(toggle.dataset.todayLog, toggle.getAttribute('aria-expanded') !== 'true'); return; }
     const button = event.target.closest('[data-today-log-delete]');
     if (button) remove(button);
+  });
+  // Keep a list left open across midnight aligned with the room, not the device.
+  document.addEventListener('taily:room-clock', ({detail: {day, zone}}) => {
+    const board = root();
+    if (!board || (board.dataset.today === day && board.dataset.timezone === zone)) return;
+    board.dataset.today = day;
+    board.dataset.timezone = zone;
+    for (const key of opened) load(key);
   });
   // The board is re-rendered after any record change; keep open lists open and fresh.
   document.addEventListener('taily:refresh', () => { for (const key of [...opened]) { if (panelFor(key)) setOpen(key, true); else opened.delete(key); } });

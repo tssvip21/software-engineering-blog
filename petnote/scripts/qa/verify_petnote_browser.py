@@ -328,7 +328,7 @@ def check_today_pages(browser, root, cookie, passed):
 
     def respond(route):
         query = parse_qs(urlsplit(route.request.url).query)
-        assert query["module"] == ["meal"] and query["start"] == query["end"] == [today]
+        assert query["module"] == ["meal"] and query["start"] == query["end"] == ["today"]
         cursor = query.get("cursor", [None])[0]
         pages.append(cursor)
         indices = range(100, 0, -1) if cursor is None else [0]
