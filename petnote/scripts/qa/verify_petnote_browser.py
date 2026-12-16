@@ -306,8 +306,32 @@ def enable_modules(browser, root, cookie, passed):
     expect(editor.locator("#config-status")).to_have_text("저장할 변경 사항이 없어요.")
     expect(editor.locator("[data-module-config]")).to_have_attribute("data-status", "saved")
     assert pin.is_checked() == was_pinned
-    editor.close()
     passed("항목 표시를 연속으로 되돌린 뒤 저장 대기 해제")
+
+    # A late refresh must not replace an edit made after the discard prompt.
+    endpoint = BASE + editor.locator("[data-module-config]").get_attribute("data-endpoint")
+    editor.route(endpoint, lambda route: route.fulfill(status=409, json={"message": "설정 변경"}), times=1)
+    pin.click()
+    reload_settings = editor.locator("#config-reload")
+    expect(reload_settings).to_be_visible()
+    other = editor.locator("[data-pin-module]:not([data-pin-module=meal])").first
+    original = other.is_checked()
+
+    def change_during_read(route):
+        other.click()
+        route.continue_()
+
+    editor.route(endpoint, change_during_read, times=1)
+    editor.once("dialog", lambda prompt: prompt.accept())
+    reload_settings.click()
+    expect(editor.locator("#config-status")).to_contain_text("불러오는 동안")
+    assert other.is_checked() != original
+    editor.once("dialog", lambda prompt: prompt.accept())
+    reload_settings.click()
+    expect(editor.locator("[data-module-config]")).to_have_attribute("data-status", "saved")
+    assert pin.is_checked() == was_pinned and other.is_checked() == original
+    editor.close()
+    passed("최신 항목 설정 조회 도중 바꾼 선택 보존과 재확인")
     # Also exercise the HTML-only module editor, which exposes every selectable module.
     plain = browser.new_context(java_script_enabled=False)
     plain.add_cookies([cookie])

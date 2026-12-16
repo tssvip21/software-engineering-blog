@@ -48,7 +48,7 @@
   async function open(button) {
     if (busy) return;
     category = button.dataset.categoryManage; endpoint = button.dataset.endpoint;
-    state = null; dirty = false; const seq = ++generation;
+    state = null; dirty = false; reload.disabled = false; const seq = ++generation;
     $('#category-title').textContent = button.getAttribute('aria-label') || '항목 선택';
     choices.replaceChildren(); $('button[type="submit"]', form).disabled = true; reload.hidden = true;
     if (!dialog.open) dialog.showModal();
@@ -107,12 +107,25 @@
     });
     choices.addEventListener('change', () => { dirty = state && !same(selected(), state.items.filter(i => i.selected).map(i => i.key)); message(dirty ? '적용을 누르면 변경돼요.' : '바뀐 선택이 없어요.'); });
     reload.addEventListener('click', async () => {
-      if (busy || (dirty && !confirm('내 선택을 취소하고 최신 설정을 불러올까요?'))) return;
-      const seq = generation, requested = endpoint;
-      try { const data = await call(requested); if (seq === generation && dialog.open) draw(data); } catch (error) { if (seq === generation && dialog.open) message(error.message, true); }
+      if (busy || reload.disabled || (dirty && !confirm('내 선택을 취소하고 최신 설정을 불러올까요?'))) return;
+      const seq = generation, confirmed = selected(), apply = $('button[type="submit"]', form);
+      reload.disabled = apply.disabled = true;
+      try {
+        const data = await call(endpoint);
+        if (seq !== generation || !dialog.open) return;
+        if (!same(confirmed, selected())) {
+          message('불러오는 동안 바꾼 항목은 저장되지 않았어요. 현재 선택을 확인하고 최신 설정을 다시 불러와 주세요.', true);
+          return;
+        }
+        draw(data);
+      } catch (error) {
+        if (seq === generation && dialog.open) message(error.message, true);
+      } finally {
+        if (seq === generation) { reload.disabled = false; apply.disabled = !state; }
+      }
     });
     form.addEventListener('submit', async event => {
-      event.preventDefault(); if (busy || !state) return;
+      event.preventDefault(); if (busy || reload.disabled || !state) return;
       busy = true; const button = $('button[type="submit"]', form); button.disabled = true;
       const desired = selected(); choices.disabled = true; message('선택한 항목을 적용하고 있어요.');
       let saved = false;

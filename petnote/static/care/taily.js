@@ -348,8 +348,8 @@
       timer = setTimeout(save, 160);
     }
     async function retrySave() {
-      if (saving) return;
-      retry.disabled = true;
+      if (saving || retry.disabled) return;
+      retry.disabled = reload.disabled = true;
       try {
         const result = await jsonResponse(await request(config.dataset.endpoint));
         if (equal(current(), result)) {
@@ -359,13 +359,20 @@
           blocked = true; announce('다른 곳에서 구성이 바뀌었어요. 최신 구성을 불러온 뒤 다시 바꿔 주세요.', true); retry.hidden = true; reload.hidden = false;
         } else { blocked = false; await save(); }
       } catch (_) { announce('아직 연결되지 않았어요.', true); }
-      finally { retry.disabled = false; }
+      finally { retry.disabled = reload.disabled = false; }
     }
     retry.addEventListener('click', retrySave);
     reload.addEventListener('click', async () => {
+      if (saving || reload.disabled || drag || keyboard) return;
       if (configDirty && !confirm('저장하지 않은 변경을 버리고 최신 구성을 불러올까요?')) return;
+      const confirmedEpoch = epoch;
+      retry.disabled = reload.disabled = true;
       try {
         const result = await jsonResponse(await request(config.dataset.endpoint));
+        if (epoch !== confirmedEpoch || drag || keyboard) {
+          announce('불러오는 동안 바꾼 항목은 저장되지 않았어요. 현재 선택을 확인하고 최신 설정을 다시 불러와 주세요.', true);
+          return;
+        }
         list.replaceChildren();
         result.order.forEach(key => {
           const template = document.getElementById('config-template-'+key);
@@ -377,6 +384,7 @@
         stored = result; version = result.version; configDirty = false; blocked = false;
         retry.hidden = reload.hidden = true; catalog(); announce('최신 구성을 불러왔어요.');
       } catch (error) { announce(error.message, true); }
+      finally { retry.disabled = reload.disabled = false; }
     });
     config.addEventListener('click', event => {
       const add = event.target.closest('[data-add-module]');
