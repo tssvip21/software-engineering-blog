@@ -137,6 +137,6 @@ def vet_report(request, room_id):
         except forms.ValidationError as error:
             form.add_error(None, error)
         else:
-            return render(request, 'care/statistics/vet_print.html', data | {'form': form, 'room': room})
-    return render(request, 'care/statistics/vet_report.html', {'form': form, 'room': room,
+            return render(request, 'care/statistics/vet_print.html', data | {'form': form, 'room': room, 'member': member})
+    return render(request, 'care/statistics/vet_report.html', {'form': form, 'room': room, 'member': member,
                   'title': '진료 참고 보고서', 'active_tab': 'overview'}, status=400 if form.is_bound and form.errors else 200)

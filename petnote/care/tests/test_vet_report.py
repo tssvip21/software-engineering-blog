@@ -18,6 +18,21 @@ class VetReportTests(CareCase):
     def preview(self, **changes):
         return self.client.get(self.url, self.period | changes)
 
+    def test_preview_keeps_the_current_membership_for_access_checks(self):
+        self.client.force_login(self.member_user)
+        result = self.preview()
+        state = reverse('room_state', args=[self.room.pk])
+        self.assertContains(result, f'data-room-state="{state}"')
+        self.assertContains(result, f'data-navigation-context="{self.member.navigation_context}"')
+        self.assertContains(result, 'care/app.js')
+        self.assertContains(result, 'data-report-status')
+        self.assertContains(result, 'data-report-print')
+        self.assertEqual(self.client.get(state).headers['X-Petnote-Access'], self.member.navigation_context)
+        self.member.active = False
+        self.member.save(update_fields=['active'])
+        self.assertEqual(self.client.get(state).status_code, 404)
+        self.assertEqual(self.preview().status_code, 404)
+
     def test_weight_change_uses_only_selected_real_measurements(self):
         self.make('weight', weight='8500', unit='g')
         self.make('weight', weight='8.7')
