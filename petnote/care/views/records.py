@@ -42,7 +42,7 @@ def record_form_view(request, room, member, module, activity=None):
         return error(request, "사용하지 않는 기능이에요", " ".join(exc.messages), 409)
     if activity and not services.can_edit_record(member, activity):
         raise PermissionDenied("내가 남긴 기록만 고칠 수 있어요.")
-    if activity and activity.voided:
+    if activity and activity.voided and request.method == "GET":
         return error(request, "취소한 기록이에요", "필요하면 새로 기록해 주세요.", 409)
     initial = {}
     if request.method == "GET":
@@ -62,7 +62,11 @@ def record_form_view(request, room, member, module, activity=None):
     if request.method == "GET" and activity and request.GET.get("finish") == "1" and activity.status == "active":
         form.initial.update({"status": "done", "ended_at": timezone.localtime()})
     status = 200
-    if request.method == "POST" and form.is_valid():
+    if activity and activity.voided:
+        # Keep the submitted draft visible. A conflict is not an uncertain save.
+        form.add_error(None, "이미 취소된 기록이라 저장하지 않았어요. 필요한 내용은 새 기록으로 남겨 주세요.")
+        status = 409
+    elif request.method == "POST" and form.is_valid():
         try:
             record, changed = services.save_activity(member, module, form, activity.pk if activity else None)
             if ui_forms.in_dialog(request):

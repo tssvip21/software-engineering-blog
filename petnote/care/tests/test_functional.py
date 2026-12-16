@@ -291,6 +291,33 @@ class StateTests(CareCase):
             services.save_activity(self.owner, "meal", f2, a.pk)
         a.refresh_from_db(); self.assertEqual(a.note, "첫 수정")
 
+    def test_stale_edit_after_cancellation_keeps_draft_and_names_conflict(self):
+        item = self.make("weight", weight="6.125", note="처음")
+        url = reverse("record_edit", args=[self.room.pk, item.pk])
+        draft = record_data("weight", weight="8.375", note="입력한 메모", edit_reason="조정",
+                            client_key=str(item.client_key), version=str(item.version))
+        services.cancel_activity(self.owner, item.pk, item.version, "중복")
+        item.refresh_from_db()
+        version = item.version
+        self.assertEqual(self.client.get(url).status_code, 409)
+        for dialog in (False, True):
+            with self.subTest(dialog=dialog):
+                headers = {"HTTP_X_TAILY_DIALOG": "1"} if dialog else {}
+                response = self.client.post(url, draft, **headers)
+                self.assertContains(response, "이미 취소된 기록", status_code=409)
+                self.assertContains(response, "입력한 메모", status_code=409)
+                self.assertContains(response, "8.375", status_code=409)
+                if dialog:
+                    self.assertEqual(response.headers["X-Taily-Fragment"], "input-form")
+                item.refresh_from_db()
+                self.assertTrue(item.voided)
+                self.assertEqual(item.version, version)
+                self.assertEqual(item.note, "처음")
+                self.assertEqual(item.void_reason, "중복")
+        denied = self.client_for(self.member).post(url, draft, HTTP_X_TAILY_DIALOG="1")
+        self.assertEqual(denied.status_code, 403)
+        self.assertNotIn("입력한 메모", denied.content.decode())
+
     def test_module_off_keeps_history_disallows_new(self):
         a = self.make("meal")
         self.room.module_settings.filter(key="meal").update(enabled=False)
