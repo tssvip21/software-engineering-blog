@@ -18,11 +18,14 @@ from care.models import (
     RoutineItem,
     RoutineRun,
     RoutineVersion,
+    TrialAccount,
 )
 from care.modules import DEFAULT_MODULES, MODULES
 from care.services.access import fresh_member, require_manager, require_owner
 from care.services.accounts import lock_user
 from care.services.common import Conflict, bump
+
+TRIAL_ROOM_LIMIT = 5
 
 
 @transaction.atomic
@@ -33,6 +36,9 @@ def create_room(user, form):
         raise ValidationError("입력값을 확인해 주세요.")
     room = form.save(commit=False)
     room.owner = lock_user(user)
+    # Checked under the account lock so parallel registrations cannot pass it together.
+    if TrialAccount.objects.filter(user=user).exists() and Room.objects.filter(owner=user).count() >= TRIAL_ROOM_LIMIT:
+        raise ValidationError(f"체험 계정은 반려동물을 {TRIAL_ROOM_LIMIT}마리까지 등록할 수 있어요.")
     room.full_clean()
     room.save()
     member = Membership.objects.create(room=room, user=user, display_name=(user.first_name or "보호자")[:40], role="owner")

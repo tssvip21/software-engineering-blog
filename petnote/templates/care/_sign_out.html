@@ -1,0 +1,1 @@
+{% if trial_account %}<form data-trial-end data-sign-out action="{% url 'trial_end' %}" method="post">{% csrf_token %}<button class="{{ button_class }}">체험 종료</button></form>{% else %}<form data-sign-out action="{% url 'logout' %}" method="post">{% csrf_token %}<button class="{{ button_class }}">로그아웃</button></form>{% endif %}

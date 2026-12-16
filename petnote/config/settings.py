@@ -13,6 +13,8 @@ DEBUG = not ON_VERCEL and os.environ.get("DJANGO_DEBUG", "1") == "1"
 DEMO_MODE = os.environ.get("CARE_DEMO_MODE", "0") == "1"
 PUBLIC_DEMO = os.environ.get("CARE_PUBLIC_DEMO", "0") == "1"
 PUBLIC_DEMO_ENTRY = os.environ.get("CARE_PUBLIC_DEMO_ENTRY", "0") == "1" and not PUBLIC_DEMO
+# Anonymous trial accounts with synthetic data; set CARE_TRIAL=0 to turn the entry off.
+TRIAL_ENABLED = os.environ.get("CARE_TRIAL", "1") == "1" and not PUBLIC_DEMO
 if PUBLIC_DEMO and (DEBUG or not DEMO_MODE or os.environ.get("POSTGRES_HOST") or not os.environ.get("CARE_DATA_DIR")):
     raise ImproperlyConfigured("공개 시연은 DEBUG=0 분리형 SQLite에서만 가능합니다.")
 if DEMO_MODE and not DEBUG and not PUBLIC_DEMO:
@@ -67,7 +69,7 @@ GOOGLE_CLIENT_SECRET = os.environ.get("GOOGLE_CLIENT_SECRET", "")
 GOOGLE_REDIRECT_URI = os.environ.get("GOOGLE_REDIRECT_URI", APP_ORIGIN + "/auth/google/callback/")
 GOOGLE_CONFIGURED = bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET)
 INSTALLED_APPS = ["django.contrib.auth", "django.contrib.contenttypes", "django.contrib.sessions", "django.contrib.messages", "django.contrib.staticfiles", "care.apps.CareConfig"]
-MIDDLEWARE = ["django.middleware.security.SecurityMiddleware", "whitenoise.middleware.WhiteNoiseMiddleware", "care.middleware.ServerTimingMiddleware", "django.contrib.sessions.middleware.SessionMiddleware", "django.middleware.common.CommonMiddleware", "care.portability.limits.RestoreUploadLimit", "django.middleware.csrf.CsrfViewMiddleware", "django.contrib.auth.middleware.AuthenticationMiddleware", "django.contrib.messages.middleware.MessageMiddleware", "django.middleware.clickjacking.XFrameOptionsMiddleware", "care.middleware.PrivateResponseMiddleware"]
+MIDDLEWARE = ["django.middleware.security.SecurityMiddleware", "whitenoise.middleware.WhiteNoiseMiddleware", "care.middleware.ServerTimingMiddleware", "django.contrib.sessions.middleware.SessionMiddleware", "django.middleware.common.CommonMiddleware", "care.portability.limits.RestoreUploadLimit", "django.middleware.csrf.CsrfViewMiddleware", "django.contrib.auth.middleware.AuthenticationMiddleware", "django.contrib.messages.middleware.MessageMiddleware", "care.trial.middleware.TrialMiddleware", "django.middleware.clickjacking.XFrameOptionsMiddleware", "care.middleware.PrivateResponseMiddleware"]
 ROOT_URLCONF = "config.urls"
 TEMPLATES = [{"BACKEND": "django.template.backends.django.DjangoTemplates", "DIRS": [BASE_DIR / "templates"], "APP_DIRS": True, "OPTIONS": {"context_processors": ["django.template.context_processors.request", "django.contrib.auth.context_processors.auth", "django.contrib.messages.context_processors.messages", "care.context.site_context"]}}]
 WSGI_APPLICATION = "config.wsgi.application"

@@ -1,6 +1,7 @@
 from django.conf import settings
 
 from .services import request_memberships
+from .trial.lifecycle import trial_of
 
 
 def layout_template(request):
@@ -27,4 +28,5 @@ def site_context(request):
             "room": room, "member": member, "demo_mode": settings.DEMO_MODE, "public_demo": settings.PUBLIC_DEMO, "public_demo_entry": settings.PUBLIC_DEMO_ENTRY,
             "google_configured": settings.GOOGLE_CONFIGURED, "local_mode": settings.DEBUG,
             "csrf_cookie_name": settings.CSRF_COOKIE_NAME,
+            "trial_enabled": settings.TRIAL_ENABLED, "trial_account": trial_of(getattr(request, "user", None)),
             "active_path": request.path}

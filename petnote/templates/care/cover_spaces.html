@@ -32,12 +32,13 @@
   <div class="spaces-wrap">
     <div class="spaces-head">
       <h2 id="spaces-heading">내 반려동물</h2>
+      {% if trial_account %}<p class="trial-note"><span><strong>{{ trial_account.label }}</strong> · 체험용 계정입니다</span><small>체험 데이터는 24시간 후 자동 삭제됩니다.</small></p>{% endif %}
       <div class="spaces-actions">
-        {% if not public_demo %}<a href="{% url 'join' %}">초대로 참여</a>{% endif %}
+        {% if not public_demo and not trial_account %}<a href="{% url 'join' %}">초대로 참여</a>{% endif %}
         {% if user.is_authenticated %}
           {% if memberships %}<a href="{% url 'crosspet_today' %}">전체 오늘 일정</a>{% endif %}
           {% if not public_demo %}<a class="space-add" href="{% url 'room_new' %}">반려동물 등록</a>{% endif %}
-          <script src="{% static 'care/session-requests.js' %}" defer></script><form data-sign-out method="post" action="{% url 'logout' %}">{% csrf_token %}<button>로그아웃</button></form>
+          <script src="{% static 'care/session-requests.js' %}" defer></script>{% if trial_account %}<form data-trial-end data-sign-out method="post" action="{% url 'trial_end' %}">{% csrf_token %}<button>체험 종료</button></form>{% else %}<form data-sign-out method="post" action="{% url 'logout' %}">{% csrf_token %}<button>로그아웃</button></form>{% endif %}
         {% endif %}
       </div>
     </div>

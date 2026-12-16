@@ -54,7 +54,7 @@
       {% endfor %}
       <footer>
         <a class="quiet-link" href="{% url 'home' %}">전체 반려동물</a>
-        <form data-sign-out action="{% url 'logout' %}" method="post">{% csrf_token %}<button class="text-button">로그아웃</button></form>
+        {% include 'care/_sign_out.html' with button_class='text-button' %}
       </footer>
     </dialog>
   {% endif %}

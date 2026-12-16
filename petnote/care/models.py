@@ -391,3 +391,14 @@ class AutomaticBulkEdit(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["room", "request_token"], name="one_automatic_bulk_request")]
+
+
+class TrialAccount(models.Model):
+    """A short-lived account for trying the service; its rooms are removed when it ends or expires."""
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, primary_key=True, related_name="trial")
+    label = models.CharField(max_length=20)
+    request_key = models.CharField(max_length=64, unique=True)
+    created_at = models.DateTimeField(default=timezone.now)
+    expires_at = models.DateTimeField(db_index=True)
+    # Synthetic co-carers created with the trial; any other member blocks automatic removal.
+    virtual_members = models.JSONField(default=list)

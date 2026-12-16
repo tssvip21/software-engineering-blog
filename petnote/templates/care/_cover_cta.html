@@ -2,8 +2,12 @@
   <a class="{{ cta_class }}" href="#spaces">시작하기</a>
 {% elif public_demo %}
   <a class="{{ cta_class }}" href="{% url 'public_demo_enter' %}">시작하기</a>
-{% elif demo_mode and local_mode %}
-  <form action="{% url 'demo_login' %}" method="post">{% csrf_token %}<button class="{{ cta_class }}" name="identity" value="admin">시작하기</button></form>
 {% else %}
+  {% if trial_entry and trial_enabled %}<div class="nav-ctas"><form action="{% url 'trial_start' %}" method="post" data-trial-start>{% csrf_token %}<input type="hidden" name="token" value=""><button class="trial-cta" type="submit">체험하기</button></form>{% endif %}
+  {% if demo_mode and local_mode %}
+  <form action="{% url 'demo_login' %}" method="post">{% csrf_token %}<button class="{{ cta_class }}" name="identity" value="admin">시작하기</button></form>
+  {% else %}
   <form action="{% url 'google_start' %}" method="post">{% csrf_token %}<button class="{{ cta_class }}" {% if not google_configured %}disabled{% endif %}>시작하기</button></form>
+  {% endif %}
+  {% if trial_entry and trial_enabled %}</div>{% endif %}
 {% endif %}

@@ -30,6 +30,7 @@ def application_files(root):
     }
     extras = {
         Path("care/data/breeds.json"),
+        Path("care/data/trial_template.json.gz"),
         Path("static/care/fonts/Manrope-OFL.txt"),
         Path("static/care/fonts/Pretendard-OFL.txt"),
         Path("static/care/fonts/README.md"),

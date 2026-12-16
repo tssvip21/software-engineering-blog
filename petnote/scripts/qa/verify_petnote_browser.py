@@ -118,7 +118,7 @@ def fill(form, name, value):
 
 def check_start_actions(page):
     for container in (".topbar nav", ".hero .ctas"):
-        form = page.locator(container).locator("form")
+        form = page.locator(container).locator("form:not([data-trial-start])")
         expect(form).to_have_attribute("method", "post")
         expect(form).to_have_attribute("action", "/demo/login/")
         button = form.get_by_role("button", name="시작하기", exact=True)
@@ -126,6 +126,11 @@ def check_start_actions(page):
         expect(button).to_be_enabled()
         expect(button).to_have_attribute("name", "identity")
         expect(button).to_have_attribute("value", "admin")
+    # The trial entry sits beside the top start button only.
+    trial = page.locator(".topbar nav form[data-trial-start]")
+    expect(trial).to_have_attribute("action", "/trial/start/")
+    expect(trial.get_by_role("button", name="체험하기", exact=True)).to_be_visible()
+    expect(page.locator(".hero .ctas form[data-trial-start]")).to_have_count(0)
 
 
 def check_landing(page, passed):

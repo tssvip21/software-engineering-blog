@@ -1,0 +1,28 @@
+/* Trial entry, account note and exit confirmation; shared by the cover and the app. */
+.nav-ctas { display: flex; align-items: center; gap: 8px; }
+.nav-ctas form { margin: 0; }
+.trial-cta { display: inline-grid; place-items: center; min-height: 36px; padding: 0 16px; border: 1px solid rgba(20, 24, 22, .16); border-radius: 999px; background: #fff; color: #151917; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.trial-cta:hover { border-color: rgba(20, 24, 22, .32); }
+.trial-cta:disabled { opacity: .6; cursor: progress; }
+
+.trial-note { display: grid; gap: 2px; margin: 0 auto; text-align: center; color: #4F5652; font-size: 14px; line-height: 1.45; }
+.trial-note strong { color: #151917; font-weight: 600; }
+.trial-note small { color: #6B726E; font-size: 13px; }
+
+dialog.trial-dialog { width: min(360px, calc(100vw - 32px)); max-width: calc(100vw - 32px); margin: auto; padding: 24px; border: 0; border-radius: 16px; background: #fff; color: #151917; box-shadow: 0 18px 48px rgba(20, 24, 22, .18); }
+.trial-dialog::backdrop { background: rgba(20, 24, 22, .4); }
+.trial-dialog h2 { margin: 0 0 8px; font-size: 18px; font-weight: 700; line-height: 1.35; }
+.trial-dialog p { margin: 0; color: #4F5652; font-size: 14.5px; line-height: 1.55; word-break: keep-all; }
+.trial-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+.trial-dialog-actions button { min-height: 44px; padding: 0 18px; border: 1px solid rgba(20, 24, 22, .14); border-radius: 10px; background: #fff; color: #151917; font: inherit; font-size: 14.5px; font-weight: 600; cursor: pointer; }
+.trial-dialog-actions .is-danger { border-color: #C0392B; background: #C0392B; color: #fff; }
+
+@media (max-width: 760px) {
+  .nav-ctas { gap: 6px; }
+  .trial-cta { padding: 0 14px; }
+  .trial-note { flex-basis: 100%; margin: 0; text-align: left; }
+}
+@media (max-width: 360px) {
+  .topbar .nav:has(.nav-ctas) { gap: 12px; }
+  .trial-cta { padding: 0 12px; }
+}

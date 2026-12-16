@@ -1,0 +1,171 @@
+"""Copy the trial template into a new owner's rooms with a few bulk statements.
+
+Every identifier is replaced, dates move so the template day becomes today, and
+records that would lie in the future at this moment are left out, so the routines
+due later today stay open.
+"""
+import gzip
+import json
+import re
+import uuid
+from datetime import date, datetime, timedelta
+from functools import lru_cache
+
+from django.db import models, transaction
+from django.db.models import F, OuterRef, Subquery
+from django.db.models.functions import Coalesce
+from django.utils import timezone
+
+from care.models import Activity, ActivityRevision, Membership, Room, RoutineRun
+from care.services.records import activity_snapshot
+from care.trial.template import FIXTURE, FORMAT, MODELS, TZ
+
+UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
+MOMENT = re.compile(r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?")
+# Values describing the animal, not the care history, keep their template dates.
+FIXED_DATES = {("room", "birth_date")}
+BATCH = 500
+# A creation revision per copied record doubles the size of a trial (about 1.3 MB of 2.7 MB with
+# indexes). History still records every change made during the trial; cancelled records recover
+# from their cancellation revision. Set True to copy creation entries as well.
+COPY_CREATION_REVISIONS = False
+
+
+@lru_cache(maxsize=1)
+def fixture():
+    with gzip.open(FIXTURE, "rb") as source:
+        data = json.loads(source.read().decode())
+    if data.get("format") != FORMAT:
+        raise RuntimeError("Trial template format does not match this code. Rebuild it with build_trial_template.")
+    by_label = {table["model"]: table["rows"] for table in data["tables"]}
+    if set(by_label) != {model._meta.label_lower for model in MODELS}:
+        raise RuntimeError("Trial template tables do not match this code. Rebuild it with build_trial_template.")
+    known = set()
+    for model in MODELS:
+        fields = {field.attname for field in model._meta.concrete_fields}
+        rows = by_label[model._meta.label_lower]
+        if any(set(row) != fields for row in rows):
+            raise RuntimeError("Trial template columns do not match the models. Rebuild it with build_trial_template.")
+        known.update(row[field.attname] for row in rows for field in _copied_ids(model) if row[field.attname])
+    # Every identifier in the template must be one that the copy replaces.
+    if set(UUID.findall(json.dumps(data["tables"]))) - known:
+        raise RuntimeError("Trial template refers to rows it does not contain.")
+    if any(row["weekdays"] != list(range(7)) for row in by_label["care.routine"]):
+        raise RuntimeError("Trial routines must repeat daily so that moving dates keeps their schedule.")
+    return data["base_day"], data["owner_user"], by_label
+
+
+def _copied_ids(model):
+    return [field for field in model._meta.concrete_fields if isinstance(field, models.UUIDField)
+            and (field.primary_key or field.name in ("guest_key", "client_key"))]
+
+
+class _Copier:
+    def __init__(self, shift, ids):
+        self.shift, self.ids = shift, ids
+
+    def text(self, value):
+        value = UUID.sub(lambda match: self.ids.get(match.group(0), match.group(0)), value)
+        if DAY.fullmatch(value):
+            return (date.fromisoformat(value) + self.shift).isoformat()
+        if MOMENT.fullmatch(value):
+            parsed = datetime.fromisoformat(value)
+            moved = (parsed + self.shift).isoformat()
+            return moved.replace("+00:00", "Z") if value.endswith("Z") else moved
+        return value
+
+    def json(self, value):
+        if isinstance(value, dict):
+            return {key: self.json(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [self.json(item) for item in value]
+        return self.text(value) if isinstance(value, str) else value
+
+    def field(self, model, field, value):
+        if value is None:
+            return None
+        if isinstance(field, models.JSONField):
+            return self.json(value)
+        if isinstance(value, str):
+            value = UUID.sub(lambda match: self.ids.get(match.group(0), match.group(0)), value)
+        value = field.to_python(value)
+        if (model._meta.model_name, field.name) in FIXED_DATES:
+            return value
+        if isinstance(field, (models.DateTimeField, models.DateField)):
+            return value + self.shift
+        return value
+
+
+def _auto_stamped(model):
+    return [field for field in model._meta.concrete_fields
+            if isinstance(field, models.DateField) and (field.auto_now or field.auto_now_add)]
+
+
+@transaction.atomic
+def copy_into(user, owner_name, now=None):
+    """Create the template rooms for ``user``; returns the new rooms."""
+    base_day, template_owner, tables = fixture()
+    now = now or timezone.now()
+    shift = timezone.localtime(now, TZ).date() - date.fromisoformat(base_day)
+    shift = timedelta(days=shift.days)
+    cutoff = now - timedelta(minutes=3)
+    ids = {}
+    for model in MODELS:
+        for row in tables[model._meta.label_lower]:
+            for field in _copied_ids(model):
+                if row[field.attname]:
+                    ids[row[field.attname]] = str(uuid.uuid4())
+    copier = _Copier(shift, ids)
+    created, skipped, stamps = {}, set(), []
+    for model in MODELS:
+        objects = []
+        for row in tables[model._meta.label_lower]:
+            values = {}
+            for field in model._meta.concrete_fields:
+                if field.primary_key and not isinstance(field, models.UUIDField):
+                    continue
+                value = row[field.attname]
+                if field.attname in ("owner_id", "user_id") and value == template_owner:
+                    value = user.pk
+                values[field.attname] = copier.field(model, field, value)
+            if model is Membership:
+                if values["user_id"] == user.pk:
+                    values["display_name"] = owner_name[:40]
+                elif values["user_id"] is None:
+                    values["guest_key"] = uuid.uuid4()
+            if model is Activity:
+                values["client_key"] = uuid.uuid4()
+            if model is Activity:
+                late = values["ended_at"] or values["occurred_at"]
+                if values["status"] != "planned" and late > cutoff:
+                    skipped.add(values["id"])
+                    continue
+            if model is RoutineRun and values["activity_id"] in skipped:
+                continue
+            obj = model(**values)
+            objects.append(obj)
+            fields = _auto_stamped(model)
+            if fields and model is not Activity:
+                stamps.append((model, obj, {field.attname: values[field.attname] for field in fields}))
+        model.objects.bulk_create(objects, batch_size=BATCH)
+        created[model] = objects
+    # bulk_create stamps auto_now fields with the current time; restore the copied history.
+    for model in {model for model, _, _ in stamps}:
+        rows = [(obj, values) for owner_model, obj, values in stamps if owner_model is model]
+        for obj, values in rows:
+            for name, value in values.items():
+                setattr(obj, name, value)
+        model.objects.bulk_update([obj for obj, _ in rows], list(rows[0][1]), batch_size=BATCH)
+    room_ids = [room.pk for room in created[Room]]
+    # Entered a moment after each activity ended; planned visits were entered a day earlier.
+    entered = Coalesce(F("ended_at"), F("occurred_at")) + timedelta(minutes=2)
+    Activity.objects.filter(room_id__in=room_ids).exclude(status="planned").update(created_at=entered, updated_at=entered)
+    Activity.objects.filter(room_id__in=room_ids, status="planned").update(created_at=cutoff - timedelta(days=1), updated_at=cutoff - timedelta(days=1))
+    if COPY_CREATION_REVISIONS:
+        ActivityRevision.objects.bulk_create(
+            [ActivityRevision(activity=activity, actor_id=activity.author_id, before={}, after=activity_snapshot(activity), reason="기록 생성")
+             for activity in created[Activity]], batch_size=BATCH)
+        ActivityRevision.objects.filter(activity__room_id__in=room_ids).update(
+            created_at=Subquery(Activity.objects.filter(pk=OuterRef("activity_id")).values("created_at")[:1]))
+    return created[Room]

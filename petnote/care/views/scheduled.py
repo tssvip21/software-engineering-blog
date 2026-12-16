@@ -9,6 +9,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from care.services.automatic_worker import run_cycle
+from care.trial.lifecycle import purge_expired
 
 logger = logging.getLogger(__name__)
 
@@ -25,6 +26,8 @@ def automatic_records(request):
         return JsonResponse({"status": "forbidden"}, status=403)
     try:
         result = run_cycle(budget_seconds=40, max_days=31)
+        # Expired trials are removed here too; failures are logged per account and retried next time.
+        result["trials_removed"] = purge_expired(limit=20)
     except (DatabaseError, InterfaceError):
         # Never put credentials, payloads or database diagnostics in a response.
         logger.warning("Scheduled record cycle could not access the database")
