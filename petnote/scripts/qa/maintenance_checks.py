@@ -419,6 +419,9 @@ def gps_gaps(browser, passed):
         expect(value).to_have_value("0.445")
         page.evaluate("fix(1,8); fix(1,11)")  # another queued sample, after fresh ones
         expect(value).to_have_value("0.556")
+        # Delayed foreground samples must not move the distance anchor backwards.
+        page.evaluate("fix(1,11); fix(1,10); fix(1,12)")
+        expect(value).to_have_value("0.667")
         page.evaluate("gpsError(1,1)")
         expect(button).to_have_text("GPS로 거리 재기")
         manual = page.locator('[data-timer-id="manual"]')

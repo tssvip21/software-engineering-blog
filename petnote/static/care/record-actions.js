@@ -222,9 +222,12 @@
     state.watch=navigator.geolocation.watchPosition(position=>{
       if (!currentWatch()) return;
       const point={lat:position.coords.latitude,lon:position.coords.longitude,at:position.timestamp,accuracy:position.coords.accuracy};
-      // A queued background fix may arrive after visibility changes. It must
-      // not count as a sample or become the anchor of the new segment.
-      if (!Number.isFinite(point.at) || (state.foregroundSince !== null && point.at < state.foregroundSince)) return;
+      // A queued or duplicate fix must not move the anchor backwards.
+      // Remember the timestamp even when accuracy forces a segment break.
+      if (!Number.isFinite(point.at) ||
+          (state.foregroundSince !== null && point.at < state.foregroundSince) ||
+          (state.latestFix != null && point.at <= state.latestFix)) return;
+      state.latestFix = point.at;
       if(!Number.isFinite(point.accuracy)||point.accuracy>50){breakGpsSegment(id,state,'위치가 부정확한 구간은 거리에서 뺐어요.');return;}
       state.error='';state.samples++;
       if(state.last){const dt=(point.at-state.last.at)/1000,distance=haversine(state.last,point);if(dt>0&&dt<=120&&distance/dt<=15)state.metres+=distance;else{state.gaps++;}}
