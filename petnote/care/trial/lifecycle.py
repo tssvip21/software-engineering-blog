@@ -190,12 +190,22 @@ def finish(trial):
     return False
 
 
+def _cleanup_candidates(limit, now):
+    keys = TrialAccount.objects.filter(expires_at__lte=now).values_list("pk", flat=True)
+    oldest = list(keys.order_by("expires_at", "pk")[:limit])
+    yield from oldest
+    if oldest and len(oldest) == limit:
+        # Only reached when the first batch was full but some trials could
+        # not be removed. Sample beyond that prefix so even a long queue of
+        # deferred trials cannot keep the same accounts out of every sweep.
+        yield from keys.exclude(pk__in=oldest).order_by("?")[:2 * limit]
+
+
 def purge_expired(limit=20, now=None):
     """Remove up to ``limit`` expired trials; returns how many were removed."""
     now = now or timezone.now()
     removed = 0
-    candidates = list(TrialAccount.objects.filter(expires_at__lte=now).order_by("expires_at").values_list("pk", flat=True)[:limit])
-    for pk in candidates:
+    for pk in _cleanup_candidates(limit, now):
         try:
             with transaction.atomic():
                 query = TrialAccount.objects.select_related("user").filter(pk=pk, expires_at__lte=now)
@@ -203,8 +213,11 @@ def purge_expired(limit=20, now=None):
                     # Another cleanup is already removing this one.
                     query = query.select_for_update(skip_locked=True, of=("self",))
                 trial = query.first()
-                if trial is not None and purge(trial):
-                    removed += 1
+                deleted = trial is not None and purge(trial)
+            if deleted:
+                removed += 1
+                if removed == limit:
+                    break
         except Exception:
             logger.exception("Trial cleanup failed for one account")
     return removed

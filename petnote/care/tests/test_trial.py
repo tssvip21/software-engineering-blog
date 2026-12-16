@@ -559,6 +559,34 @@ class TrialEndAndExpiryTests(TrialCase):
         self.assertEqual(self.rooms(fresh).count(), 3)
         self.assertTrue(Room.objects.filter(pk=self.room.pk).exists())
 
+    def test_cleanup_passes_a_refused_trial_without_exceeding_the_limit(self):
+        older, first, second = [self.begin()[1] for _ in range(3)]
+        now = timezone.now()
+        TrialAccount.objects.filter(user=older).update(expires_at=now - timedelta(seconds=1))
+        TrialAccount.objects.filter(user__in=[first, second]).update(expires_at=now)
+        room = self.rooms(older).first()
+        Membership.objects.create(room=room, user=self.member_user, display_name="다른 보호자", role="guest")
+
+        with self.assertLogs(lifecycle.logger, level="WARNING"):
+            self.assertEqual(lifecycle.purge_expired(limit=1, now=now), 1)
+        self.assertEqual(TrialAccount.objects.filter(user__in=[first, second]).count(), 1)
+        self.assertTrue(Membership.objects.filter(room=room, user=self.member_user).exists())
+        self.assertEqual(self.rooms(older).count(), 3)
+
+    def test_cleanup_limits_retries_and_visits_each_trial_once_per_sweep(self):
+        users = [self.begin()[1] for _ in range(5)]
+        now = timezone.now()
+        TrialAccount.objects.filter(user__in=users).update(expires_at=now)
+        with patch.object(lifecycle, "purge", side_effect=OperationalError) as attempted:
+            with self.assertLogs(lifecycle.logger, level="ERROR"):
+                self.assertEqual(lifecycle.purge_expired(limit=1, now=now), 0)
+        visited = [call.args[0].pk for call in attempted.call_args_list]
+        self.assertEqual(len(visited), 3)
+        self.assertEqual(len(set(visited)), len(visited))
+        self.assertEqual(TrialAccount.objects.filter(user__in=users).count(), 5)
+        self.assertEqual(lifecycle.purge_expired(limit=0, now=now), 0)
+        self.assertEqual(lifecycle.purge_expired(limit=5, now=now), 5)
+
     def test_cleanup_removes_what_the_person_added_and_changed(self):
         client, user = self.begin()
         room = self.rooms(user).first()
