@@ -5,7 +5,7 @@ certifi==2026.10.23
 cffi==2.1.1
 charset-normalizer==3.5.2
 cryptography==50.0.2
-Django==5.2.18
+Django==5.2.20
 google-auth==2.62.1
 idna==3.20
 pyasn1==0.6.5
