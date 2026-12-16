@@ -39,9 +39,10 @@ body:has(.pn-stack) .pn-carers span {border-color: var(--fill)}
 .mobile-dock.is-global .dock-link {border-radius: 1.5rem}
 
 /* ---------- Shared pieces ---------- */
-.pn-stack {display: grid; gap: var(--pn-gap)}
+.pn-stack {display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--pn-gap)}
 .pn-card, .pn-stack > .section {background: var(--surface); border-radius: var(--pn-card-r); padding: 1.25rem 1.25rem .625rem; margin: 0}
 .pn-stack > .section {padding-bottom: 1.25rem}
+.pn-card {padding-inline: min(1.25rem, 6.25vw)}
 .pn-stack > .section h2 {font-size: 1.0625rem; margin: 0 0 .75rem}
 .pn-card h2 {margin: 0; font-size: 1.0625rem; font-weight: 700; letter-spacing: -.01em}
 .pn-card-head {display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: .25rem}
@@ -50,6 +51,9 @@ body:has(.pn-stack) .pn-carers span {border-color: var(--fill)}
 .pn-row-text {flex: 1; min-width: 0; display: grid; gap: .0625rem}
 .pn-row-text strong {font-size: .9375rem; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap}
 .pn-row-text small {font-size: .8125rem; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap}
+.pn-row[data-schedule-key] {gap: min(.75rem, 3.75vw)}
+.pn-row[data-schedule-key] time {white-space: nowrap}
+.pn-row[data-schedule-key] .pn-row-text :is(strong, small),
 .pn-row-text .pn-assigned-time {white-space: normal; overflow-wrap: anywhere}
 .pn-assigned-time > span {display: block}
 .pn-row-text time, .pn-time {font-family: var(--num); font-variant-numeric: tabular-nums}
@@ -59,10 +63,10 @@ body:has(.pn-stack) .pn-carers span {border-color: var(--fill)}
 .pn-row:has(.flow-feedback:not([hidden])), .pn-qrow:has(.flow-feedback:not([hidden])) {flex-wrap: wrap}
 .pn-badge {flex: none; padding: .1875rem .5rem; border-radius: .4375rem; background: var(--warn-soft); color: var(--warn); font-size: .75rem; font-weight: 700}
 .pn-check {
-  flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin-right: -.375rem;
+  flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin-right: max(-.375rem, -6px);
   padding: 0; border: 0; background: none; color: transparent; cursor: pointer;
 }
-.pn-check::before {content: ""; grid-area: 1/1; width: 1.625rem; height: 1.625rem; border-radius: 50%; border: 2px solid var(--line-strong); transition: border-color .15s, background-color .15s}
+.pn-check::before {content: ""; grid-area: 1/1; width: min(1.625rem, 36px); height: min(1.625rem, 36px); border-radius: 50%; border: 2px solid var(--line-strong); transition: border-color .15s, background-color .15s}
 .pn-check .icon {grid-area: 1/1; width: 1rem; height: 1rem; stroke-width: 2.6; position: relative}
 .pn-check:hover::before {border-color: var(--ink-3)}
 a.pn-check {color: var(--ink-3)}
@@ -181,9 +185,22 @@ a.pn-check::before {border-color: var(--line)}
   :is(.input-dialog, .quick-dialog)::before {content: ""; display: block; width: 2.5rem; height: .3125rem; margin: .625rem auto 0; border-radius: .1875rem; background: var(--line)}
 }
 /* Today's schedule panel: a small check at the right end of the same line, within thumb reach. */
-.schedule-rail .compact-schedule-row.schedule-item7{grid-template-columns:minmax(0,1fr) 1.375rem;align-items:center;gap:.625rem;padding:.25rem .875rem}
-.schedule-rail .compact-schedule-row>.schedule-check{grid-column:2;grid-row:1;position:relative;width:1.375rem;height:1.375rem;min-height:0;margin:0}
-.schedule-rail .compact-schedule-row>.schedule-check::after{content:"";position:absolute;inset:-.6875rem}
+.schedule-rail .compact-schedule-row.schedule-item7 {
+  --check-size: min(1.375rem, 32px);
+  grid-template-columns: minmax(0, 1fr) var(--check-size);
+  gap: min(.625rem, 3.125vw); align-items: center; padding: .25rem min(.875rem, 4.375vw);
+}
+.schedule-rail .compact-schedule-row > .schedule-check {
+  grid-column: 2; grid-row: 1; position: relative; width: var(--check-size); height: var(--check-size);
+  min-height: 0; margin: max(0px, calc(.6875rem - 16px)) 0 0;
+}
+.schedule-rail .compact-schedule-row > .schedule-check::after {content: ""; position: absolute; inset: calc(var(--check-size) / 2 - 23px)}
+.schedule-rail .schedule-detail > summary {grid-template-columns: min-content minmax(0, 1fr); column-gap: min(.5rem, 2.5vw)}
+.schedule-rail .schedule-detail time {white-space: nowrap}
+.schedule-rail .schedule-panel-content {padding-inline: min(1.125rem, 4vw)}
+.schedule-rail .workspace-schedule > summary {padding-inline: min(1.125rem, 5vw); column-gap: min(.5625rem, 2vw)}
+.schedule-rail .schedule-label {gap: min(.5625rem, 2vw)}
+.board-card-heading {flex-wrap: wrap}
 .schedule-rail .compact-schedule-row>details{grid-column:1;grid-row:1;min-width:0}
 /* Account menu under the header avatar. */
 .pn-account {position: relative; margin-left: auto}
