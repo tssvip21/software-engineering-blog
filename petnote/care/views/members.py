@@ -9,6 +9,7 @@ from django.urls import reverse
 from django.views.decorators.http import require_GET, require_POST
 
 from care import services
+from care.services.memberships import prepare_guest_join
 from care.forms import InvitationForm, JoinForm
 from care.models import Membership
 from care.views.common import error
@@ -67,6 +68,7 @@ def join_preview(request):
         invite = services.get_invitation(token)
     except ValidationError as exc:
         return error(request, "초대를 확인하지 못했어요", " ".join(exc.messages), 410)
+    prepare_guest_join(request)
     form = JoinForm(initial={"token": token, "display_name": request.user.first_name[:40] if request.user.is_authenticated else ""})
     return render(request, "care/join.html", {"title": "공간 참여", "invited_room": invite.room, "form": form, "expires_at": invite.expires_at})
 

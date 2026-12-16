@@ -67,6 +67,13 @@ def get_invitation(token, lock=False, *, allow_exhausted=False):
     return invite
 
 
+def prepare_guest_join(request):
+    # Two tabs may preview different invitations before either confirmation returns.
+    # Reserve a server-side identity only; it grants no membership or access.
+    if not request.user.is_authenticated and not guest_identity(request) and "pending_guest_key" not in request.session:
+        request.session["pending_guest_key"] = str(uuid.uuid4())
+
+
 @transaction.atomic
 def join_room(request, token, name):
     user = lock_user(request.user) if request.user.is_authenticated else None
@@ -74,16 +81,19 @@ def join_room(request, token, name):
     if user is not None:
         identity = {"user": user}
     else:
-        key = guest_identity(request) or uuid.uuid4()
+        previous = guest_identity(request)
+        pending = request.session.get("pending_guest_key")
+        key = previous or (uuid.UUID(pending) if pending else uuid.uuid4())
         identity = {"guest_key": key, "user": None}
     member = Membership.objects.filter(room=invite.room, **identity).first()
+    if not (member and member.active) and not invite.usable:
+        raise ValidationError("사용할 수 없는 초대예요. 새 링크를 받아 주세요.")
+    if user is None and previous is None:
+        request.session.cycle_key()
+        request.session.pop("pending_guest_key", None)
+        request.session["guest_identity"] = str(key)
     if member and member.active:
         return member
-    if not invite.usable:
-        raise ValidationError("사용할 수 없는 초대예요. 새 링크를 받아 주세요.")
-    if not request.user.is_authenticated and guest_identity(request) is None:
-        request.session.cycle_key()
-        request.session["guest_identity"] = str(key)
     if member:
         member.active, member.role, member.display_name = True, "guest", name.strip()[:40]
         member.save(update_fields=["active", "role", "display_name"])

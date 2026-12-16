@@ -401,6 +401,36 @@ class StateTests(CareCase):
         self.assertEqual(self.room.members.count(), before)
         self.assertEqual(Client().get(reverse("join")).status_code, 200)
 
+    def test_two_open_invitation_forms_resolve_to_one_guest(self):
+        from django.contrib.auth.models import AnonymousUser
+        from django.contrib.sessions.middleware import SessionMiddleware
+        from django.test import RequestFactory
+
+        invite, token = services.create_invitation(self.owner, 24, 1)
+        client = Client()
+        before = self.room.members.count()
+        self.assertEqual(client.post(reverse("join_preview"), {"token": token}).status_code, 200)
+        self.assertEqual(client.post(reverse("api_v1:join-preview"), {"token": token},
+                                     content_type="application/json").status_code, 200)
+        self.assertEqual(self.room.members.count(), before)
+        requests = []
+        for _ in range(2):
+            req = RequestFactory().post(reverse("join_confirm"))
+            req.user = AnonymousUser()
+            req.COOKIES[settings.SESSION_COOKIE_NAME] = client.cookies[settings.SESSION_COOKIE_NAME].value
+            SessionMiddleware(lambda r: None).process_request(req)
+            # Both requests have loaded the preview session before either writes.
+            self.assertNotIn("guest_identity", req.session)
+            requests.append(req)
+        first, second = [services.join_room(req, token, "새 보호자") for req in requests]
+        self.assertEqual(first.pk, second.pk)
+        self.assertEqual(self.room.members.count(), before + 1)
+        invite.refresh_from_db()
+        self.assertEqual(invite.uses, 1)
+        for req in requests:
+            self.assertEqual(req.session["guest_identity"], str(first.guest_key))
+            self.assertNotIn("pending_guest_key", req.session)
+
     def test_guest_account_merge_keeps_records_without_promotion(self):
         a = self.make("meal", member=self.guest)
         user = get_user_model().objects.create_user(username="fresh")

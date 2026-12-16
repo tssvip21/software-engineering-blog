@@ -8,6 +8,7 @@ from django.middleware.csrf import get_token
 from django.urls import get_resolver, path, reverse
 
 from care import services
+from care.services.memberships import prepare_guest_join
 from care.breeds import SPECIAL, picker_data
 from care.forms import JoinForm
 from care.models import SPECIES
@@ -113,6 +114,7 @@ def preview_invitation(request):
         invite = services.get_invitation(_invitation_token(request.api_data))
     except ValidationError:
         raise ApiProblem(410, "invitation_unavailable", "사용할 수 없는 초대예요.") from None
+    prepare_guest_join(request)
     return ok({"room_name": invite.room.name, "expires_at": invite.expires_at})
 
 
