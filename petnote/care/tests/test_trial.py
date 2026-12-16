@@ -445,6 +445,36 @@ class TrialEndAndExpiryTests(TrialCase):
         self.assertTrue(self.rooms(user).exists())
         self.assertEqual(lifecycle.purge_expired(), 1)
 
+    def test_expired_trial_form_save_is_not_a_successful_redirect(self):
+        for route, headers in (
+            ("record_entry", {"HTTP_X_TAILY_DIALOG": "1"}),
+            ("record_new", {"HTTP_X_REQUESTED_WITH": "fetch", "HTTP_X_PETNOTE_RESPONSE": "redirect-json"}),
+        ):
+            with self.subTest(route=route):
+                client, user = self.begin()
+                room = self.rooms(user).get(species="dog")
+                TrialAccount.objects.filter(user=user).update(expires_at=timezone.now())
+                response = client.post(reverse(route, args=[room.pk, "weight"]), {}, **headers)
+                self.assertEqual(response.status_code, 401)
+                self.assertEqual(response.json()["error"]["code"], "trial_expired")
+                self.assertIn("체험 데이터를 삭제했어요", response.json()["error"]["message"])
+                self.assertNotIn("redirect_url", response.json())
+                self.assertNotIn("_auth_user_id", client.session)
+                self.assertFalse(Room.objects.filter(pk=room.pk).exists())
+
+    def test_expired_trial_form_save_reports_deferred_cleanup(self):
+        client, user = self.begin()
+        room = self.rooms(user).get(species="dog")
+        count = room.activities.count()
+        TrialAccount.objects.filter(user=user).update(expires_at=timezone.now())
+        with patch.object(lifecycle, "purge", return_value=False):
+            response = client.post(reverse("record_entry", args=[room.pk, "weight"]), {}, HTTP_X_TAILY_DIALOG="1")
+        self.assertEqual(response.status_code, 401)
+        self.assertIn("삭제를 확인하지 못했어요", response.json()["error"]["message"])
+        self.assertNotIn("_auth_user_id", client.session)
+        self.assertEqual(room.activities.count(), count)
+        self.assertEqual(lifecycle.purge_expired(), 1)
+
     def test_restart_creates_a_new_space(self):
         client, first = self.begin()
         rooms = set(self.rooms(first).values_list("pk", flat=True))

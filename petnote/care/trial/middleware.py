@@ -47,10 +47,16 @@ class TrialMiddleware:
             removed = lifecycle.finish(trial)
             if api:
                 return error(401, "trial_expired", "체험 시간이 끝났어요.")
-            if removed:
-                messages.info(request, "체험 시간이 끝나 체험 데이터를 삭제했어요.")
-            else:
-                messages.warning(request, "체험 시간이 끝났지만 체험 데이터 삭제를 확인하지 못했어요. 자동 정리 때 다시 시도해요.")
+            notice = ("체험 시간이 끝나 체험 데이터를 삭제했어요." if removed else
+                      "체험 시간이 끝났지만 체험 데이터 삭제를 확인하지 못했어요. 자동 정리 때 다시 시도해요.")
+            # An expired form is a rejected write, not a successful redirect to the start page.
+            if request.method == "POST" and (
+                request.headers.get("X-Taily-Dialog") == "1" or
+                (request.headers.get("X-Requested-With") == "fetch" and
+                 request.headers.get("X-Petnote-Response") == "redirect-json")
+            ):
+                return error(401, "trial_expired", notice)
+            messages.add_message(request, messages.INFO if removed else messages.WARNING, notice)
             return redirect("home")
         if name in BLOCKED or (name in BLOCKED_WRITES and request.method not in ("GET", "HEAD")):
             if api:

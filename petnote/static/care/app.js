@@ -92,6 +92,11 @@
       const contentType = response.headers.get("Content-Type") || "";
       if (contentType.includes("application/json")) {
         const result = await response.json();
+        if (response.status === 401 && result.error?.code === "trial_expired" && status) {
+          status.textContent = result.error.message;
+          setBusy(form, false);
+          return;
+        }
         if (!response.ok || result.ok !== true || typeof result.redirect_url !== "string") throw new Error("Unexpected response");
         const destination = new URL(result.redirect_url, location.href);
         if (destination.origin !== location.origin || destination.username || destination.password) throw new Error("Unexpected redirect");
@@ -104,7 +109,7 @@
       const html = await response.text();
       const parsed = new DOMParser().parseFromString(html, "text/html");
       const next = parsed.getElementById("main");
-      if (!next && response.status === 404 && endpoint && status) {
+      if ((!next || form.id === "record-form") && response.status === 404 && endpoint && status) {
         status.textContent = "공간이나 기록을 찾을 수 없어요. 참여 상태를 확인하고 다시 열어 주세요.";
         setBusy(form, false);
         return;

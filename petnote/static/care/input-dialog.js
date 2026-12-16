@@ -94,7 +94,9 @@
       const response=await fetch(node.action||currentURL,{method:'POST',credentials:'same-origin',body:frozenBody,signal:requestController.signal,
         headers:{'X-Taily-Dialog':'1','X-CSRFToken':String(frozenBody.get('csrfmiddlewaretoken')||'')}});
       if (!response.redirected && [401, 403, 404].includes(response.status)) {
-        const reason = response.status === 404
+        const detail = response.status === 401 && response.headers.get('content-type')?.includes('application/json')
+          ? (await response.json()).error : null;
+        const reason = detail?.code === 'trial_expired' ? detail.message : response.status === 404
           ? '공간이나 기록을 찾을 수 없어요. 참여 상태를 확인하고 다시 열어 주세요.'
           : '로그인 상태와 참여 권한을 확인하고 다시 열어 주세요.';
         // A previous attempt may have been committed before access changed.
