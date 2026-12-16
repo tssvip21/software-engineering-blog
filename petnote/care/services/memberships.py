@@ -68,9 +68,11 @@ def get_invitation(token, lock=False, *, allow_exhausted=False):
 
 
 def prepare_guest_join(request):
-    # Two tabs may preview different invitations before either confirmation returns.
-    # Reserve a server-side identity only; it grants no membership or access.
+    # Rotate the anonymous session before issuing the first confirmation form.
+    # This reservation grants no access. Tabs share it, and the browser already
+    # has the new session cookie if the confirmation response never arrives.
     if not request.user.is_authenticated and not guest_identity(request) and "pending_guest_key" not in request.session:
+        request.session.cycle_key()
         request.session["pending_guest_key"] = str(uuid.uuid4())
 
 
@@ -89,7 +91,9 @@ def join_room(request, token, name):
     if not (member and member.active) and not invite.usable:
         raise ValidationError("사용할 수 없는 초대예요. 새 링크를 받아 주세요.")
     if user is None and previous is None:
-        request.session.cycle_key()
+        if not pending:
+            # Clients that confirm directly have not rotated at preview.
+            request.session.cycle_key()
         request.session.pop("pending_guest_key", None)
         request.session["guest_identity"] = str(key)
     if member and member.active:

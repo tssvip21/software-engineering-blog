@@ -417,6 +417,36 @@ class StateTests(CareCase):
         self.assertEqual(self.room.members.count(), before)
         self.assertEqual(Client().get(reverse("join")).status_code, 200)
 
+    def test_guest_join_survives_a_lost_confirmation_response(self):
+        for api in (False, True):
+            with self.subTest(api=api):
+                invite, token = services.create_invitation(self.owner, 1, 2)
+                browser = Client()
+                original = browser.session.session_key
+                cookie = settings.SESSION_COOKIE_NAME
+                page = reverse("today", args=[self.room.pk])
+                preview = reverse("api_v1:join-preview" if api else "join_preview")
+                confirm = reverse("api_v1:join" if api else "join_confirm")
+                options = {"content_type": "application/json"} if api else {}
+                fields = {"token": token, "display_name": "새 보호자", "agree": "on"}
+                self.assertEqual(browser.post(preview, {"token": token}, **options).status_code, 200)
+                self.assertNotIn("guest_identity", browser.session)
+                self.assertEqual(browser.get(page).status_code, 404)
+
+                # Only cookies received before submitting the form reached the browser.
+                retry = Client()
+                retry.cookies[cookie] = browser.cookies[cookie].value
+                expected = 200 if api else 302
+                self.assertEqual(browser.post(confirm, fields, **options).status_code, expected)
+                self.assertEqual(retry.get(page).status_code, 200)
+                self.assertEqual(retry.post(confirm, fields, **options).status_code, expected)
+                invite.refresh_from_db()
+                self.assertEqual(invite.uses, 1)
+                self.assertEqual(retry.session["guest_identity"], browser.session["guest_identity"])
+                previous = Client()
+                previous.cookies[cookie] = original
+                self.assertEqual(previous.get(page).status_code, 404)
+
     def test_two_open_invitation_forms_resolve_to_one_guest(self):
         from django.contrib.auth.models import AnonymousUser
         from django.contrib.sessions.middleware import SessionMiddleware
