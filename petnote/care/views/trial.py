@@ -1,4 +1,6 @@
 """Start and end an anonymous trial; see care.trial.lifecycle for the rules."""
+import uuid
+
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login, logout
@@ -11,6 +13,26 @@ from care import services
 from care.trial import lifecycle
 
 GUEST_SESSION = "guest_identity"
+ATTEMPT_COOKIE = "care_trial_attempt"
+
+
+def entry_token(request):
+    """Give open tabs the same short-lived request ID, never an account credential."""
+    if not settings.TRIAL_ENABLED or request.user.is_authenticated or request.session.get(GUEST_SESSION):
+        return ""
+    try:
+        return str(uuid.UUID(request.COOKIES.get(ATTEMPT_COOKIE, "")))
+    except ValueError:
+        return str(uuid.uuid4())
+
+
+def remember_entry(request, response, token):
+    if token:
+        _no_store(response)
+        if token != request.COOKIES.get(ATTEMPT_COOKIE):
+            response.set_cookie(ATTEMPT_COOKIE, token, max_age=int(lifecycle.REJOIN_WINDOW.total_seconds()),
+                                secure=settings.SESSION_COOKIE_SECURE, httponly=True, samesite="Lax")
+    return response
 
 
 def _no_store(response):
@@ -42,7 +64,9 @@ def start(request):
         return _no_store(redirect("home"))
     login(request, user, backend="django.contrib.auth.backends.ModelBackend")
     request.session.set_expiry(user.trial.expires_at)
-    return _no_store(redirect(spaces))
+    response = _no_store(redirect(spaces))
+    response.delete_cookie(ATTEMPT_COOKIE, samesite="Lax")
+    return response
 
 
 def end(request):

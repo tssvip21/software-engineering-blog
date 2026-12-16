@@ -22,13 +22,16 @@ from care.json_inputs import load_json
 from care.modules import MODULES
 from care.services.organization import browse_context
 from care.views.common import add_form_error, error
+from care.views.trial import entry_token, remember_entry
 from care.services.configuration import config_state
 
 
 @require_safe
 def home(request):
     memberships = services.request_memberships(request)
-    return render(request, "care/cover.html", {"memberships": memberships})
+    token = entry_token(request)
+    response = render(request, "care/cover.html", {"memberships": memberships, "trial_start_token": token})
+    return remember_entry(request, response, token)
 
 
 @require_http_methods(["GET", "POST"])

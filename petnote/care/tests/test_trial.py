@@ -176,6 +176,36 @@ class TrialEntryTests(TrialCase):
         self.assertEqual(TrialAccount.objects.count(), 1)
         self.assertEqual(self.rooms(first).count(), 3)
 
+    def test_form_reuses_a_pending_start_when_the_redirect_never_arrives(self):
+        from care.views.trial import ATTEMPT_COOKIE
+
+        original = Client()
+        home = original.get(reverse("home"))
+        pending = home.cookies[ATTEMPT_COOKIE]
+        self.assertEqual(int(pending["max-age"]), 600)
+        self.assertTrue(pending["httponly"])
+        self.assertEqual(pending["samesite"], "Lax")
+        self.assertContains(home, f'name="token" value="{pending.value}"')
+        retry = Client()
+        for name in (ATTEMPT_COOKIE, settings.CSRF_COOKIE_NAME):
+            retry.cookies[name] = original.cookies[name].value
+        first = original.post(reverse("trial_start"), {"token": pending.value})
+        self.assertEqual(int(first.cookies[ATTEMPT_COOKIE]["max-age"]), 0)
+        second_form = retry.get(reverse("home"))
+        self.assertNotIn(ATTEMPT_COOKIE, second_form.cookies)
+        self.assertContains(second_form, f'name="token" value="{pending.value}"')
+        retry.post(reverse("trial_start"), {"token": pending.value})
+        self.assertEqual(original.session["_auth_user_id"], retry.session["_auth_user_id"])
+        self.assertEqual(TrialAccount.objects.count(), 1)
+        self.assertNotIn(ATTEMPT_COOKIE, retry.get(reverse("home")).cookies)
+
+    def test_disabled_trials_and_signed_in_accounts_do_not_get_a_pending_start(self):
+        from care.views.trial import ATTEMPT_COOKIE
+
+        with override_settings(TRIAL_ENABLED=False):
+            self.assertNotIn(ATTEMPT_COOKIE, Client().get(reverse("home")).cookies)
+        self.assertNotIn(ATTEMPT_COOKIE, self.client.get(reverse("home")).cookies)
+
     def test_the_same_token_from_another_browser_starts_its_own_trial(self):
         token = str(uuid.uuid4())
         _, first = self.begin(Client(), token)

@@ -100,8 +100,6 @@
         button.disabled = false; button.removeAttribute("aria-busy");
         if (button.dataset.label) button.textContent = button.dataset.label;
       }
-      const field = form.querySelector("input[name=token]");
-      if (field) field.value = "";
     });
   });
 })();
