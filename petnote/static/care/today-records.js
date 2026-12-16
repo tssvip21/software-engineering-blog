@@ -25,10 +25,14 @@
     const response = await fetch(url, {credentials: 'same-origin', cache: 'no-store', ...options,
       headers: {Accept: 'application/json', ...(options.headers || {})}});
     const body = await response.json().catch(() => null);
-    if (!response.ok || !body || !('data' in body)) throw new Error(body?.error?.message || '기록을 불러오지 못했어요.');
+    if (!response.ok || !body || !('data' in body)) {
+      const error = new Error(body?.error?.message || '기록을 불러오지 못했어요.');
+      error.code = body?.error?.code;
+      throw error;
+    }
     return {data: body.data, zone: response.headers.get('X-Petnote-Zone')};
   }
-  async function load(key) {
+  async function load(key, canRetry = true) {
     const board = root(), panel = panelFor(key);
     if (!board || !panel || panel.hidden) return;
     pending.get(panel)?.abort();
@@ -60,7 +64,12 @@
         query.set('cursor', page.next_cursor);
       }
     } catch (error) {
-      if (panel.isConnected && !controller.signal.aborted) message(panel, error.message);
+      if (!panel.isConnected || controller.signal.aborted) return;
+      // Discard old pages and retry one read, never a delete.
+      if (canRetry && records.length && ['invalid_cursor', 'list_changed'].includes(error.code)) {
+        return load(key, false);
+      }
+      message(panel, error.message);
       return;
     } finally {
       if (pending.get(panel) === controller) pending.delete(panel);

@@ -336,12 +336,16 @@ def check_today_pages(browser, root, cookie, passed):
     today = board.get_attribute("data-today")
     endpoint = board.get_attribute("data-records-api")
     pages = []
+    stale_replies = []
 
     def respond(route):
         query = parse_qs(urlsplit(route.request.url).query)
         assert query["module"] == ["meal"] and query["start"] == query["end"] == ["today"]
         cursor = query.get("cursor", [None])[0]
         pages.append(cursor)
+        if cursor and stale_replies:
+            status, code = stale_replies.pop(0)
+            return route.fulfill(status=status, json={"error": {"code": code, "message": "오늘 기록을 다시 열어 주세요."}})
         indices = range(100, 0, -1) if cursor is None else [0]
         records = [{"id": str(i), "summary": f"식사 {i}",
                     "occurred_at": f"{today}T00:00:00" + (f".{i:06d}" if i else "") + "+09:00"} for i in indices]
@@ -352,6 +356,28 @@ def check_today_pages(browser, root, cookie, passed):
     rows = page.locator("[data-today-log-panel=meal] .today-log-text")
     expect(rows).to_have_count(101)
     assert rows.all_text_contents() == [f"식사 {i}" for i in range(101)]
+    assert pages == [None, "older"]
+    toggle = page.locator("[data-today-log=meal]")
+    panel = page.locator("[data-today-log-panel=meal]")
+    for conflict in ((400, "invalid_cursor"), (409, "list_changed")):
+        pages.clear()
+        stale_replies.append(conflict)
+        toggle.click()
+        toggle.click()
+        expect(rows).to_have_count(101)
+        assert pages == [None, "older", None, "older"]
+        assert rows.all_text_contents() == [f"식사 {i}" for i in range(101)]
+
+    pages.clear()
+    stale_replies.extend([(400, "invalid_cursor"), (409, "list_changed")])
+    toggle.click()
+    toggle.click()
+    expect(panel).to_contain_text("다시 열어")
+    assert rows.count() == 0 and pages == [None, "older", None, "older"]
+    pages.clear()
+    toggle.click()
+    toggle.click()
+    expect(rows).to_have_count(101)
     assert pages == [None, "older"]
     page.close()
     passed("오늘 기록 카드에서 두 페이지를 시간순으로 표시")
