@@ -50,7 +50,7 @@ class RecordDateTimeField(forms.DateTimeField):
 
 
 class PetClassificationForm(forms.ModelForm):
-    """Registration and profile changes use the same breed and frame rules."""
+    """Shared pet identity and classification rules for registration and profile edits."""
     breed_key = forms.ChoiceField(label="품종 (선택)", required=False)
     # The enhanced form identifies a fresh manual choice after changing species.
     size_species = forms.CharField(widget=forms.HiddenInput, required=False)
@@ -66,6 +66,17 @@ class PetClassificationForm(forms.ModelForm):
     @cached_property
     def breed_catalog(self):
         return picker_data()
+
+    def clean_name(self):
+        value = self.cleaned_data["name"].strip()
+        if not value:
+            raise ValidationError("이름을 입력해 주세요.")
+        return value
+    def clean_birth_date(self):
+        value = self.cleaned_data.get("birth_date")
+        if value and value > timezone.localdate():
+            raise ValidationError("생일은 미래 날짜일 수 없어요.")
+        return value
 
     def clean(self):
         data = super().clean()
@@ -122,16 +133,6 @@ class RoomForm(PetClassificationForm):
             self.fields["version"].initial = self.instance.settings_version
         if member and member.role != "owner":
             self.fields.pop("guest_sensitive", None)
-    def clean_name(self):
-        value = self.cleaned_data["name"].strip()
-        if not value:
-            raise ValidationError("이름을 입력해 주세요.")
-        return value
-    def clean_birth_date(self):
-        value = self.cleaned_data.get("birth_date")
-        if value and value > timezone.localdate():
-            raise ValidationError("생일은 미래 날짜일 수 없어요.")
-        return value
     def clean(self):
         data = super().clean()
         try:

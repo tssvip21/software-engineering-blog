@@ -5,7 +5,6 @@ from zoneinfo import ZoneInfo
 from django import forms
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from django.utils import timezone
 
 from care import services
 from care.forms import TIMEZONES, DateInput, PetClassificationForm
@@ -40,15 +39,7 @@ class PetProfileForm(PetClassificationForm):
         if self.read_only:
             for field in self.fields.values():field.disabled=True
 
-    def clean_name(self):
-        name=self.cleaned_data['name'].strip()
-        if not name:raise ValidationError('이름을 입력해 주세요.')
-        return name
 
-    def clean_birth_date(self):
-        day=self.cleaned_data.get('birth_date')
-        if day and day>timezone.localdate():raise ValidationError('생일은 미래 날짜일 수 없어요.')
-        return day
 
 
 class SpacePreferencesForm(forms.Form):
