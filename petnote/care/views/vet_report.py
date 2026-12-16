@@ -14,7 +14,7 @@ from care import services
 from care.inventory.supplies import visible_records
 from care.models import Activity
 from care.modules import MODULES, SENSITIVE_KEYS, payload_display
-from care.reporting.comparisons import signed
+from care.modules import signed_stat_text as signed
 from care.reporting.display_values import duration, plain
 from care.reporting.history import possible_older_interval
 from care.reporting.integrated import actual_time, source

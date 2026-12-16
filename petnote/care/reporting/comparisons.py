@@ -14,7 +14,7 @@ from django.utils import timezone
 
 from ..breeds import reference_for
 from ..models import Activity
-from ..modules import MODULES, SELECTABLE_MODULES, compact, stat_text
+from ..modules import MODULES, SELECTABLE_MODULES, compact, signed_stat_text as signed, stat_text
 from ..services import local_date, visible_modules
 from .stats import get_statistics
 from .observations import walk_distance_km
@@ -80,10 +80,6 @@ incomplete, independently of whether its duration was measured.
         else:
             incomplete.append(day)
     return values, incomplete
-
-
-def signed(value):
-    return ("+" if value > 0 else "−" if value < 0 else "") + stat_text(abs(value))
 
 
 def change(old, current):

@@ -23,7 +23,7 @@ from .. import breeds, services
 from . import periods
 from ..breeds import reference_for
 from ..models import Activity
-from ..modules import MODULES, SELECTABLE_MODULES, compact, stat_text
+from ..modules import MODULES, SELECTABLE_MODULES, compact, signed_stat_text as signed, stat_text
 from .comparisons import reference_geometry
 from .stats import bounds, union_seconds
 from .observations import completed_interval, measured_water_ml, value, walk_distance_km
@@ -59,10 +59,6 @@ def body_condition_score(row):
 
 def text(number):
     return stat_text(number) if number is not None else '—'
-
-
-def signed(number):
-    return ('+' if number>0 else '−' if number<0 else '')+stat_text(abs(number))
 
 
 def differences(before,recent,mode='relative'):

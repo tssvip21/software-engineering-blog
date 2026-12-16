@@ -192,6 +192,11 @@ def stat_text(value):
     return format(d, "f").rstrip("0").rstrip(".") if d % 1 else str(int(d))
 
 
+def signed_stat_text(value):
+    """Format a statistic difference using the standard magnitude display."""
+    return ("+" if value > 0 else "−" if value < 0 else "") + stat_text(abs(value))
+
+
 def _legacy_payload_display(module, payload, *, status=None):
     rows = []
     supply = payload.get("_supply") or {}

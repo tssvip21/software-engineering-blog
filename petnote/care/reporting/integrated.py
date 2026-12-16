@@ -20,7 +20,7 @@ from django.utils import timezone
 from care import services
 from care.inventory.supplies import filter_rows
 from care.models import Activity
-from care.modules import MODULES, SELECTABLE_MODULES, compact, stat_text
+from care.modules import MODULES, SELECTABLE_MODULES, compact, signed_stat_text as signed, stat_text
 from care.services.schedule import logical_module
 
 from .observations import completed_interval, food_group, measured_water_ml
@@ -62,10 +62,6 @@ def direction(before, recent):
     if before is None or recent is None:
         return "insufficient"
     return "increase" if recent > before else "decrease" if recent < before else "unchanged"
-
-
-def signed(n):
-    return ("+" if n > 0 else "−" if n < 0 else "") + stat_text(abs(n))
 
 
 def unique(items):
