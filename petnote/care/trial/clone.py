@@ -11,9 +11,8 @@ import uuid
 from datetime import date, datetime, timedelta
 from functools import lru_cache
 
-from django.db import models, transaction
-from django.db.models import F, OuterRef, Subquery
-from django.db.models.functions import Coalesce
+from django.db import connection, models, transaction
+from django.db.models import OuterRef, Subquery
 from django.utils import timezone
 
 from care.models import Activity, ActivityRevision, Membership, Room, RoutineRun
@@ -56,6 +55,7 @@ def fixture():
     return data["base_day"], data["owner_user"], by_label
 
 
+@lru_cache(maxsize=None)
 def _copied_ids(model):
     return [field for field in model._meta.concrete_fields if isinstance(field, models.UUIDField)
             and (field.primary_key or field.name in ("guest_key", "client_key"))]
@@ -66,7 +66,10 @@ class _Copier:
         self.shift, self.ids = shift, ids
 
     def text(self, value):
-        value = UUID.sub(lambda match: self.ids.get(match.group(0), match.group(0)), value)
+        if len(value) < 10:
+            return value
+        if len(value) >= 36:
+            value = UUID.sub(lambda match: self.ids.get(match.group(0), match.group(0)), value)
         if DAY.fullmatch(value):
             return (date.fromisoformat(value) + self.shift).isoformat()
         if MOMENT.fullmatch(value):
@@ -87,8 +90,8 @@ class _Copier:
             return None
         if isinstance(field, models.JSONField):
             return self.json(value)
-        if isinstance(value, str):
-            value = UUID.sub(lambda match: self.ids.get(match.group(0), match.group(0)), value)
+        if isinstance(value, str) and len(value) >= 36:
+            value = self.ids.get(value) or UUID.sub(lambda match: self.ids.get(match.group(0), match.group(0)), value)
         value = field.to_python(value)
         if (model._meta.model_name, field.name) in FIXED_DATES:
             return value
@@ -97,9 +100,33 @@ class _Copier:
         return value
 
 
+@lru_cache(maxsize=None)
 def _auto_stamped(model):
     return [field for field in model._meta.concrete_fields
             if isinstance(field, models.DateField) and (field.auto_now or field.auto_now_add)]
+
+
+def _insert_activities(rows):
+    """Insert the shifted timestamps directly, including on SQLite and PostgreSQL.
+
+    bulk_create stamps auto_now fields at insertion, requiring a second write
+    for every record. Only model metadata goes into this statement; values use
+    Django's field adapters and bound parameters, inside the caller's transaction.
+    """
+    if not rows:
+        return
+    fields = Activity._meta.concrete_fields
+    quote = connection.ops.quote_name
+    table = quote(Activity._meta.db_table)
+    columns = ", ".join(quote(field.column) for field in fields)
+    group = "(" + ", ".join(["%s"] * len(fields)) + ")"
+    batch = min(BATCH, connection.ops.bulk_batch_size(fields, rows))
+    with connection.cursor() as cursor:
+        for i in range(0, len(rows), batch):
+            block = rows[i:i + batch]
+            values = [field.get_db_prep_save(row[field.attname], connection) for row in block for field in fields]
+            placeholders = ", ".join([group] * len(block))
+            cursor.execute(f"INSERT INTO {table} ({columns}) VALUES {placeholders}", values)
 
 
 @transaction.atomic
@@ -120,11 +147,12 @@ def copy_into(user, owner_name, now=None):
     created, skipped, stamps = {}, set(), []
     for model in MODELS:
         objects = []
+        copy_fields = [field for field in model._meta.concrete_fields
+                       if not (field.primary_key and not isinstance(field, models.UUIDField))
+                       and not (model is Activity and field.name in ("created_at", "updated_at", "client_key"))]
         for row in tables[model._meta.label_lower]:
             values = {}
-            for field in model._meta.concrete_fields:
-                if field.primary_key and not isinstance(field, models.UUIDField):
-                    continue
+            for field in copy_fields:
                 value = row[field.attname]
                 if field.attname in ("owner_id", "user_id") and value == template_owner:
                     value = user.pk
@@ -136,19 +164,26 @@ def copy_into(user, owner_name, now=None):
                     values["guest_key"] = uuid.uuid4()
             if model is Activity:
                 values["client_key"] = uuid.uuid4()
-            if model is Activity:
                 late = values["ended_at"] or values["occurred_at"]
                 if values["status"] != "planned" and late > cutoff:
                     skipped.add(values["id"])
                     continue
+                # Completed entries follow the activity; plans predate the visit.
+                entered = cutoff - timedelta(days=1) if values["status"] == "planned" else late + timedelta(minutes=2)
+                values["created_at"] = values["updated_at"] = entered
+                objects.append(values)
+                continue
             if model is RoutineRun and values["activity_id"] in skipped:
                 continue
             obj = model(**values)
             objects.append(obj)
             fields = _auto_stamped(model)
-            if fields and model is not Activity:
+            if fields:
                 stamps.append((model, obj, {field.attname: values[field.attname] for field in fields}))
-        model.objects.bulk_create(objects, batch_size=BATCH)
+        if model is Activity:
+            _insert_activities(objects)
+        else:
+            model.objects.bulk_create(objects, batch_size=BATCH)
         created[model] = objects
     # bulk_create stamps auto_now fields with the current time; restore the copied history.
     for model in {model for model, _, _ in stamps}:
@@ -157,15 +192,12 @@ def copy_into(user, owner_name, now=None):
             for name, value in values.items():
                 setattr(obj, name, value)
         model.objects.bulk_update([obj for obj, _ in rows], list(rows[0][1]), batch_size=BATCH)
-    room_ids = [room.pk for room in created[Room]]
-    # Entered a moment after each activity ended; planned visits were entered a day earlier.
-    entered = Coalesce(F("ended_at"), F("occurred_at")) + timedelta(minutes=2)
-    Activity.objects.filter(room_id__in=room_ids).exclude(status="planned").update(created_at=entered, updated_at=entered)
-    Activity.objects.filter(room_id__in=room_ids, status="planned").update(created_at=cutoff - timedelta(days=1), updated_at=cutoff - timedelta(days=1))
     if COPY_CREATION_REVISIONS:
+        room_ids = [room.pk for room in created[Room]]
+        activities = (Activity(**row) for row in created[Activity])
         ActivityRevision.objects.bulk_create(
             [ActivityRevision(activity=activity, actor_id=activity.author_id, before={}, after=activity_snapshot(activity), reason="기록 생성")
-             for activity in created[Activity]], batch_size=BATCH)
+             for activity in activities], batch_size=BATCH)
         ActivityRevision.objects.filter(activity__room_id__in=room_ids).update(
             created_at=Subquery(Activity.objects.filter(pk=OuterRef("activity_id")).values("created_at")[:1]))
     return created[Room]

@@ -101,6 +101,25 @@ class TrialDataTests(TrialCase):
         rooms2 = clone.copy_into(user2, "Guest-000003", now=evening)
         self.assertTrue(RoutineRun.objects.filter(item__routine__room__in=rooms2, date=day, activity__isnull=False).exists())
 
+    def test_copied_records_keep_their_history_without_an_extra_timestamp_write(self):
+        now = timezone.localtime().replace(hour=21, minute=30, second=0, microsecond=0)
+        user = get_user_model().objects.create_user(username="trial_timestamps")
+        rooms = clone.copy_into(user, "Guest-000004", now=now)
+        rows = Activity.objects.filter(room__in=rooms)
+        self.assertTrue(rows.filter(status="planned").exists())
+        self.assertTrue(rows.exclude(status="planned").exists())
+        for row in rows:
+            entered = (now - timedelta(days=1, minutes=3) if row.status == "planned"
+                       else (row.ended_at or row.occurred_at) + timedelta(minutes=2))
+            self.assertEqual((row.created_at, row.updated_at), (entered, entered))
+
+    def test_failed_history_copy_rolls_back_the_trial(self):
+        before = (Room.objects.count(), Activity.objects.count(), TrialAccount.objects.count())
+        with patch.object(clone, "_insert_activities", side_effect=RuntimeError("copy interrupted")):
+            with self.assertRaises(RuntimeError):
+                lifecycle.start(uuid.uuid4().hex)
+        self.assertEqual((Room.objects.count(), Activity.objects.count(), TrialAccount.objects.count()), before)
+
     def test_committed_template_matches_what_the_code_builds_now(self):
         base, _, tables = clone.fixture()
         fresh = template.build(base_day=template.base_day({"base_day": base}))
