@@ -2,6 +2,7 @@
 import uuid
 from urllib.parse import parse_qs, urlsplit
 from datetime import datetime, timedelta, timezone as datetime_timezone
+from decimal import Decimal
 from unittest.mock import patch
 
 from django.test import Client, override_settings
@@ -161,9 +162,21 @@ class WorkspaceApiTests(CareCase):
         self.assertIn(record["id"], [r["id"] for r in ongoing])
         action = {"token": str(uuid.uuid4()), "operation": "finish", "activity_id": record["id"], "version": record["version"],
                   "fields": {"minutes": 5}}
-        response = post(self.client, url("action", self.room.pk), action)
+        activity = Activity.objects.get(pk=record["id"])
+        # Timer duration comes from the clock, not the requested minute count.
+        with patch.object(timezone, "now", return_value=activity.occurred_at + timedelta(milliseconds=10)):
+            early = post(self.client, url("action", self.room.pk), action)
+        self.assertEqual(early.status_code, 422, early.content)
+        activity.refresh_from_db()
+        self.assertEqual((activity.status, activity.version), ("active", record["version"]))
+        finished = activity.occurred_at + timedelta(minutes=5)
+        with patch.object(timezone, "now", return_value=finished):
+            response = post(self.client, url("action", self.room.pk), action)
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(response.json()["data"]["status"], "done")
+        activity.refresh_from_db()
+        self.assertEqual(activity.ended_at, finished)
+        self.assertEqual(Decimal(activity.payload["minutes"]), 5)
 
     def test_invite_issue_receipt_redacts_secret_and_last_seat_can_be_retried(self):
         route = url("invitations", self.room.pk)
