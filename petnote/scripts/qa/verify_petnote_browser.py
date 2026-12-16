@@ -462,6 +462,23 @@ def check_sharing(browser, page, root, saved, passed):
     go(guest, root + "members/")
     expect(guest.locator(".member-list")).to_contain_text("함께 돌보는 사람")
     passed("참여자 이름이 구성원 목록에 반영")
+    own_profile = guest.locator(".member-list-name7:has(.meta)").first
+    own_url = own_profile.get_attribute("href")
+    own_profile.click()
+    panel = guest.locator("dialog[open] .member-detail7")
+    expect(panel.locator("[name=name]")).to_have_value("함께 돌보는 사람")
+    with guest.expect_response(lambda r: r.request.method == "POST") as saved_profile:
+        panel.get_by_role("button", name="설정 저장", exact=True).click()
+    assert saved_profile.value.status == 200 and saved_profile.value.url == BASE + own_url
+    expect(panel.locator(".member-status7")).to_contain_text("저장했어요")
+    panel.locator(".member-danger7 summary").click()
+    with guest.expect_event("dialog") as confirmation:
+        guest.once("dialog", lambda dialog: dialog.dismiss())
+        panel.get_by_role("button", name="공간 나가기", exact=True).click()
+    assert confirmation.value.type == "confirm"
+    expect(panel).to_be_visible()
+    guest.keyboard.press("Escape")
+    passed("구성원 창에서 내 설정 저장과 나가기 취소")
     go(guest, saved["water"])
     expect(guest.locator(".record-note")).to_contain_text("확인 메모 water")
     passed("공동 보호자가 일상 기록 조회")

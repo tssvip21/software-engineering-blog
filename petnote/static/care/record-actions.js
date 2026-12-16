@@ -339,16 +339,36 @@
     }
   });
   document.addEventListener('submit',async e=>{
+    if (e.defaultPrevented) return;
     const memberForm=e.target.closest('[data-member-form7]');
     if(memberForm&&memberDialog?.open){
       e.preventDefault();if(memberForm.dataset.saving==='1')return;memberForm.dataset.saving='1';const submitter=e.submitter;
       const data=new FormData(memberForm);if(submitter?.name)data.set(submitter.name,submitter.value);
       const buttons=[...memberForm.querySelectorAll('button')];buttons.forEach(b=>b.disabled=true);
-      try{const response=await fetch(memberForm.action,{method:'POST',credentials:'same-origin',body:data,headers:{'X-CSRFToken':csrf(),'X-Taily-Panel':'1'}});if(response.status>=500||response.status===403)throw new Error('설정을 저장하지 못했어요. 다시 시도해 주세요.');const html=await response.text();memberDialog.querySelector('[data-member-content7]').innerHTML=html;if(response.ok){memberDialog.dataset.initial=memberFormState()||'';delete memberDialog.dataset.dirty;announce('설정을 저장했어요.');await refreshSurface();const heading=memberDialog.querySelector('#member-panel-title7');if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});}}}
+      try {
+        // A field named "action" masks the form's action property.
+        const url = memberForm.getAttribute('action');
+        const response = await fetch(url, {
+          method:'POST', credentials:'same-origin', body:data,
+          headers:{'X-CSRFToken':csrf(),'X-Taily-Panel':'1'}
+        });
+        if (response.redirected || (!response.ok && response.status !== 422)) {
+          throw new Error('설정을 저장하지 못했어요. 구성원 목록을 새로고침한 뒤 다시 시도해 주세요.');
+        }
+        const html = await response.text();
+        memberDialog.querySelector('[data-member-content7]').innerHTML = html;
+        if (response.ok) {
+          memberDialog.dataset.initial = memberFormState() || '';
+          delete memberDialog.dataset.dirty;
+          announce('설정을 저장했어요.');
+          await refreshSurface();
+          const heading = memberDialog.querySelector('#member-panel-title7');
+          if (heading) { heading.tabIndex = -1; heading.focus({preventScroll:true}); }
+        }
+      }
       catch(err){announce(err.message,{error:true});buttons.forEach(b=>b.disabled=false);delete memberForm.dataset.saving;}
       return;
     }
-    if (e.defaultPrevented) return;
     const form=e.target.closest('[data-safe-submit7]') || (e.target.querySelector('input[name="request_token"]') ? e.target : null);
     if(form){
       if(form.dataset.saving==='1'){e.preventDefault();return;}
