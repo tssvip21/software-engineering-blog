@@ -196,7 +196,13 @@ def food_energy(row,*,consumed=False):
 def build_measurements(room,rows,enabled,p,now):
     tz=ZoneInfo(room.timezone);lower,upper=bounds(room,p.previous_start,p.end)
     root=reverse('records',args=[room.pk]);result=[]
-    selected=[a for a in rows if lower<=a.occurred_at<upper and (not a.ended_at or a.ended_at<upper)]
+    # The activity detail and its evidence are keyed by start date. A finished
+    # walk must not disappear when viewed as the last day of the current period.
+    # eligible() already excludes sessions that have not finished as of now.
+    selected = [
+        a for a in rows if lower <= a.occurred_at < upper
+        and (a.module in ('walk', 'play', 'training') or not a.ended_at or a.ended_at < upper)
+    ]
     by_module=defaultdict(list)
     for row in selected:by_module[logical_module(row.module)].append(row)
     def add(defn,data):

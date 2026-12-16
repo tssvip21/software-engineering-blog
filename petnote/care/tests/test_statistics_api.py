@@ -147,6 +147,28 @@ class StatisticsApiTests(RollingPeriods, CareCase):
         self.assertIsNone(after["recent_change"]["three_day_direction"])
         self.assertEqual(after["period"]["measurement_days"], 1)
 
+    def test_completed_activity_stays_on_start_day_in_either_comparison_period(self):
+        next_day = self.end + timedelta(days=1)
+        midnight = datetime.combine(next_day, time.min, ZoneInfo(self.room.timezone))
+        for module, extra in (("walk", 0), ("play", 20), ("training", 5)):
+            with self.subTest(module=module):
+                duration = 60 + extra
+                payload = {"minutes": duration}
+                if module == "walk":
+                    payload.update(distance="1.5", distance_unit="km")
+                row = self.create(module, self.end, payload, hour=23,
+                                  ended_at=midnight + timedelta(minutes=extra))
+                first = self.stats(module, start=self.end, end=self.end).json()["data"]
+                second = self.stats(module, start=next_day, end=next_day).json()["data"]
+                self.assertEqual((first["primary"]["value"], first["count"], second["count"]),
+                                 (duration, 1, 0))
+                previous = {m["key"]: m["previous"] for m in second["comparisons"]}
+                for metric in first["comparisons"]:
+                    current = metric["current"]
+                    self.assertEqual(current, previous[metric["key"]])
+                    self.assertEqual(current["evidence_ids"], [str(row.pk)])
+                    self.assertEqual(current["value"], 1.5 if metric["key"] == "walk_distance" else duration)
+
     def test_walk_distance_omits_partial_gps_and_unknown_units_in_each_reader(self):
         confirmed = self.create("walk", self.end, {"minutes": "12", "distance": 1250, "distance_unit": "m"})
         partial = self.create("walk", self.end, {"minutes": "5", "distance": 9, "distance_unit": "km", "_gps": {"complete": False}})
