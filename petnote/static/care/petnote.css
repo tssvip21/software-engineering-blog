@@ -892,6 +892,7 @@ body.public-shell{background:var(--page)}
   .input-dialog-footer .form-actions{flex-wrap:wrap}
   .module-comparison7,.bcs7{grid-template-columns:minmax(0,1fr)}
   dialog{width:100vw;max-width:100vw;max-height:92dvh;margin:auto 0 0;border-radius:var(--r-dialog) var(--r-dialog) 0 0}
+  .module-library{width:100vw}
   .member-dialog7{border-radius:var(--r-dialog) var(--r-dialog) 0 0;height:auto;max-height:92dvh}
 }
 @media (prefers-reduced-motion:reduce){
