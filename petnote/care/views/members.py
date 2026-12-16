@@ -54,6 +54,9 @@ def invitation_revoke(request, room_id, invite_id):
 
 @require_GET
 def join_entry(request):
+    # Share an unprivileged session before either tab submits a preview.
+    # A late preview response must not replace an already confirmed session.
+    prepare_guest_join(request)
     return render(request, "care/join_entry.html", {"title": "공간 참여", "autofocus_join": True})
 
 

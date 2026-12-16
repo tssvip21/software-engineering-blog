@@ -466,6 +466,28 @@ class StateTests(CareCase):
         invite.refresh_from_db()
         self.assertEqual(invite.uses, 1)
 
+    def test_late_invitation_preview_keeps_earlier_confirmation(self):
+        invite, token = services.create_invitation(self.owner, 1, 1)
+        page = reverse("today", args=[self.room.pk])
+        client = Client()
+        self.assertEqual(client.get(reverse("join")).status_code, 200)
+        other_tab = Client()
+        other_tab.cookies.update(client.cookies)
+        delayed = other_tab.post(reverse("join_preview"), {"token": token})
+        self.assertEqual(delayed.status_code, 200)
+        self.assertEqual(client.post(reverse("join_preview"), {"token": token}).status_code, 200)
+        self.assertEqual(client.get(page).status_code, 404)
+
+        fields = {"token": token, "display_name": "새 보호자", "agree": "on"}
+        self.assertEqual(client.post(reverse("join_confirm"), fields).status_code, 302)
+        self.assertEqual(client.get(page).status_code, 200)
+        # The first tab's response is delivered only after the second tab joined.
+        client.cookies.update(delayed.cookies)
+        self.assertEqual(client.get(page).status_code, 200)
+        self.assertEqual(client.post(reverse("join_confirm"), fields).status_code, 302)
+        invite.refresh_from_db()
+        self.assertEqual(invite.uses, 1)
+
     def test_two_open_invitation_forms_resolve_to_one_guest(self):
         from django.contrib.auth.models import AnonymousUser
         from django.contrib.sessions.middleware import SessionMiddleware
