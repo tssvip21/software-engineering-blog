@@ -33,7 +33,7 @@ class DeploymentSourceTests(TestCase):
         layouts = {
             "cover.html": ("cover-a.css", "trial.js"),
             "layout_desktop.html": (
-                "app.js", "trial.js", "taily.js", "module-editor.js", "record-actions.js",
+                "petnote.css", "app.js", "trial.js", "taily.js", "module-editor.js", "record-actions.js",
                 "today-records.js", "input-dialog.js", "workspace.js",
             ),
             "statistics/vet_print.html": ("app.js", "vet-report.js"),

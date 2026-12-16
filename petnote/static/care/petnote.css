@@ -597,7 +597,9 @@ body.public-shell{background:var(--page)}
 .catalog-item{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:0.75rem;padding:0.75rem 0.875rem;border:1px solid var(--line);border-radius:0.75rem}
 .catalog-item h3{font-size:0.9062rem;font-weight:700}
 .catalog-item .meta{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.library-footer{position:sticky;bottom:0;display:flex;align-items:center;justify-content:space-between;gap:0.75rem;padding:0.875rem 1.75rem;background:var(--surface);border-top:1px solid var(--line-soft);font-size:0.8125rem;color:var(--ink-3)}
+.library-footer{position:sticky;bottom:0;display:flex;flex-wrap:wrap;align-items:center;gap:min(0.75rem,3vw);padding:0.75rem min(1.75rem,6vw);background:var(--surface);border-top:1px solid var(--line-soft);font-size:0.8125rem;color:var(--ink-3)}
+.library-footer [data-library-status]{flex:1 1 7rem;min-width:0}
+.library-footer [data-library-close]{margin-inline-start:auto}
 
 /* ── 기능 한 개 화면 ──────────────────────────────── */
 .module-input7 .flow-actions{max-width:35rem;padding:1.125rem 1.25rem;border:1px solid var(--line);border-radius:var(--r-panel);background:var(--surface)}
@@ -857,7 +859,17 @@ body.public-shell{background:var(--page)}
   .board-filter-row{align-items:stretch}
   .module-search-line,.module-search-line input{width:100%!important}
   .module-card-grid{grid-template-columns:minmax(0,1fr)}
-  .catalog-items{grid-template-columns:minmax(0,1fr)}
+  .module-catalog{padding-inline:min(1.75rem,6vw)}
+  .catalog-items,.chosen-modules{grid-template-columns:minmax(0,1fr)}
+  .catalog-item{padding-inline:min(0.875rem,3vw);gap:min(0.75rem,3vw)}
+  .editor-card{display:flex;flex-wrap:wrap;gap:min(0.875rem,3vw);padding-inline:min(1rem,4vw)}
+  .editor-card-tools{flex-wrap:wrap;min-width:0}
+  .chosen-label{flex:1 1 6rem}
+  .order-fields label{max-width:100%;min-width:0}
+  .order-fields select{width:100%;min-width:0}
+  .editor-preview{grid-template-columns:minmax(0,1fr);padding-inline:min(1.25rem,5vw)}
+  .editor-preview>.button,.order-fields>.button{height:auto;min-height:2.375rem;padding-block:0.5rem;white-space:normal;text-align:center}
+  .layout-preview>*{overflow-wrap:anywhere}
   .detail-list>div{grid-template-columns:6.875rem minmax(0,1fr)}
   .record-line,.record-table-head{grid-template-columns:3.25rem minmax(0,1fr) auto;row-gap:2px}
   .record-line>strong{grid-column:2;grid-row:1}
