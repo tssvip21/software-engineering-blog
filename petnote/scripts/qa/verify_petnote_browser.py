@@ -373,6 +373,8 @@ def check_today_pages(browser, root, cookie, passed):
         indices = range(100, 0, -1) if cursor is None else [0]
         records = [{"id": str(i), "summary": f"식사 {i}",
                     "occurred_at": f"{today}T00:00:00" + (f".{i:06d}" if i else "") + "+09:00"} for i in indices]
+        if cursor is None:
+            records[0].update(can_edit=True, version=1, url=endpoint + "100/")
         route.fulfill(json={"data": {"records": records, "next_cursor": "older" if cursor is None else None}})
 
     page.route(BASE + endpoint + "?**", respond)
@@ -403,8 +405,22 @@ def check_today_pages(browser, root, cookie, passed):
     toggle.click()
     expect(rows).to_have_count(101)
     assert pages == [None, "older"]
-    page.close()
     passed("오늘 기록 카드에서 두 페이지를 시간순으로 표시")
+
+    page.route(BASE + endpoint + "100/cancel/", lambda route: route.fulfill(status=200, json={"data": {}}))
+    page.once("dialog", lambda prompt: prompt.accept())
+    panel.locator("[data-today-log-delete]").click()
+    expect(page.locator("#flow-toast7")).to_contain_text("삭제 결과를 확인하지 못했어요")
+    expect(rows).to_have_count(101)
+    page.route(BASE + endpoint + "?**", lambda route: route.abort("internetdisconnected"), times=1)
+    toggle.click()
+    toggle.click()
+    expect(panel).to_contain_text("다시 열어")
+    toggle.click()
+    toggle.click()
+    expect(rows).to_have_count(101)
+    page.close()
+    passed("오늘 기록 삭제 응답 확인과 연결 복구 후 재조회")
 
 
 def create_records(page, root, modules, passed):

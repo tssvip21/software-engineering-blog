@@ -21,12 +21,21 @@
     p.textContent = text;
     panel.append(p);
   }
+  const uncertainDelete = '삭제 결과를 확인하지 못했어요. 오늘 기록을 다시 열어 확인해 주세요.';
   async function request(url, options = {}) {
-    const response = await fetch(url, {credentials: 'same-origin', cache: 'no-store', ...options,
-      headers: {Accept: 'application/json', ...(options.headers || {})}});
-    const body = await response.json().catch(() => null);
-    if (!response.ok || !body || !('data' in body)) {
-      const error = new Error(body?.error?.message || '기록을 불러오지 못했어요.');
+    const fallback = options.method === 'POST' ? uncertainDelete :
+      '오늘 기록을 불러오지 못했어요. 연결을 확인하고 목록을 다시 열어 주세요.';
+    let response, body;
+    try {
+      response = await fetch(url, {credentials: 'same-origin', cache: 'no-store', ...options,
+        headers: {Accept: 'application/json', ...(options.headers || {})}});
+      body = await response.json();
+    } catch {
+      throw new Error(fallback);
+    }
+    if (!response.ok || !body || typeof body !== 'object' || !('data' in body)) {
+      const reason = response.status >= 400 && response.status < 500 && body?.error?.message;
+      const error = new Error(reason || fallback);
       error.code = body?.error?.code;
       throw error;
     }
@@ -97,6 +106,7 @@
         remove.className = 'today-log-delete';
         remove.textContent = '삭제';
         remove.dataset.todayLogDelete = record.url;
+        remove.dataset.recordId = String(record.id);
         remove.dataset.version = String(record.version);
         remove.dataset.label = `${time.textContent} ${text.textContent}`;
         remove.setAttribute('aria-label', `${time.textContent} ${text.textContent} 기록 삭제`);
@@ -124,15 +134,24 @@
     if (!confirm(`${button.dataset.label} 기록을 삭제할까요?`)) return;
     const key = button.closest('[data-today-log-panel]')?.dataset.todayLogPanel;
     button.disabled = true;
+    let deleted = false;
     try {
-      await request(button.dataset.todayLogDelete + 'cancel/', {method: 'POST',
+      const version = Number(button.dataset.version);
+      const {data} = await request(button.dataset.todayLogDelete + 'cancel/', {method: 'POST',
         headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf()},
-        body: JSON.stringify({request_token: crypto.randomUUID(), version: Number(button.dataset.version), reason: '오늘 기록 목록에서 삭제'})});
+        body: JSON.stringify({request_token: crypto.randomUUID(), version, reason: '오늘 기록 목록에서 삭제'})});
+      const record = data?.record;
+      if (record?.cancelled !== true || record.id !== button.dataset.recordId ||
+          record.url !== button.dataset.todayLogDelete || record.version !== version + 1) {
+        throw new Error(uncertainDelete);
+      }
+      deleted = true;
       window.TailyUI?.announce('기록을 삭제했어요.');
       if (window.TailyUI?.refresh) await window.TailyUI.refresh(); else if (key) load(key);
     } catch (error) {
-      button.disabled = false;
-      window.TailyUI?.announce(error.message, {error: true});
+      button.disabled = deleted;
+      const text = deleted ? '기록은 삭제했지만 화면을 새로 불러오지 못했어요. 새로고침해 주세요.' : error.message;
+      window.TailyUI?.announce(text, {error: true});
       if (key) load(key);
     }
   }
