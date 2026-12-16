@@ -431,6 +431,18 @@ def gps_gaps(browser, passed):
         expect(manual.locator("[data-distance7]")).to_have_value("1.5")
         manual.evaluate('node => {node.querySelector("input").value=""; document.dispatchEvent(new Event("taily:refresh"));}')
         expect(manual.locator("[data-distance7]")).to_have_value("1.5")
+        page.evaluate('''() => {
+          document.body.insertAdjacentHTML('beforeend',
+            '<select id="room-switch" data-navigate><option selected value="a">A</option><option value="b">B</option></select>');
+        }''')
+        menu = page.locator("#room-switch")
+        page.once("dialog", lambda dialog: dialog.dismiss())
+        menu.select_option("b")
+        expect(menu).to_have_value("a")
+        expect(manual.locator("[data-distance7]")).to_have_value("1.5")
+        page.once("dialog", lambda dialog: dialog.accept())
+        menu.select_option("b")
+        expect(menu).to_have_value("b")
         passed("산책 GPS 중단·오류·화면 숨김 구간 제외 및 직접 입력한 거리 유지")
     finally:
         page.close()

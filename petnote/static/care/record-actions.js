@@ -204,6 +204,40 @@
   // The session key already includes the current membership. Store numeric
   // progress only, never a position or a live geolocation subscription.
   const manualDistances = new Map();
+  // Switching memberships clears this tab's old drafts. Give the walker a
+  // chance to finish first, including on a page without a running timer.
+  function hasWalkDistance() {
+    if ([...document.querySelectorAll('[data-distance7]')].some(input => input.value !== '')) return true;
+    try {
+      return Object.keys(sessionStorage).some(key => {
+        if (!key.startsWith(storagePrefix)) return false;
+        const draft = key.slice(storagePrefix.length);
+        if (draft.startsWith('walk-km:')) return Boolean(stored(draft));
+        if (!draft.startsWith('gps:')) return false;
+        const manual = stored('walk-km:' + draft.slice(4));
+        return manual === null && stored(draft)?.samples >= 2;
+      });
+    } catch (_) { return false; }
+  }
+  function cancelPetSwitch(destination) {
+    const current = document.querySelector('#room-switch option[selected]')?.value;
+    return destination && destination !== current && hasWalkDistance() &&
+      !window.confirm('반려동물을 바꾸면 저장하지 않은 산책 거리가 지워져요. 그래도 전환할까요?');
+  }
+  document.addEventListener('change', event => {
+    const menu = event.target;
+    if (!menu.matches('#room-switch[data-navigate]') || !cancelPetSwitch(menu.value)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    menu.value = menu.querySelector('option[selected]')?.value || '';
+  }, true);
+  document.addEventListener('click', event => {
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    const link = event.target.closest('.navigation-spaces a.navigation-link');
+    if (!link || link.target === '_blank' || !cancelPetSwitch(link.getAttribute('href'))) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }, true);
   function gpsState(scope, saved) {
     return {
       metres: saved?.metres || 0, samples: saved?.samples || 0,
