@@ -416,8 +416,8 @@ class RecordForm(forms.Form):
             if occurred and ended and ended >= occurred:
                 duration = Decimal(str((ended.astimezone(utc_timezone.utc) - occurred.astimezone(utc_timezone.utc)).total_seconds())) / Decimal(60)
                 data["minutes"] = duration.quantize(Decimal("0.001"))
-                if duration <= 0 or duration > 1440:
-                    self.add_error("ended_at", "한 번의 산책 시간은 0분 초과, 24시간 이내로 입력해 주세요.")
+                if data["minutes"] <= 0 or duration > 1440:
+                    self.add_error("ended_at", "활동 시간이 너무 짧거나 24시간을 넘어요. 시작과 종료 시각을 확인해 주세요.")
             if not self.quick and (not data.get("minutes") or data["minutes"] <= 0):
                 self.add_error("minutes", "완료한 활동의 시간 또는 종료 시각을 입력해 주세요.")
         if key in ("walk", "play", "training") and status == "active":

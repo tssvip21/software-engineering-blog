@@ -49,6 +49,21 @@ class RecordApiTests(CareCase):
         edited = self.data(self.post(created['url'], change))['record']
         self.assertEqual(edited['note'], '수면 메모')
 
+    def test_completed_time_stays_positive_after_rounding(self):
+        create = self.url('records')
+        for module in ('walk', 'play', 'training'):
+            with self.subTest(module=module):
+                body = self.new(module, occurred_at='2024-02-29T23:59:59.970000+09:00',
+                                ended_at='2024-03-01T00:00:00+09:00')
+                body['mode'] = 'simple'
+                self.assertEqual(self.post(create, body).status_code, 422)
+                self.assertFalse(Activity.objects.filter(room=self.room, module=module).exists())
+                body['fields']['ended_at'] = '2024-03-01T00:00:00.030000+09:00'
+                record = self.data(self.post(create, body), 201)['record']
+                change = {'request_token': str(uuid.uuid4()), 'version': 1, 'fields': {'note': '활동 수정'}}
+                edited = self.data(self.post(record['url'], change))['record']
+                self.assertEqual(edited['note'], '활동 수정')
+
     def test_all_eighteen_create_read_update_history_cancel(self):
         for module in SELECTABLE_MODULES:
             with self.subTest(module=module):
