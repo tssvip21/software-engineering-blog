@@ -164,9 +164,13 @@ def statistics(request,room_id,module):
 @require_http_methods(['GET','POST'])
 def entry(request,room_id,module):
     room,member=services.get_room(request,room_id)
-    try:services.require_module(member,module,adding=True)
+    disabled = None
+    try:
+        services.require_module(member, module, adding=True)
     except ValidationError as exc:
-        return render(request,'care/error.html',{'title':'사용하지 않는 기능이에요','detail':' '.join(exc.messages)},status=409)
+        if request.method != "POST" or not request.POST or module in RETIRED_MODULES:
+            return render(request,'care/error.html',{'title':'사용하지 않는 기능이에요','detail':' '.join(exc.messages)},status=409)
+        disabled = " ".join(exc.messages)
     if module in RETIRED_MODULES:return redirect('record_entry',room_id=room.pk,module=RETIRED_MODULES[module])
     initial={'client_key':str(uuid.uuid4()),'occurred_at':timezone.localtime(),'status':'done'}
     preset=None
@@ -219,7 +223,10 @@ def entry(request,room_id,module):
     if module in record_actions.TIMERS:
         form.fields['status'].choices=[('done','완료'),('active','진행 중')]
     status=200
-    if request.method=='POST' and form.is_valid():
+    if disabled:
+        form.add_error(None, disabled + " 다시 켠 후에 이 입력창에서 저장해 주세요.")
+        status = 409
+    elif request.method=='POST' and form.is_valid():
         try:
             if preset:
                 record,created=save_preset_entry(member,module,form,preset)

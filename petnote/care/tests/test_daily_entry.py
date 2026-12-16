@@ -162,6 +162,40 @@ class DailyEntryTests(CareCase):
         self.assertEqual(row.revisions.count(), 3)
         self.assertEqual(Activity.objects.filter(room=self.room, module="water").count(), 1)
 
+    def test_disabled_item_preserves_pending_draft_and_allows_retry_when_reenabled(self):
+        setting = self.room.module_settings.filter(key="weight")
+        for route in ("record_entry", "record_new"):
+            for dialog in (False, True):
+                with self.subTest(route=route, dialog=dialog):
+                    url = reverse(route, args=[self.room.pk, "weight"])
+                    headers = {"HTTP_X_TAILY_DIALOG": "1"} if dialog else {}
+                    data = record_data("weight", note="작성 중인 내용")
+                    setting.update(enabled=False)
+                    self.assertEqual(self.client.get(url).status_code, 409)
+                    blocked = self.client.post(url, data, **headers)
+                    self.assertContains(blocked, "다시 켠 후", status_code=409)
+                    if dialog:
+                        self.assertEqual(blocked["X-Taily-Fragment"], "input-form")
+                    for key in ("weight", "client_key", "note"):
+                        self.assertEqual(blocked.context["form"][key].value(), data[key])
+                    rows = Activity.objects.filter(room=self.room, client_key=data["client_key"])
+                    self.assertFalse(rows.exists())
+                    setting.update(enabled=True)
+                    retry = self.client.post(url, data, **headers)
+                    self.assertEqual(retry.status_code, 200 if dialog else 302)
+                    self.assertEqual(rows.get().note, data["note"])
+
+    def test_disabled_item_does_not_override_record_visibility(self):
+        self.room.guest_sensitive = False
+        self.room.save(update_fields=["guest_sensitive"])
+        self.room.module_settings.filter(key="medication").update(enabled=False)
+        client = self.client_for(self.guest)
+        for route in ("record_entry", "record_new"):
+            url = reverse(route, args=[self.room.pk, "medication"])
+            response = client.post(url, record_data("medication"), HTTP_X_TAILY_DIALOG="1")
+            self.assertEqual(response.status_code, 403)
+            self.assertNotIn("X-Taily-Fragment", response)
+
     def test_form_replay_after_cancellation_shows_the_current_state(self):
         for route, headers in (("record_entry", {"HTTP_X_TAILY_DIALOG": "1"}),
                                ("record_new", {"HTTP_X_TAILY_DIALOG": "1"}),
