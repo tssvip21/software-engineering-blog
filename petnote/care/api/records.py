@@ -13,7 +13,7 @@ from django.utils.text import Truncator
 from care import services
 from care.forms import CancelForm
 from care.inventory.supplies import can_see_private, hidden_stock_names, record_visible, revision_visible, visible_records
-from care.models import ActionReceipt, Activity
+from care.models import ActionReceipt, Activity, Room
 from care.modules import MODULES, payload_display, record_input_payload
 from care.presentation.records import record_card, routine_reference
 from care.reporting.stats import bounds
@@ -97,6 +97,8 @@ def cursor(scope, request, fields, *, row=None):
             raise ValueError()
         return values
     except (ValueError, signing.BadSignature, TypeError):
+        if request.GET.get('start') == request.GET.get('end') == 'today':
+            raise ApiProblem(400, 'invalid_cursor', '목록이 바뀌었거나 주소가 맞지 않아요. 오늘 기록을 다시 열어 주세요.') from None
         raise ApiProblem(400, 'invalid_cursor', '이 목록의 다음 페이지 주소를 다시 확인해 주세요.') from None
 
 
@@ -168,6 +170,11 @@ def filtered_records(request, member, *, navigation=False):
 def list_data(request, member):
     limit = record_schema.page_number(request.GET.get('limit', 30), maximum=100)
     query, selected, hidden, scope = filtered_records(request, member)
+    today = request.GET.get('start') == request.GET.get('end') == 'today'
+    if today:
+        # The card combines pages. Moving an older item ahead of the cursor
+        # would otherwise omit it from both pages without a duplicate to detect.
+        scope.append(member.room.revision)
     fields = ('occurred_at', 'created_at', 'pk')
     after = cursor(scope, request, fields)
     if after:
@@ -191,6 +198,10 @@ def list_data(request, member):
         'records': [record_data(member, row, hidden=hidden, versions=versions) for row in rows[:limit]],
         'next_cursor': cursor(scope, request, fields, row=rows[limit - 1]) if len(rows) > limit else None,
     })
+    if today and after:
+        # Also catch a concurrent change after loading the membership.
+        if not Room.objects.filter(pk=member.room_id, revision=member.room.revision).exists():
+            raise ApiProblem(409, 'list_changed', '조회 중에 목록이 바뀌었어요. 오늘 기록을 다시 열어 주세요.')
     response['X-Petnote-Zone'] = member.room.timezone
     return response
 

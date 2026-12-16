@@ -11,6 +11,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from care import services
+from care.api.records import older_than
 from care.demo_fixtures import record_data
 from care.models import ActionReceipt, Activity, ActivityRevision, AuditEvent, Product
 from care.modules import SELECTABLE_MODULES
@@ -134,6 +135,36 @@ class RecordApiTests(CareCase):
         fresh = self.client.get(url, params)
         self.assertEqual(fresh['X-Petnote-Zone'], 'UTC')
         self.assertEqual(len(self.data(fresh)['records']), 1)
+
+    def test_today_pages_reject_changes_between_reads_and_allow_reopening(self):
+        for value in ('4', '5'):
+            self.make('weight', weight=value)
+        url = self.url('records')
+        params = {'module': 'weight', 'start': 'today', 'end': 'today', 'limit': 1}
+        page = self.data(self.client.get(url, params))
+        self.assertIsNotNone(page['next_cursor'])
+        self.make('weight', weight='6')
+        stale = self.client.get(url, {**params, 'cursor': page['next_cursor']})
+        self.assertEqual(stale.status_code, 400)
+        self.assertIn('다시 열어', stale.json()['error']['message'])
+        fresh = self.data(self.client.get(url, {**params, 'limit': 100}))
+        self.assertEqual(len(fresh['records']), 3)
+
+    def test_today_continuation_checks_changes_during_the_read(self):
+        for value in ('4', '5'):
+            self.make('weight', weight=value)
+        url = self.url('records')
+        params = {'module': 'weight', 'start': 'today', 'end': 'today', 'limit': 1}
+        page = self.data(self.client.get(url, params))
+
+        def change_after_cursor_check(*args):
+            self.make('weight', weight='6')
+            return older_than(*args)
+
+        with patch('care.api.records.older_than', side_effect=change_after_cursor_check):
+            changed = self.client.get(url, {**params, 'cursor': page['next_cursor']})
+        self.assertEqual(changed.status_code, 409)
+        self.assertIn('다시 열어', changed.json()['error']['message'])
 
     def test_today_follows_the_room_clock_and_pages_do_not_cross_midnight(self):
         url = self.url('records')
