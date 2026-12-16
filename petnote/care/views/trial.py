@@ -1,6 +1,4 @@
 """Start and end an anonymous trial; see care.trial.lifecycle for the rules."""
-import logging
-
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login, logout
@@ -12,7 +10,6 @@ from django.views.decorators.http import require_POST
 from care import services
 from care.trial import lifecycle
 
-logger = logging.getLogger(__name__)
 GUEST_SESSION = "guest_identity"
 
 
@@ -56,11 +53,9 @@ def end(request):
         # Without script the confirmation is a page instead of a dialog.
         return _no_store(render(request, "care/trial_end.html", {"title": "체험 종료", "trial_account": trial}))
     logout(request)
-    try:
-        lifecycle.purge(trial)
-    except Exception:
-        # The expiry cleanup removes it later; the session is already closed.
-        logger.exception("Ending a trial could not remove its data")
-    lifecycle.purge_expired(limit=2)
-    messages.info(request, "체험을 종료하고 체험 데이터를 삭제했어요.")
+    if lifecycle.finish(trial):
+        messages.info(request, "체험을 종료하고 체험 데이터를 삭제했어요.")
+        lifecycle.purge_expired(limit=2)
+    else:
+        messages.warning(request, "체험을 종료했지만 체험 데이터 삭제를 확인하지 못했어요. 자동 정리 때 다시 시도해요.")
     return _no_store(redirect("home"))

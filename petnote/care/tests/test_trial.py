@@ -329,6 +329,44 @@ class TrialEndAndExpiryTests(TrialCase):
         # The old room addresses are gone after going back.
         self.assertEqual(client.get(reverse("today", args=[self.rooms(other).first().pk])).status_code, 404)
 
+    def test_cleanup_problem_closes_access_without_claiming_the_data_was_deleted(self):
+        _, other = self.begin()
+        for expired in (False, True):
+            for problem in ({"return_value": False}, {"side_effect": RuntimeError("cleanup interrupted")}):
+                with self.subTest(expired=expired, problem=next(iter(problem))):
+                    client, user = self.begin()
+                    trial = user.trial
+                    if expired:
+                        TrialAccount.objects.filter(user=user).update(expires_at=timezone.now() - timedelta(seconds=1))
+                    with patch.object(lifecycle, "purge", **problem):
+                        if expired:
+                            response = client.get(reverse("today", args=[self.rooms(user).first().pk]), follow=True)
+                        else:
+                            response = client.post(reverse("trial_end"), {"confirm": "1"}, follow=True)
+                    self.assertContains(response, "삭제를 확인하지 못했어요")
+                    self.assertNotContains(response, "데이터를 삭제했어요")
+                    self.assertNotIn("_auth_user_id", client.session)
+                    self.assertEqual(self.rooms(user).count(), 3)
+                    trial.refresh_from_db()
+                    self.assertTrue(lifecycle.expired(trial))
+                    with self.assertRaises(lifecycle.TrialUnavailable):
+                        lifecycle.start(trial.request_key)
+                    self.assertEqual(lifecycle.purge_expired(), 1)
+                    self.assertFalse(self.rooms(user).exists())
+                    self.assertEqual(self.rooms(other).count(), 3)
+                    self.assertTrue(Room.objects.filter(pk=self.room.pk).exists())
+
+    def test_expired_api_session_stays_unauthenticated_when_cleanup_is_deferred(self):
+        client, user = self.begin()
+        TrialAccount.objects.filter(user=user).update(expires_at=timezone.now() - timedelta(seconds=1))
+        with patch.object(lifecycle, "purge", return_value=False):
+            response = client.get(reverse("api_v1:session"))
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.json()["error"]["code"], "trial_expired")
+        self.assertNotIn("_auth_user_id", client.session)
+        self.assertTrue(self.rooms(user).exists())
+        self.assertEqual(lifecycle.purge_expired(), 1)
+
     def test_restart_creates_a_new_space(self):
         client, first = self.begin()
         rooms = set(self.rooms(first).values_list("pk", flat=True))

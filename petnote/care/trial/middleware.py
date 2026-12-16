@@ -1,6 +1,4 @@
 """Keep trial accounts inside their own rooms and close them when they expire."""
-import logging
-
 from django.contrib import messages
 from django.contrib.auth import logout
 from django.shortcuts import redirect
@@ -8,8 +6,6 @@ from django.urls import reverse
 
 from care.api.common import error
 from care.trial import lifecycle
-
-logger = logging.getLogger(__name__)
 
 # Sharing, account and data-transfer features; everything else stays inside the trial's own rooms.
 BLOCKED = frozenset({
@@ -48,13 +44,13 @@ class TrialMiddleware:
         api = name.startswith("api_v1:")
         if lifecycle.expired(trial):
             logout(request)
-            try:
-                lifecycle.purge(trial)
-            except Exception:
-                logger.exception("Expired trial could not be removed on access")
+            removed = lifecycle.finish(trial)
             if api:
                 return error(401, "trial_expired", "체험 시간이 끝났어요.")
-            messages.info(request, "체험 시간이 끝나 체험 데이터를 삭제했어요.")
+            if removed:
+                messages.info(request, "체험 시간이 끝나 체험 데이터를 삭제했어요.")
+            else:
+                messages.warning(request, "체험 시간이 끝났지만 체험 데이터 삭제를 확인하지 못했어요. 자동 정리 때 다시 시도해요.")
             return redirect("home")
         if name in BLOCKED or (name in BLOCKED_WRITES and request.method not in ("GET", "HEAD")):
             if api:

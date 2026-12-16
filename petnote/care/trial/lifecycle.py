@@ -15,7 +15,7 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.db import IntegrityError, connection, transaction
+from django.db import DatabaseError, IntegrityError, connection, transaction
 from django.utils import timezone
 
 from care.models import (
@@ -153,6 +153,24 @@ def purge(trial):
         # The TrialAccount row goes with the user.
         get_user_model().objects.filter(pk=user.pk).delete()
     return True
+
+
+def finish(trial):
+    """End access even if the initial attempt to remove the trial fails."""
+    try:
+        if purge(trial):
+            return True
+    except Exception:
+        logger.exception("Could not remove trial data on exit")
+    # A visitor can end a trial long before its original expiry. Keep the
+    # existing ownership checks on retry, and never extend an expired trial.
+    now = timezone.now()
+    if not expired(trial, now):
+        try:
+            TrialAccount.objects.filter(pk=trial.pk, expires_at__gt=now).update(expires_at=now)
+        except DatabaseError:
+            logger.exception("Could not advance trial expiry for deferred cleanup")
+    return False
 
 
 def purge_expired(limit=20, now=None):
