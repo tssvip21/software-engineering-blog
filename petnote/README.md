@@ -45,7 +45,7 @@ Python 3.13 개발 환경과 브라우저 설치 방법은 [개발·실행·백�
 | `deploy/docker/`, `deploy/vercel/`, `deploy/backup/`, `compose*.yaml` | 실행 환경별 배포와 백업·복원 |
 | `scripts/`, `scripts/qa/`, `scripts/tests/` | 실행·백업·자동 검사와 도구 회귀 테스트 |
 | `docs/`, `docs/history/` | 현재 사용 안내와 과거 설계 기록 |
-| `blog/` | 기존 개발 과정 초안과 블로그 연결 자료 |
+| `blog/` | 블로그 게시글 링크와 첨부 이미지 |
 
 [문서 안내](docs/README.md) · [기능과 코드 구조](docs/27_프로젝트_딕셔너리.md) · [자동 검사와 CI](docs/testing.md) · [정리·보완 결과](docs/maintenance.md) · [워크플로](../.github/workflows/petnote-ci.yml)
 

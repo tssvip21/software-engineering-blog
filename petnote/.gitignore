@@ -28,3 +28,5 @@ test-results/
 # Course originals are retained locally.
 /학기프로젝트_안내.pdf
 /docs/수업자료/*.pdf
+/blog/drafts/
+/docs/history/05_개발계획.md
