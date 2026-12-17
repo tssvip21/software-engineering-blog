@@ -1,5 +1,6 @@
 """Connected workspace panels, separate settings and a unified supplies entry point."""
 
+from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import OperationalError
@@ -14,6 +15,7 @@ from care.json_inputs import load_json
 from care.modules import MODULES
 from care.presentation import forms as ui_forms
 from care.services import organization
+from care.trial.lifecycle import trial_of
 from care.services.profiles import (
     PetProfileForm,
     SpacePreferencesForm,
@@ -57,6 +59,7 @@ def preferences(request,room_id):
         except ValidationError as exc:form.add_error(None,' '.join(exc.messages));status=409 if isinstance(exc,services.Conflict) else 422
         except OperationalError:form.add_error(None,'지금은 저장할 수 없어요. 다시 시도해 주세요.');status=503
     return settings_response(request,form,{'title':'일반 설정','active_tab':'preferences','preferences_form':True,
+        'allow_account_management':request.user.is_authenticated and not settings.PUBLIC_DEMO and not trial_of(request.user),
         'submit_label':'설정 저장','back_url':reverse('today',args=[room.pk])},status)
 
 

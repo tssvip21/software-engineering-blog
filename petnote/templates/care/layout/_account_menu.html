@@ -2,6 +2,7 @@
   <div class="pn-account-who"><strong>{% if member %}{{ member.display_name }}{% else %}{{ user.first_name|default:'내 계정' }}{% endif %}</strong>{% if trial_account %}<span>체험용 계정 · 24시간 후 자동 삭제</span>{% elif user.is_authenticated and user.email %}<span>{{ user.email }}</span>{% elif member and not user.is_authenticated %}<span>계정 없이 참여 중</span>{% endif %}</div>
   <nav aria-label="계정 메뉴">
     {% if room %}<a href="{% url 'members' room.id %}">구성원 관리</a><a href="{% url 'room_settings' room.id %}">반려동물 관리</a><a href="{% url 'preferences' room.id %}">설정</a>{% else %}<a href="{% url 'home' %}">반려동물 관리</a>{% endif %}
+    {% if user.is_authenticated and not trial_account and not public_demo %}<a href="{% url 'account_manage' %}">계정과 공간 관리</a>{% endif %}
   </nav>
   {% if user.is_authenticated or member %}{% include 'care/layout/_sign_out.html' with button_class='pn-account-logout' %}{% endif %}
 </div>

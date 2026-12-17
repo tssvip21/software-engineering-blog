@@ -223,6 +223,18 @@ class NavigationTests(CareCase):
         response = self.client.get(reverse("records", args=[self.room.pk]), HTTP_USER_AGENT="Desktop")
         self.assertTemplateUsed(response, "care/layout_mobile.html")
 
+    def test_owner_space_management_from_settings(self):
+        url = reverse("space_management", args=[self.room.pk])
+        prefs = reverse("preferences", args=[self.room.pk])
+        for layout in ("desktop", "mobile"):
+            page = self.client.get(prefs, {"layout": layout}, HTTP_X_TAILY_DIALOG="1")
+            self.assertContains(page, f'href="{url}"')
+            self.assertContains(self.client.get(url), "영구 삭제")
+        for member in (self.admin, self.guest):
+            client = self.client_for(member)
+            self.assertNotContains(client.get(prefs, HTTP_X_TAILY_DIALOG="1"), url)
+            self.assertEqual(client.get(url).status_code, 403)
+
     def test_guests_reach_shared_navigation_without_gaining_edit_rights(self):
         guest = self.client_for(self.guest)
         for name, scope in (("navigation", "global"), ("members", "manage"),
