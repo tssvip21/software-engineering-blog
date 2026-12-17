@@ -221,7 +221,12 @@ class StatisticsIntegrationTests(RollingPeriods, CareCase):
         self.assertEqual(result['latest_weight']['value'],Decimal(9))
         self.assertEqual(result['latest_weight']['ids'],[str(today.pk)])
         self.assertEqual(result['comparison_end'],services.local_date(self.room)-timedelta(days=1))
-        response=self.client.get(reverse('overview',args=[self.room.pk]))
+        url = reverse('overview', args=[self.room.pk])
+        live = self.client.get(url).context['report']['integrated']['cards'][0]
+        self.assertEqual(live['value'], '9')
+        self.assertIn(str(today.pk), live['evidence_ids'])
+        historical = {'end': result['comparison_end'].isoformat()}
+        response = self.client.get(url, historical)
         for text in ['최근 통계','체중 변화','항목별 상세','+0.4','+5%','평균','기록 보기']:
             self.assertContains(response,text)
         self.assertNotContains(response,'최근 변화')
@@ -229,7 +234,7 @@ class StatisticsIntegrationTests(RollingPeriods, CareCase):
         self.assertEqual(card['value'],'8.4')
         self.assertNotIn(str(today.pk),card['evidence_ids'])
         for legacy in ('2', '3', '4', '5', '6', 'gallery'):
-            shown = self.client.get(reverse('overview', args=[self.room.pk]), {'design': legacy})
+            shown = self.client.get(url, {**historical, 'design': legacy})
             self.assertContains(shown, 'data-layout="A"', count=1)
             self.assertContains(shown, 'data-board-design=', count=1)
             self.assertEqual(shown.context['report']['integrated']['cards'][0]['evidence_ids'], card['evidence_ids'])

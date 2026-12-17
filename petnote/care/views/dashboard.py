@@ -1,6 +1,6 @@
 """Purpose-specific views for phase7; all mutations reuse room-scoped services."""
 import uuid
-from datetime import date, timedelta
+from datetime import date
 from urllib.parse import urlencode
 
 from django import forms
@@ -88,11 +88,12 @@ def today(request, room_id):
 @require_GET
 def overview(request,room_id):
     room,member=services.get_room(request,room_id)
-    end = None
+    today_date = services.local_date(room)
+    end = today_date
     if request.GET.get('end'):
         try:
             end = date.fromisoformat(request.GET['end'])
-            if end.year < 1970 or end > services.local_date(room):
+            if end.year < 1970 or end > today_date:
                 raise ValueError()
         except (ValueError, TypeError):
             return render(request,'care/components/error.html',{'title':'기간을 확인해 주세요','detail':'종료일은 오늘까지의 날짜를 연-월-일 형식으로 입력해 주세요.'},status=400)
@@ -102,7 +103,6 @@ def overview(request,room_id):
         return JsonResponse({'integrated':report['integrated'],'period':{'start':report['start'],'end':report['end']},
                              'revision':report['integrated']['coverage']['room_revision']})
     from care.reporting import periods as calendar_periods
-    today_date = services.local_date(member.room)
     from care.reporting.daily_grid import recent_days
     report['daily_grid'] = recent_days(member, report['end'])
     report['periods'] = [{'days': n, 'label': calendar_periods.period(n, report['end'], today_date).current_name,
@@ -118,7 +118,7 @@ def module_page(request,room_id,module):
     room,member=services.get_room(request,room_id);services.require_module(member,module)
     cards,records=board_data(member,module=module);canonical=schedule.logical_module(module)
     card=next((c for c in cards if c['spec'].key==canonical),None)
-    report=module_reports.build_report(member,request.GET.get('days',7),module=canonical,card_only=True)
+    report=module_reports.build_report(member,request.GET.get('days',7),end=services.local_date(room),module=canonical,card_only=True)
     current=next((c for c in report['module_cards'] if c['key']==canonical),None)
     from django.core.paginator import Paginator
     query=Activity.objects.filter(room=room,module__in=[k for k in services.visible_modules(member) if schedule.logical_module(k)==canonical]).select_related('author','performer').order_by('-occurred_at','-created_at','-id')
@@ -138,18 +138,19 @@ def module_page(request,room_id,module):
 def statistics(request,room_id,module):
     room,member=services.get_room(request,room_id);services.require_module(member,module)
     from care.reporting import periods as calendar_periods
-    today_date=services.local_date(room);end=today_date-timedelta(days=1)
+    today_date = services.local_date(room)
+    end = today_date
     choices=[calendar_periods.period(n,end,today_date) for n,_ in calendar_periods.CHOICES]
     initial={'start':choices[0].start,'end':end}
     submitted={'start':request.GET.get('start'),'end':request.GET.get('end')} if 'start' in request.GET or 'end' in request.GET else None
     form=StatsFilterForm(submitted,initial=initial);chosen=initial if submitted is None else form.cleaned_data if form.is_valid() else {}
     stats=get_statistics(room,module,chosen['start'],chosen['end'],member=member) if chosen else None
-    candidates = [calendar_periods.period(n, chosen['end'], today_date) for n, _ in calendar_periods.CHOICES] if chosen and chosen['end'] < today_date else []
+    candidates = [calendar_periods.period(n, chosen['end'], today_date) for n, _ in calendar_periods.CHOICES] if chosen and chosen['end'] <= today_date else []
     matching = [p.mode for p in candidates if chosen['start'] == p.start and chosen['end'] == p.end]
     asked = {"7": 7, "30": 30, "90": 90}.get(request.GET.get('mode'))
     # Historical links retain their chosen calendar range and comparison mode.
     mode = asked if asked in matching else (matching[0] if matching else None)
-    report=module_reports.build_report(member,mode,end=chosen.get('end'),module=module,card_only=True) if mode and chosen['end']<today_date else None
+    report=module_reports.build_report(member,mode,end=chosen.get('end'),module=module,card_only=True) if mode else None
     card=next((c for c in report['module_cards'] if c['key']==schedule.logical_module(module)),None) if report else None
     custom_weight = None
     if chosen and module == 'weight' and report is None:
@@ -346,7 +347,7 @@ def evidence(request,room_id):
     from datetime import date
     room,member=services.get_room(request,room_id)
     try:
-        until=date.fromisoformat(request.GET['end']) if request.GET.get('end') else None
+        until=date.fromisoformat(request.GET['end']) if request.GET.get('end') else services.local_date(room)
         if until and (until.year<1970 or until>services.local_date(room)):
             raise ValueError()
     except ValueError:

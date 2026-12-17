@@ -130,7 +130,7 @@ class CompleteModuleRecordsTests(CareCase):
             self.assertEqual(actual, cards)
         data = self.client.get(url, {'format':'json'}).json()
         self.assertEqual(len(data['integrated']['cards']),5)
-        self.assertEqual(data['period']['end'], (today-timedelta(days=1)).isoformat())
+        self.assertEqual(data['period']['end'], today.isoformat())
 
 
 def module_roundtrip(module):

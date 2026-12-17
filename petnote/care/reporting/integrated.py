@@ -124,7 +124,10 @@ class Context:
         self.rows = rows
         self.local_dates = {id(row): row.occurred_at.astimezone(self.tz).date() for row in rows}
         self.actual = [a for a in rows if source(a) == "observed"]
-        self.window = [a for a in rows if self.in_periods(self.day(a))]
+        cutoff = periods.previous_cutoff(window, now.astimezone(self.tz))
+        compared = periods.comparison_rows(rows, cutoff)
+        self.window = [a for a in compared if self.in_periods(self.day(a))]
+        self.comparison_actual = self.actual if cutoff is None else [a for a in compared if source(a) == "observed"]
         self.actual_window = [a for a in self.window if source(a) == "observed"]
         self.by_id = {str(a.pk): a for a in rows}
         self.root = reverse("records", args=[self.room.pk])
@@ -389,14 +392,14 @@ def quantitative_facts(ctx):
                       "g", food_rows, lambda a, c=consumed: mass_amount(a, consumed=c),
                       family="food_total", modules={a.module for a in food_rows}, advice=src == "observed")
     activity_lower, rest_lower = interval_cutoffs(ctx.lower)
-    activity = [a for a in ctx.actual if a.module in ACTIVITY and activity_lower <= a.occurred_at < ctx.upper]
+    activity = [a for a in ctx.comparison_actual if a.module in ACTIVITY and activity_lower <= a.occurred_at < ctx.upper]
     if activity:
         interval_fact(ctx, activity, "activity_total", "총 활동 시간")
         for module in ACTIVITY:
             selected = [a for a in activity if a.module == module]
             if selected:
                 interval_fact(ctx, selected, module + "_time", MODULES[module].name)
-    rest = [a for a in ctx.actual if a.module == "sleep" and a.payload.get("_entry_kind") != "schedule"
+    rest = [a for a in ctx.comparison_actual if a.module == "sleep" and a.payload.get("_entry_kind") != "schedule"
             and rest_lower <= a.occurred_at < ctx.upper]
     if rest:
         interval_fact(ctx, rest, "rest_time", "수면·휴식 시간", family="rest")

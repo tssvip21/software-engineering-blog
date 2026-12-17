@@ -92,6 +92,23 @@ def custom(start, end):
                   "선택한 기간", "그 전 같은 기간", "")
 
 
+def previous_cutoff(window, local_now):
+    """Match a live calendar comparison to the room's local time of day."""
+    if not window.mode or window.end != local_now.date() or window.previous_length < window.length:
+        return None
+    return local_now.replace(year=window.previous_end.year, month=window.previous_end.month,
+                             day=window.previous_end.day)
+
+
+def comparison_rows(rows, cutoff):
+    """Keep full history for charts and balances, limit only the comparison."""
+    if cutoff is None:
+        return rows
+    next_day = (cutoff + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    return [row for row in rows if row.occurred_at >= next_day or
+            (row.occurred_at <= cutoff and (not row.ended_at or row.ended_at <= cutoff))]
+
+
 def from_report(report):
     """Previous bounds stored on a report, falling back to the old equal-length rule."""
     start, end = report["start"], report["end"]

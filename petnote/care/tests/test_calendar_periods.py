@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 from django.test import SimpleTestCase
 from django.urls import reverse
 
+from care.demo_fixtures import record_data
 from care.models import Activity
 from care.reporting import periods
 from care.reporting.module_reports import build_report
@@ -147,6 +148,43 @@ class CalendarReportTests(CareCase):
         response = self.client.get(reverse("overview", args=[self.room.pk]), {"days": 7, "end": self.END})
         self.assertContains(response, 'aria-current="page">이번 주</a>', count=1)
         self.assertContains(response, "지난 주와 비교")
+
+
+class LiveOverviewTests(CareCase):
+    def test_edit_today_is_visible_once_to_both_members(self):
+        today = date(2026, 12, 17)
+        with patch("django.utils.timezone.now", return_value=datetime.combine(today, time(12), TZ)):
+            row = self.make("meal", occurred_at=f"{today}T08:00", quantity="50")
+            url = reverse("overview", args=[self.room.pk])
+            original = self.client.get(url).context["report"]
+            self.assertEqual(original["daily_grid"]["rows"]["first_meal"]["values"][today], "08:00")
+            data = record_data("meal", occurred_at=f"{today}T10:00", quantity="50",
+                               version=row.version, client_key=str(row.client_key))
+            result = self.client.post(reverse("record_edit", args=[self.room.pk, row.pk]), data)
+            self.assertEqual(result.status_code, 302)
+            for user in (self.owner_user, self.member_user):
+                self.client.force_login(user)
+                report = self.client.get(url).context["report"]
+                grid = report["daily_grid"]["rows"]
+                self.assertEqual(grid["first_meal"]["values"][today], "10:00")
+                self.assertEqual(grid["meal_g"]["values"][today], "50")
+                self.assertEqual(report["record_count"], 1)
+                self.assertEqual(report["integrated"]["evidence_ids"], [str(row.pk)])
+                self.assertEqual(self.client.get(url, {"format": "json"}).json()["integrated"]["coverage"]["records"], 1)
+
+    def test_week_ends_at_same_local_time_and_keeps_full_daily_history(self):
+        with patch("django.utils.timezone.now", return_value=datetime(2026, 12, 17, 12, tzinfo=TZ)):
+            self.make("meal", occurred_at="2026-12-10T12:00", quantity="40")
+            late = self.make("meal", occurred_at="2026-12-10T12:01", quantity="70")
+            self.make("meal", occurred_at="2026-12-17T10:00", quantity="50")
+            url = reverse("overview", args=[self.room.pk])
+            report = self.client.get(url).context["report"]
+            metric = next(m for m in report["measurements"] if m["key"] == "meal_provided_g")
+            self.assertEqual((metric["before"]["total"], metric["recent"]["total"]), (40, 50))
+            self.assertNotIn(str(late.pk), report["integrated"]["evidence_ids"])
+            self.assertEqual(report["daily_grid"]["rows"]["meal_g"]["values"][date(2026, 12, 10)], "110")
+            past = self.client.get(url, {"end": "2026-12-10"}).context["report"]
+            self.assertEqual(past["record_count"], 2)
 
 
 class StatisticsModeTests(CareCase):

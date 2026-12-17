@@ -42,7 +42,7 @@ class OverviewDisclosureTests(TailyCase):
         self.assertContains(response, "항목별 상세")
         self.assertContains(response, "항목별 상세 근거")
         self.assertContains(response, 'aria-labelledby="today-observations-title"')
-        self.assertContains(response, '오늘 기록은 위 비교에 들어가지 않아요.')
+        self.assertNotContains(response, '오늘 기록은 위 비교에 들어가지 않아요.')
         self.assertContains(response, '<details class="integrated-evidence-section" id="integrated-evidence">')
         for key in response.context["report"]["enabled"]:
             self.assertContains(response, f'<details class="integrated-module" data-module-detail="{key}">')

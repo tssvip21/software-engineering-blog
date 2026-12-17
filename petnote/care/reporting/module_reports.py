@@ -300,11 +300,13 @@ def counted_modules(room,rows,enabled,p):
     return out
 
 
-def inventory_report(room,rows,p):
+def inventory_report(room,rows,p,cutoff=None):
     start,end=p.start,p.end
     end_at=bounds(room,end,end)[1]-timedelta(microseconds=1)
     report=ledger([a for a in rows if a.module in ('inventory','meal','treat','medication','hygiene','cleaning')],until=end_at)
     lower,upper=bounds(room,start,end);previous_lower,previous_upper=bounds(room,p.previous_start,p.previous_end)
+    if cutoff is not None:
+        previous_upper = cutoff + timedelta(microseconds=1)
     output=[]
     for item in report['items']:
         current=period_movement(item,lower,upper);previous=period_movement(item,previous_lower,previous_upper)
@@ -567,7 +569,7 @@ def build_report(member,days=7,*,end=None,records=None,module=None,card_only=Fal
         p = periods.custom(start, end)
     else:
         if days not in (7,30,90):days=7
-        end=min(end or today-timedelta(days=1),today-timedelta(days=1))
+        end=min(end or today-timedelta(days=1),today)
         p=periods.period(days,end,today);start=p.start
     allowed=set(services.visible_modules(member))
     enabled={setting.key for setting in services.read_module_settings(room) if setting.enabled and setting.key in allowed and setting.key in SELECTABLE_MODULES}
@@ -613,7 +615,9 @@ def build_report(member,days=7,*,end=None,records=None,module=None,card_only=Fal
         from .display_values import decorate_report
         return decorate_report(latest_weight_context(room, observed_rows, enabled, start, end))
     displayed = enabled & {'weight'} if weight_detail else enabled
-    metrics,grouped=build_measurements(room,observed_rows,displayed,p,now)
+    cutoff = periods.previous_cutoff(p, now.astimezone(ZoneInfo(room.timezone)))
+    compared = periods.comparison_rows(observed_rows, cutoff)
+    metrics,grouped=build_measurements(room,compared,displayed,p,now)
     module_cards=[]
     for key in COMPARISON_MODULES:
         if key not in enabled:continue
@@ -634,13 +638,13 @@ def build_report(member,days=7,*,end=None,records=None,module=None,card_only=Fal
             'module_cards':module_cards,'measurements':metrics,'enabled':enabled,**weight,
         })
     notes=context_notes(room,observed_rows,start,end) if 'observation' in enabled else []
-    inventory=inventory_report(room,rows,p) if 'inventory' in enabled else {'items':[],'issues':[]}
+    inventory=inventory_report(room,rows,p,cutoff) if 'inventory' in enabled else {'items':[],'issues':[]}
     weight=latest_weight_context(room,observed_rows,enabled,start,end)
     result={'days':days,'start':start,'end':end,**period_fields(p),
             'today':today,'module_cards':module_cards,'measurements':metrics,'notes':notes,
-            'counts':counted_modules(room,observed_rows,enabled,p),'inventory':inventory,
-            'expenses':expense_report(room,rows,p) if 'expense' in enabled else [],
-            'training_rates':training_rates(observed_rows,p,room) if 'training' in enabled else [],
+            'counts':counted_modules(room,compared,enabled,p),'inventory':inventory,
+            'expenses':expense_report(room,periods.comparison_rows(rows,cutoff),p) if 'expense' in enabled else [],
+            'training_rates':training_rates(compared,p,room) if 'training' in enabled else [],
             'relations':relationships(metrics,enabled,notes,inventory,weight),
             'periods':[{'days':n,'label':periods.period(n,end,today).current_name,'url':'?days='+str(n),'selected':n==days} for n,_ in periods.CHOICES],
             'enabled':enabled,'selected_module_count':len(enabled),'comparison_module_count':len(module_cards),
