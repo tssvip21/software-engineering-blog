@@ -38,7 +38,8 @@
         {% if user.is_authenticated %}
           {% if memberships %}<a href="{% url 'crosspet_today' %}">전체 오늘 일정</a>{% endif %}
           {% if not public_demo %}<a class="space-add" href="{% url 'room_new' %}">반려동물 등록</a>{% endif %}
-          <script src="{% static 'care/shell/session-requests.js' %}" defer></script>{% if trial_account %}<form data-trial-end data-sign-out method="post" action="{% url 'trial_end' %}">{% csrf_token %}<button>체험 종료</button></form>{% else %}<form data-sign-out method="post" action="{% url 'logout' %}">{% csrf_token %}<button>로그아웃</button></form>{% endif %}
+          {# 로그아웃·체험 종료는 첫 화면 오른쪽 위에 하나만 둔다. 이 스크립트는 그 양식의 보내기를 처리한다. #}
+          <script src="{% static 'care/shell/session-requests.js' %}" defer></script>
         {% endif %}
       </div>
     </div>
