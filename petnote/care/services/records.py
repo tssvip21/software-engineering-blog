@@ -234,7 +234,7 @@ def _save_activity_locked(member, module, form, activity_id=None):
 
 
 @transaction.atomic
-def cancel_activity(member, activity_id, version, reason):
+def cancel_activity(member, activity_id, version, reason=""):
     return _cancel_activity_locked(_lock_member(member), activity_id, version, reason)
 
 
@@ -252,8 +252,6 @@ def _cancel_activity_locked(member, activity_id, version, reason):
     before = activity_snapshot(activity)
     repairing_id = activity.pk if member.can_manage and movement(activity)[1] else None
     activity.voided, activity.void_reason = True, reason.strip()
-    if not activity.void_reason:
-        raise ValidationError("취소 이유를 입력해 주세요.")
     activity.version += 1
     activity.save(update_fields=["voided", "void_reason", "version", "updated_at"])
     payload = record_input_payload(activity.module, activity.payload)
@@ -265,6 +263,6 @@ def _cancel_activity_locked(member, activity_id, version, reason):
     from care.portability.recovery import cancellation_slot
     slot = cancellation_slot(activity)
     RoutineRun.objects.filter(activity=activity).update(activity=None, skipped_at=None, skip_note="")
-    ActivityRevision.objects.create(activity=activity, actor=member, before=before, after={**activity_snapshot(activity), "recovery_slot": slot}, reason=activity.void_reason)
+    ActivityRevision.objects.create(activity=activity, actor=member, before=before, after={**activity_snapshot(activity), "recovery_slot": slot}, reason=activity.void_reason or "기록 취소")
     bump(member.room, member, "activity.cancelled", {"activity_id": str(activity.pk)})
     return activity

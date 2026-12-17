@@ -85,6 +85,7 @@ class RecordApiTests(CareCase):
                 body = {'request_token': str(uuid.uuid4()), 'version': 2, 'reason': '입력 취소'}
                 cancelled = self.data(self.post(self.url('record-cancel', ident), body))['record']
                 self.assertTrue(cancelled['cancelled'])
+                self.assertEqual(cancelled['cancel_reason'], '입력 취소')
                 self.assertFalse(cancelled['can_edit'])
                 history = self.data(self.client.get(created['history_url']))['revisions']
                 self.assertEqual([rev['after']['version'] for rev in history], [3, 2, 1])
@@ -92,6 +93,30 @@ class RecordApiTests(CareCase):
                 self.assertIsNone(history[-1]['before'])
         self.assertFalse(self.data(self.client.get(self.url('records')))['records'])
         self.assertEqual(len(self.data(self.client.get(self.url('records'), {'status':'cancelled'}))['records']), 19)
+
+    def test_optional_cancel_reason_and_replay(self):
+        for fields in ({}, {'reason': ''}, {'reason': '   '}):
+            with self.subTest(fields=fields):
+                record = self.data(self.post(self.url('records'), self.new('weight')), 201)['record']
+                url = self.url('record-cancel', record['id'])
+                body = {'request_token': str(uuid.uuid4()), 'version': 1, **fields}
+                result = self.data(self.post(url, body))['record']
+                self.assertTrue(result['cancelled'])
+                self.assertEqual(result['cancel_reason'], '')
+                self.assertTrue(self.data(self.post(url, body))['replayed'])
+                row = Activity.objects.get(pk=record['id'])
+                self.assertEqual(row.revisions.count(), 2)
+                self.assertEqual(row.revisions.first().reason, '기록 취소')
+
+    def test_cancel_rejects_invalid_reason_without_changing_record(self):
+        record = self.data(self.post(self.url('records'), self.new('weight')), 201)['record']
+        url = self.url('record-cancel', record['id'])
+        for reason in (123, '가' * 301):
+            body = {'request_token': str(uuid.uuid4()), 'version': 1, 'reason': reason}
+            self.assertEqual(self.post(url, body).status_code, 422)
+        row = Activity.objects.get(pk=record['id'])
+        self.assertFalse(row.voided)
+        self.assertEqual(row.version, 1)
 
     def test_replay_after_edit_cancel_response_loss_and_stale_version(self):
         body = self.new('weight')

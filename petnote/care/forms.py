@@ -550,7 +550,7 @@ class JoinForm(forms.Form):
 
 class CancelForm(forms.Form):
     version = forms.IntegerField(widget=forms.HiddenInput, min_value=1)
-    reason = forms.CharField(label="취소 이유", max_length=300, min_length=1, widget=MultilineTextarea(attrs={"rows": 2}))
+    reason = forms.CharField(label="취소 이유 (선택)", max_length=300, required=False, widget=MultilineTextarea(attrs={"rows": 2}))
 
 
 class RoutineForm(forms.Form):

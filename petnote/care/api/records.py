@@ -275,8 +275,8 @@ def write_info(body, operation):
     if operation == 'create' and not isinstance(body.get('module'), str):
         input_error('module', '기록할 기능을 선택해 주세요.')
     if operation == 'cancel':
-        if not isinstance(body.get('reason'), str):
-            input_error('reason', '취소 이유를 입력해 주세요.')
+        if not isinstance(body.get('reason', ''), str):
+            input_error('reason', '취소 이유는 문자열로 보내 주세요.')
     else:
         fields = body.get('fields')
         if not isinstance(fields, dict):
@@ -318,7 +318,7 @@ def write(request, member, operation, record_id=None):
         if row.voided or row.version != body['version']:
             raise services.Conflict('기록 상태나 버전이 바뀌었어요. 최신 기록을 확인해 주세요.')
     if operation == 'cancel':
-        form = CancelForm(form_data({'version': body['version'], 'reason': body['reason']}))
+        form = CancelForm(form_data({'version': body['version'], 'reason': body.get('reason', '')}))
         if not form.is_valid():
             return invalid_form(form)
         row = record_service._cancel_activity_locked(member, row.pk, form.cleaned_data['version'], form.cleaned_data['reason'])

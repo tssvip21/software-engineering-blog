@@ -20,7 +20,7 @@ SAMPLE_FIELDS = {
     "medication": {"medicine": "처방 기록", "dose": "1", "unit": "tablet", "result": "given", "instruction": "실제 처방이 아닌 가상 데이터"},
     "observation": {"category": "energy", "condition": "usual", "detail": "평소처럼 활동함"},
     "veterinary": {"kind": "checkup", "clinic": "병원", "detail": "정기 검진"},
-    "sleep": {"kind": "sleep", "minutes": "40", "quality": "관찰한 구간만 기록"},
+    "sleep": {"kind": "rest", "minutes": "40", "quality": "관찰한 구간만 기록"},
     "environment": {"metric": "temperature", "value": "23.5", "unit": "C", "location": "생활공간"},
     "reproduction": {"kind": "egg", "eggs": "1", "detail": "기능 확인용 시연 기록"},
     "shedding": {"kind": "fur", "detail": "털갈이 기록"},

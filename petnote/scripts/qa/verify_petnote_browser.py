@@ -482,7 +482,7 @@ def create_records(page, root, modules, passed):
         if module == "sleep":
             form.get_by_role("button", name="기록 저장").click()
             expect(form.locator(".field-error")).to_contain_text("아직 끝나지 않은")
-            passed("끝나지 않은 수면 기록 안내")
+            passed("끝나지 않은 휴식 기록 안내")
             start = datetime.fromisoformat(form.locator('[name="occurred_at"]').input_value())
             fill(form, "occurred_at", (start - timedelta(hours=2)).isoformat(timespec="minutes"))
         # The overview compares complete local days. Exercise backdated entry
@@ -491,6 +491,9 @@ def create_records(page, root, modules, passed):
         fill(form, "occurred_at", (occurred - timedelta(days=1)).isoformat(timespec="minutes"))
         form.get_by_role("button", name="기록 저장").click()
         expect(page.locator(".record-note")).to_contain_text(note)
+        if module == "sleep":
+            expect(page.locator("h1")).to_contain_text("휴식")
+            expect(page.locator(".detail-columns")).to_contain_text(SAMPLE_FIELDS[module]["quality"])
         assert "/records/" in page.url
         saved[module] = page.url.split("?")[0].removeprefix(BASE)
         passed(f"{module} 직접 입력 후 저장된 상세 확인")
@@ -544,10 +547,13 @@ def check_history(page, root, saved, passed):
     passed("수정 이유와 이력 조회")
     go(page, saved["walk"])
     page.locator(".danger-zone summary").click()
-    page.locator('[name="reason"]').fill("중복 입력 확인")
+    reason = page.get_by_label("취소 이유 (선택)", exact=True)
+    expect(reason).to_have_value("")
+    expect(reason).to_have_js_property("required", False)
     page.get_by_role("button", name="기록 취소", exact=True).click()
-    expect(page.locator(".notice").filter(has_text="중복 입력 확인")).to_be_visible()
-    passed("기록 취소와 이유 확인")
+    expect(page.locator(".notice").filter(has_text="취소한 기록이라")).to_have_text("취소한 기록이라 통계에서 빠졌어요.")
+    expect(page.locator(".history-list summary").first).to_contain_text("기록 취소")
+    passed("이유 없이 기록 취소와 이력 확인")
     go(page, root + "records/?module=walk")
     expect(page.locator("[data-record-link]")).to_have_count(0)
     passed("기본 목록에서 취소 기록 제외")
@@ -667,7 +673,10 @@ def check_summary_viewport(page, root, passed, *, empty=False):
         page.evaluate("document.fonts.ready")
         expect(page.locator('[aria-label="종합 통계"] [data-focus]')).to_have_count(5)
         if not empty:
-            expect(page.locator('[data-source-chart] svg')).to_have_count(4)  # 몸 상태는 그래프 대신 숫자 칸
+            board = page.get_by_role("region", name="종합 통계", exact=True)
+            for key in ("weight", "balance", "pattern", "care"):
+                expect(board.locator(f'[data-source-chart="{key}"] svg')).to_have_count(1)
+            expect(page.locator('#analysis-pattern .ev-pattern-mobile [data-source-chart="pattern"] svg')).to_have_count(1)
         median_row = page.locator('[data-focus="weight"] .weight-period-median')
         has_median = bool(median_row.count())
         if has_median:
