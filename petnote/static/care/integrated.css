@@ -457,9 +457,17 @@ body:has(.integrated-report) .demo-banner {padding-top:4px;padding-bottom:4px;fo
 .ev-table td {font-weight:600}
 .ev-table td.ev-now {color:#1d7a49}
 .ev-table td.ev-change {font-weight:500;color:var(--report-muted);font-size:13px}
-.ev-context {display:flex;flex-wrap:wrap;gap:4px 14px;margin:12px 0 0;padding:9px 12px;background:#f4f6f4;border-radius:10px;font-size:14px}
-.ev-context span {color:var(--report-muted)}
-.ev-context b {font-weight:600}
+.ev-context {container-type:inline-size;margin:12px 0 0;padding:9px 12px;background:#f4f6f4;border-radius:10px;font-size:14px}
+.ev-context-title {margin:0 0 4px;color:var(--report-muted)}
+.ev-context-items {display:grid;gap:4px 14px;margin:0}
+.ev-context-items > div {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;column-gap:8px;font-weight:600}
+.ev-context-items dt {overflow-wrap:anywhere}
+.ev-context-items dd {margin:0;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+@media (min-width:701px) {
+  @container (min-width:320px) {
+    .ev-context-items {grid-template-columns:repeat(2,minmax(0,1fr))}
+  }
+}
 .ev-tip {margin:12px 0 0;padding:9px 12px;background:#fff6e5;color:#7a5418;border-radius:10px;font-size:14px}
 .ev-note {font-size:13px;color:var(--report-muted);margin:10px 0 0}
 .ev-happenings {margin:14px 0 0}
@@ -496,7 +504,7 @@ body:has(.integrated-report) .demo-banner {padding-top:4px;padding-bottom:4px;fo
 .ev-days thead th small {display:block;font-weight:500;font-size:11px}
 .ev-days tbody th {width:76px;text-align:left;font-weight:500;color:var(--report-muted);white-space:normal;line-height:1.3}
 .ev-days thead th:first-child {width:76px}
-.ev-days td {color:var(--report-ink);font-weight:600}
+.ev-days td {color:var(--report-ink);font-weight:600;white-space:normal;overflow-wrap:anywhere}
 .ev-days .before {background:#f3f6f4}
 .ev-days .recent {background:#e7f3ec}
 .ev-days td.is-diff {color:#b4561f}
@@ -513,7 +521,14 @@ body:has(.integrated-report) .demo-banner {padding-top:4px;padding-bottom:4px;fo
 @media (max-width:700px) {
   /* Phones: the last seven days fit without sideways scrolling. */
   .ev-days .older {display:none}
-  .ev-days tbody th,.ev-days thead th:first-child {width:64px}
+  .ev-days tbody th,.ev-days thead th:first-child {width:clamp(40px,14vw,60px)}
+  .ev-days th,.ev-days td {padding-inline:1px}
+  .ev-days td {font-size:11px}
+  .ev-days tbody th {overflow-wrap:anywhere}
+  .ev-days thead th:not(:first-child) {font-size:11px;white-space:normal;text-overflow:clip}
   .ev-grid-title {font-size:0}
   .ev-grid-title .ev-grid-short {display:inline;font-size:13px}
+}
+@media (max-width:340px) {
+  .ev-days td {padding-inline:0;font-size:10.75px}
 }

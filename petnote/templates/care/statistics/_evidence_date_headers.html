@@ -1,0 +1,1 @@
+{% for d in days %}<th scope="col" class="{{ d.side }}{% if d.older %} older{% endif %}">{{ d.date.month }}.<wbr>{{ d.date.day }}<small>{{ d.weekday }}</small></th>{% endfor %}

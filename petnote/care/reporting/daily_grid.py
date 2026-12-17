@@ -19,6 +19,7 @@ from care.modules import MODULES, compact, stat_text
 WEEKDAYS = "월화수목금토일"
 CLOCK_MODULES = ("meal", "treat", "walk", "play", "training", "sleep")
 CONDITION_MODULES = ("observation", "toilet")
+GRID_MODULES = frozenset(("weight", "water", *CLOCK_MODULES, *CONDITION_MODULES))
 CARD_ROWS = {
     "weight": ("weight",),
     "balance": ("meal_g", "meal_eaten", "treat_g", "activity_min", "rest_min", "water_ml"),
@@ -37,12 +38,16 @@ def recent_days(member, end, days=14):
     tz = ZoneInfo(room.timezone)
     now = timezone.now()
     first = end - timedelta(days=days - 1)
-    allowed = set(services.visible_modules(member))
+    # Read only modules that can supply grid values or interval overlap.
+    allowed = GRID_MODULES.intersection(services.visible_modules(member))
     lower = datetime.combine(first, time.min, tz)
     upper = datetime.combine(end + timedelta(days=1), time.min, tz)
     activity_lower, rest_lower = interval_cutoffs(lower)
     query = Activity.objects.filter(room=room, module__in=allowed, voided=False, status="done",
-                                    occurred_at__lt=upper).filter(
+                                    occurred_at__lt=upper).only(
+        "id", "room_id", "module", "payload", "note", "status", "voided",
+        "occurred_at", "created_at", "ended_at",
+    ).filter(
         Q(occurred_at__gte=lower)
         | Q(module__in=("walk", "play", "training"), occurred_at__gte=activity_lower)
         | Q(module="sleep", occurred_at__gte=rest_lower)

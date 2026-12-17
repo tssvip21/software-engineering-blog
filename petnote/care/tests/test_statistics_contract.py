@@ -234,3 +234,61 @@ class StatisticsContractTests(RollingPeriods, CareCase):
         self.assertEqual(restricted.status_code, 200)
         self.assertNotIn(str(private.pk), restricted.content.decode())
         self.assertEqual(guest.get(reverse("record_detail", args=[self.room.pk, private.pk])).status_code, 403)
+
+
+class StatisticsPresentationTests(CareCase):
+    def test_previous_measurement_grid_and_calendar_labels_do_not_change_values(self):
+        now = datetime(2026, 12, 17, 12, tzinfo=ZoneInfo("Asia/Seoul"))
+        with patch("django.utils.timezone.now", return_value=now):
+            self.make("weight", occurred_at="2026-12-13T07:00", weight="5.3")
+            self.make("meal", occurred_at="2026-12-15T09:00", quantity="60", consumed="40")
+            self.make("meal", occurred_at="2026-12-15T18:00", quantity="50", consumed="32")
+            self.make("weight", occurred_at="2026-12-16T20:00", weight="5.7")
+            response = self.client.get(reverse("overview", args=[self.room.pk]), {"days": 7, "end": "2026-12-16"})
+        report = response.context["report"]
+        self.assertEqual(report["period_note"], "지난 주도 수요일까지만 비교해요.")
+        self.assertContains(response, '<p class="ev-context-title">지난 측정 이후</p>', html=True)
+        self.assertContains(response, '<dt>먹이·급여 섭취량</dt> <dd>72g</dd>', html=True)
+        self.assertContains(response, '<th scope="col" class="recent">12.<wbr>16<small>수</small></th>', html=True)
+        self.assertContains(response, '<i class="before"></i>지난 주 <i class="recent"></i>이번 주', html=True)
+        legends = re.findall(r'<p class="ev-grid-key">(.*?)</p>', response.content.decode(), re.S)
+        self.assertTrue(legends)
+        for legend in legends:
+            self.assertNotIn(report["period_note"], legend)
+            self.assertNotIn(" · ", legend)
+        self.assertEqual(report["daily_grid"]["rows"]["meal_g"]["values"][date(2026, 12, 15)], "110")
+        self.assertEqual(report["daily_grid"]["rows"]["meal_eaten"]["values"][date(2026, 12, 15)], "72")
+
+    def test_record_dialog_uses_room_and_csrf_without_loading_the_sidebar(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        url = reverse("record_entry", args=[self.room.pk, "weight"])
+        with CaptureQueriesContext(connection) as full:
+            self.assertEqual(self.client.get(url).status_code, 200)
+        with CaptureQueriesContext(connection) as modal:
+            response = self.client.get(url, HTTP_X_TAILY_DIALOG="1")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["X-Taily-Fragment"], "input-form")
+        self.assertContains(response, self.room.name)
+        self.assertContains(response, 'name="csrfmiddlewaretoken"')
+        sidebar = 'ORDER BY "care_membership"."joined_at"'
+        self.assertTrue(any(sidebar in row["sql"] for row in full))
+        self.assertFalse(any(sidebar in row["sql"] for row in modal))
+        self.assertLess(len(modal), len(full))
+
+    def test_daily_grid_only_queries_modules_that_can_contribute(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        from care.reporting.daily_grid import recent_days
+
+        now = datetime(2026, 12, 17, 12, tzinfo=ZoneInfo("Asia/Seoul"))
+        with patch("django.utils.timezone.now", return_value=now):
+            self.make("meal", occurred_at="2026-12-15T09:00", quantity="40", consumed="20")
+            self.make("environment", occurred_at="2026-12-15T11:00")
+            with CaptureQueriesContext(connection) as queries:
+                grid = recent_days(self.owner, date(2026, 12, 16))
+        activity = [row["sql"] for row in queries if 'FROM "care_activity"' in row["sql"]]
+        self.assertTrue(activity)
+        self.assertFalse(any("'environment'" in sql for sql in activity))
+        self.assertEqual(grid["rows"]["meal_g"]["values"][date(2026, 12, 15)], "40")

@@ -2,6 +2,8 @@
 from collections import OrderedDict
 
 from django import template
+from django.template.loader import render_to_string
+from django.utils.safestring import mark_safe
 
 from care.modules import MODULES
 from care.presentation.evidence import evidence_view
@@ -18,11 +20,15 @@ GROUP_NAMES = {key: value.name for key, value in MODULES.items()}
 GROUP_NAMES.update({'observations': '상태 변화', 'care': '관리 기록', 'weight': '체중'})
 
 
-def clean_points(card):
+def display_points(card, shown_ids):
     chart = card.get('chart') or {}
+    keep_weight_history = card.get('key') == 'weight'
     names = {item.get('key'): item.get('label') for item in chart.get('comparisons') or []}
     result = []
     for raw in chart.get('points') or card.get('series') or []:
+        group = str(raw.get('group') or card.get('key') or 'records')
+        if not (keep_weight_history and group == 'weight') and shown_ids.isdisjoint(raw.get('ids') or ()):
+            continue
         value = number(raw.get('value'))
         observed = day(raw.get('date'))
         if value is None or observed is None:
@@ -30,7 +36,7 @@ def clean_points(card):
         point = dict(raw)
         point.update(value=value, day=observed, date=observed.isoformat(),
                      unit=raw.get('unit') or chart.get('unit') or card.get('unit') or '',
-                     group=str(raw.get('group') or card.get('key') or 'records'))
+                     group=group)
         point['group_label'] = names.get(point['group']) or GROUP_NAMES.get(point['group']) or chart.get('label') or '기록값'
         result.append(point)
     return sorted(result, key=lambda point: (point['date'], point['group']))
@@ -49,7 +55,9 @@ def integrated_board(report):
                     unit=raw.get('unit') or '', state=raw.get('state') or 'insufficient',
                     summary=raw.get('summary') or '이 기간에 확인할 기록이 없어요.',
                     change=raw.get('change') or raw.get('comparison') or '')
-        card['points'] = clean_points(card)
+        evidence = sorted(card.get('evidence') or [], key=lambda item: str(item.get('date') or ''), reverse=True)
+        shown = evidence[:12]
+        card['points'] = display_points(card, {item.get('id') for item in shown})
         chart = dict(card.get('chart') or {})
         comparison_rows = []
         for item in chart.get('comparisons') or []:
@@ -68,9 +76,13 @@ def integrated_board(report):
         card['events'] = [{**event, 'url': next((source_urls.get(ident) for ident in event.get('ids') or [] if source_urls.get(ident)), '')}
                           for event in chart.get('events') or []]
         card['state_label'] = {'ready': '기록 확인', 'partial': '일부 기록', 'insufficient': '자료 부족', 'unchanged': '비슷한 흐름'}.get(card['state'], '기록 확인')
-        card['simple'] = evidence_view(card, report)
+        card['simple'] = evidence_view(card, report, shown, len(evidence))
         cards.append(card)
-    return {'cards': cards}
+    # Every card uses the same date range and comparison colors. Render the
+    # two-week header once, and keep the per-card values and labels separate.
+    grid = next((card['simple']['grid'] for card in cards if card['simple']['grid']), None)
+    headers = render_to_string('care/statistics/_evidence_date_headers.html', {'days': grid['days']}) if grid else ''
+    return {'cards': cards, 'date_headers': mark_safe(headers)}
 
 
 register.simple_tag(integrated_module_details)

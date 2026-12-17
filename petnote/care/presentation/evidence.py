@@ -119,7 +119,7 @@ ROW_LIMIT = 5
 
 
 
-def evidence_view(card, report):
+def evidence_view(card, report, shown, record_count):
     """Build the fields the simple evidence template reads."""
     key = card.get('key')
     days = span_days(report.get('start'), report.get('end'))
@@ -183,7 +183,7 @@ def evidence_view(card, report):
                 view['score'] = f'체형 점수(BCS) 9점 중 {item.get("value")}점 · {korean_date(str(item.get("change"))[:10])}'
             elif label.startswith('지난 측정 이후 '):
                 name = plain_label(label.replace('지난 측정 이후 ', ''))
-                view['context'].append(f'{name} {amount(item.get("value"), item.get("unit"))}')
+                view['context'].append({'label': name, 'value': amount(item.get('value'), item.get('unit'))})
         if view['context']:
             view['context_title'] = '지난 측정 이후'
         period = (card.get('weight_benchmarks') or {}).get('period') or {}
@@ -210,19 +210,20 @@ def evidence_view(card, report):
         view['happenings'].append({'date': korean_date(event_item.get('date')), 'label': event_item.get('label'),
                                    'url': event_item.get('url') or ''})
 
+    shown_ids = {item.get('id') for item in shown}
     values = {}
     for point in card.get('points') or []:
-        for ident in point.get('ids') or []:
+        ids = shown_ids.intersection(point.get('ids') or ())
+        if ids:
             unit = point.get('unit') or ''
-            values[ident] = point.get('label') if unit == '시각' else amount(point.get('value'), unit)
-    records = [{'date': korean_date(item.get('date')), 'sort': str(item.get('date') or ''),
-                'label': item.get('label'), 'value': values.get(item.get('id'), ''),
-                'automatic': item.get('source') == 'automatic', 'url': item.get('url')}
-               for item in card.get('evidence') or []]
-    records.sort(key=lambda r: r['sort'], reverse=True)
-    view['records'] = records[:12]
-    view['record_count'] = len(records)
-    view['more_records'] = max(0, len(records) - 12)
+            value = point.get('label') if unit == '시각' else amount(point.get('value'), unit)
+            values.update(dict.fromkeys(ids, value))
+    view['records'] = [{'date': korean_date(item.get('date')),
+                        'label': item.get('label'), 'value': values.get(item.get('id'), ''),
+                        'automatic': item.get('source') == 'automatic', 'url': item.get('url')}
+                       for item in shown]
+    view['record_count'] = record_count
+    view['more_records'] = record_count - len(shown)
     if coverage.get('automatic_records'):
         view['notes'].append(f'자동으로 남은 기록 {coverage["automatic_records"]}건은 따로 셌어요.')
     return view
