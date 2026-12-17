@@ -177,17 +177,25 @@ def entry(request,room_id,module):
     preset=None
     reuse_note = ""
     source = None
-    if request.method == "GET" and request.GET.get("reuse") and module in ("meal", "treat") and not request.GET.get("preset"):
+    feeding = module in ("meal", "treat")
+    reuse = request.GET.get("reuse")
+    if request.method == "GET" and feeding and not request.GET.get("preset") and not request.GET.get("product"):
+        if not reuse:
+            default = visible_presets(member).filter(module=module, active=True, is_default=True).first()
+            if default:
+                return redirect(request.path + "?preset=" + str(default.pk))
+            reuse = "latest"
+    if request.method == "GET" and reuse and feeding and not request.GET.get("preset"):
         from care.inventory.supplies import require_record_access, visible_products
         from care.reporting.stats import is_automatic
         records = Activity.objects.filter(room=room, module=module, status="done", voided=False)
-        if request.GET["reuse"] == "latest":
+        if reuse == "latest":
             recent = records.filter(occurred_at__lte=timezone.now()).order_by("-occurred_at", "-created_at", "-pk")
             source = next((row for row in recent.iterator(chunk_size=10)
                            if row.payload.get("quantity") and not is_automatic(row)), None)
         else:
             try:
-                source_id = uuid.UUID(request.GET["reuse"])
+                source_id = uuid.UUID(reuse)
             except ValueError:
                 raise Http404()
             source = get_object_or_404(records, pk=source_id)
@@ -251,7 +259,8 @@ def entry(request,room_id,module):
         except OperationalError:form.add_error(None,'지금은 저장할 수 없어요. 다시 시도해 주세요.');status=503
     elif request.method == 'POST':
         status = 422
-    return ui_forms.render_input(request,'care/records/entry.html',{'reuse_note':reuse_note,'title':MODULES[module].name+' 기록','active_tab':'modules','spec':MODULES[module],
+    return ui_forms.render_input(request,'care/records/entry.html',{'recent_feeding_url':request.path + '?reuse=latest' if feeding and preset else None,
+        'reuse_note':reuse_note,'title':MODULES[module].name+' 기록','active_tab':'modules','spec':MODULES[module],
         'form':form,'preset':preset,'is_timer':module in record_actions.TIMERS,'back_url':reverse('modules',args=[room.pk])},status=status)
 
 

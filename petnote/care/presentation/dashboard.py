@@ -276,8 +276,8 @@ def board_data(member, *, module=None, enabled_only=False, pinned_only=False):
         entry_url = reverse('record_entry', args=[room.pk, key])
         review = key == 'medication'
         quick_url = entry_url + '?' + urlencode({'preset': default.pk}) if review and default else entry_url
-        if key in ('meal', 'treat') and not default:
-            quick_url = entry_url + '?reuse=latest'
+        if key in ('meal', 'treat'):
+            quick_url = entry_url + '?' + urlencode({'preset': default.pk} if default else {'reuse': 'latest'})
         card.update(
             entry_url=entry_url, review_preset=review,
             presets=presets, default_preset=default, is_timer=timer, has_presets=has_presets,

@@ -58,6 +58,27 @@ class DailyEntryTests(CareCase):
         self.room.module_settings.update(enabled=False)
         self.assertFalse(self.client.get(url, {"suggested":1}).context["form"]["modules"].value())
 
+    def test_feeding_defaults_and_explicit_recent_amount(self):
+        for module in ("meal", "treat"):
+            url = reverse("record_entry", args=[self.room.pk, module])
+            self.make(module, food_name="지난 먹이", quantity="17", consumed="3")
+            self.assertEqual(str(self.client.get(url).context["form"]["quantity"].value()), "17")
+            preset = RecordPreset.objects.create(room=self.room, module=module, title="기본 급여",
+                active=True, is_default=True, data={"food_name":"기본 먹이", "quantity":"52", "unit":"g"})
+            default_url = f"{url}?preset={preset.pk}"
+            self.assertRedirects(self.client.get(url), default_url)
+            for layout in ("desktop", "mobile"):
+                board = self.client.get(reverse("today", args=[self.room.pk]), {"layout": layout})
+                self.assertContains(board, f'href="{default_url}"')
+            for headers in ({}, {"HTTP_X_TAILY_DIALOG":"1"}):
+                response = self.client.get(default_url, **headers)
+                self.assertContains(response, f'href="{url}?reuse=latest"')
+                self.assertEqual(str(response.context["form"]["quantity"].value()), "52")
+                recent = self.client.get(url, {"reuse":"latest"}, **headers).context["form"]
+                self.assertEqual(str(recent["quantity"].value()), "17")
+                self.assertFalse(recent["consumed"].value())
+            self.assertEqual(self.room.activities.filter(module=module).count(), 1)
+
     def test_reuse_copies_offered_food_only_and_stays_inside_the_room_and_module(self):
         for module in ("meal", "treat"):
             record = self.make(module, food_name="테스트 먹이", quantity="42", consumed="17", note="지난 메모")
