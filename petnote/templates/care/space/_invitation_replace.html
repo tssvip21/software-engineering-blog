@@ -1,0 +1,17 @@
+<dialog open class="category-dialog" data-invite-replacement aria-labelledby="invite-replacement-title" aria-describedby="invite-replacement-body">
+  <header><h2 id="invite-replacement-title">{{ invite_confirmation.title }}</h2></header>
+  <p class="dialog-instruction" id="invite-replacement-body">{{ invite_confirmation.body|linebreaksbr }}</p>
+  <footer class="row-actions">
+    <form method="get" action="{% url 'members' room.id %}#invite" data-invite-replacement-cancel>
+      <button class="button secondary" autofocus>{{ invite_confirmation.cancel }}</button>
+    </form>
+    <form method="post" action="{% url 'invitation_create' room.id %}">
+      {% csrf_token %}
+      <input type="hidden" name="hours" value="{{ invite_confirmation.values.hours }}">
+      <input type="hidden" name="max_uses" value="{{ invite_confirmation.values.max_uses }}">
+      <input type="hidden" name="request_token" value="{{ invite_confirmation.values.request_token|default_if_none:'' }}">
+      <input type="hidden" name="replace_key" value="{{ invite_confirmation.values.replace_key }}">
+      <button class="button primary">{{ invite_confirmation.confirm }}</button>
+    </form>
+  </footer>
+</dialog>

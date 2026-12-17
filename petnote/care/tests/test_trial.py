@@ -77,6 +77,25 @@ class TrialDataTests(TrialCase):
                 with self.subTest(room=room.name, page=name):
                     self.assertEqual(client.get(reverse(name, args=[room.pk])).status_code, 200)
 
+    def test_trial_preparation_does_not_use_database_and_each_copy_is_isolated(self):
+        now = timezone.localtime().replace(hour=21, minute=30, second=0, microsecond=0)
+        with self.assertNumQueries(0):
+            first = clone.prepare_copy("Guest-000101", now=now)
+            second = clone.prepare_copy("Guest-000102", now=now)
+        user = get_user_model().objects.create_user(username="trial_prepared_one")
+        other = get_user_model().objects.create_user(username="trial_prepared_two")
+        left = clone.insert_copy(user, first)
+        right = clone.insert_copy(other, second)
+        self.assertEqual(len(left), 3)
+        self.assertEqual(len(right), 3)
+        self.assertFalse({room.pk for room in left} & {room.pk for room in right})
+        self.assertEqual({room.owner_id for room in left}, {user.pk})
+        self.assertEqual({room.owner_id for room in right}, {other.pk})
+        self.assertEqual(set(Membership.objects.filter(room__in=left, role="owner")
+                             .values_list("display_name", flat=True)), {"Guest-000101"})
+        self.assertEqual(set(Membership.objects.filter(room__in=right, role="owner")
+                             .values_list("display_name", flat=True)), {"Guest-000102"})
+
     def test_copy_moves_the_template_to_another_day(self):
         later = timezone.now() + timedelta(days=40)
         user = get_user_model().objects.create_user(username="trial_shift", first_name="Guest-000001")

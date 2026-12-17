@@ -3,29 +3,42 @@
 from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import OperationalError
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_GET, require_POST
 
 from care import services
-from care.services.memberships import prepare_guest_join
+from care.services.memberships import (
+    INVITATION_REPLACE_BODY,
+    INVITATION_REPLACE_CANCEL,
+    INVITATION_REPLACE_CONFIRM,
+    INVITATION_REPLACE_TITLE,
+    InvitationReplacementRequired,
+    active_invitations,
+    prepare_guest_join,
+)
 from care.forms import InvitationForm, JoinForm
 from care.models import Membership
 from care.views.common import error
 
 
-def members_context(room, member, form=None, invite_url=None):
-    return {"title": "구성원", "people": room.members.filter(active=True).order_by("joined_at"), "invitation_form": form or InvitationForm(),
-            "invitations": list(room.invitations.order_by("-created_at")[:20]) if member.role == "owner" else [], "invite_url": invite_url, "active_tab": "members"}
+def members_context(room, member, form=None, flash=None, confirmation=None):
+    invites = list(active_invitations(room).order_by("-created_at", "-pk")) if member.role == "owner" else []
+    invite_url = None
+    if flash and flash.get("room_id") == str(room.pk) and any(str(x.pk) == flash.get("id") for x in invites):
+        invite_url = flash["url"]
+    return {"title": "구성원", "people": room.members.filter(active=True).order_by("joined_at"),
+            "invitation_form": form or InvitationForm(), "invitations": invites, "invite_url": invite_url,
+            "invite_confirmation": confirmation, "active_tab": "members"}
 
 
 @require_GET
 def members(request, room_id):
     room, member = services.get_room(request, room_id)
     flash = request.session.pop("created_invitation", None)
-    link = flash["url"] if flash and flash.get("room_id") == str(room.pk) and member.role == "owner" else None
-    return render(request, "care/space/members.html", members_context(room, member, invite_url=link))
+    return render(request, "care/space/members.html", members_context(room, member, flash=flash))
 
 
 @require_POST
@@ -36,8 +49,30 @@ def invitation_create(request, room_id):
     if form.is_valid():
         if not services.rate_limit(request, "invite-create", 20, 3600):
             return error(request, "잠시 후 다시 시도해 주세요", "초대 링크를 너무 자주 만들었어요. 잠시 후 다시 시도해 주세요.", 429)
-        _, token = services.create_invitation(member, form.cleaned_data["hours"], form.cleaned_data["max_uses"])
-        request.session["created_invitation"] = {"room_id": str(room.pk), "url": settings.APP_ORIGIN + reverse("join") + "#" + token}
+        values = form.cleaned_data
+        try:
+            invite, token = services.create_invitation(
+                member, values["hours"], values["max_uses"],
+                request_token=values["request_token"], replace_key=values["replace_key"],
+            )
+        except InvitationReplacementRequired as pending:
+            confirmation = {
+                "title": INVITATION_REPLACE_TITLE, "body": INVITATION_REPLACE_BODY,
+                "cancel": INVITATION_REPLACE_CANCEL, "confirm": INVITATION_REPLACE_CONFIRM,
+                "values": {**values, "replace_key": pending.replace_key},
+            }
+            initial = {key: value for key, value in values.items() if key in ("hours", "max_uses")}
+            return render(request, "care/space/members.html", members_context(
+                room, member, form=InvitationForm(initial=initial), confirmation=confirmation), status=409)
+        except services.Conflict as problem:
+            form.add_error(None, problem)
+            return render(request, "care/space/members.html", members_context(room, member, form=form), status=409)
+        except OperationalError:
+            return error(request, "잠시 후 다시 시도해 주세요", "초대 링크를 만들지 못했어요. 다시 시도해 주세요.", 503)
+        if token:
+            request.session["created_invitation"] = {
+                "room_id": str(room.pk), "id": str(invite.pk), "url": settings.APP_ORIGIN + reverse("join") + "#" + token,
+            }
         return redirect("members", room_id=room.pk)
     return render(request, "care/space/members.html", members_context(room, member, form=form), status=400)
 

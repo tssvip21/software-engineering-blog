@@ -3,6 +3,7 @@ from collections import OrderedDict
 
 from django import template
 from django.template.loader import render_to_string
+from django.utils.html import format_html_join
 from django.utils.safestring import mark_safe
 
 from care.modules import MODULES
@@ -42,6 +43,27 @@ def display_points(card, shown_ids):
     return sorted(result, key=lambda point: (point['date'], point['group']))
 
 
+def _date_grid_body(rows, *, weight=False):
+    """Render repeated cells with the same escaping as the surrounding template."""
+    rendered = []
+    for row in rows:
+        def values():
+            for cell in row["cells"]:
+                flags = [cell["side"]]
+                if cell["older"]:
+                    flags.append("older")
+                if cell["flag"]:
+                    flags.append("is-" + cell["flag"])
+                text = cell["text"]
+                if not text:
+                    flags.append("is-empty")
+                elif weight and len(text) >= 6:
+                    flags.append("weight-precise" if len(text) == 6 else "weight-precise-long")
+                yield " ".join(flags), text or "–"
+        rendered.append((row["label"], format_html_join("", '<td class="{}">{}</td>', values())))
+    return format_html_join("", '<tr><th scope="row">{}</th>{}</tr>', rendered)
+
+
 @register.simple_tag
 def integrated_board(report):
     """Prepare the five cards for the expandable evidence section."""
@@ -77,6 +99,9 @@ def integrated_board(report):
                           for event in chart.get('events') or []]
         card['state_label'] = {'ready': '기록 확인', 'partial': '일부 기록', 'insufficient': '자료 부족', 'unchanged': '비슷한 흐름'}.get(card['state'], '기록 확인')
         card['simple'] = evidence_view(card, report, shown, len(evidence))
+        grid = card['simple']['grid']
+        if grid:
+            grid['body_html'] = _date_grid_body(grid['rows'], weight=key == 'weight')
         cards.append(card)
     # Every card uses the same date range and comparison colors. Render the
     # two-week header once, and keep the per-card values and labels separate.

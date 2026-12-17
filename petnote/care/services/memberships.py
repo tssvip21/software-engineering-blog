@@ -8,8 +8,10 @@ from datetime import timedelta
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
+from django.db.models import F
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from django.utils.crypto import constant_time_compare, salted_hmac
 
 from care.models import (
     ActionReceipt,
@@ -29,8 +31,30 @@ from care.services.common import Conflict, bump, local_date
 from care.services.routines import routine_snapshot
 
 
+INVITATION_REPLACE_TITLE = "기존 초대 링크가 있습니다."
+INVITATION_REPLACE_BODY = "기존 링크를 끄고 새 초대 링크를 만들까요?\n이미 참여한 구성원은 그대로 유지됩니다."
+INVITATION_REPLACE_CANCEL = "취소"
+INVITATION_REPLACE_CONFIRM = "끄고 새로 만들기"
+
+
+class InvitationReplacementRequired(Conflict):
+    def __init__(self, replace_key):
+        self.replace_key = replace_key
+        super().__init__(INVITATION_REPLACE_TITLE)
+
+
+def active_invitations(room, now=None):
+    return room.invitations.filter(revoked=False, expires_at__gt=now or timezone.now(),
+                                   uses__lt=F("max_uses")).select_related("room")
+
+
+def _replacement_key(member, active_ids):
+    scope = ":".join((str(member.room_id), str(member.pk), *map(str, active_ids)))
+    return salted_hmac("care.invitation.replacement", scope, algorithm="sha256").hexdigest()
+
+
 @transaction.atomic
-def create_invitation(member, hours, max_uses, *, request_token=None):
+def create_invitation(member, hours, max_uses, *, request_token=None, replace_key=""):
     member = fresh_member(member)
     require_owner(member)
     if hours not in (1, 24, 168) or not 1 <= max_uses <= 100:
@@ -42,9 +66,27 @@ def create_invitation(member, hours, max_uses, *, request_token=None):
             if not receipt.matches(member, "invite.create", digest):
                 raise Conflict("이미 처리한 요청이에요. 새로고침해 주세요.")
             return get_object_or_404(Invitation, room=member.room, pk=receipt.result["id"]), None
+    # fresh_member holds the room lock. The database slot independently prevents
+    # concurrent new issuances; legacy links remain valid until explicitly replaced.
+    now = timezone.now()
+    active_ids = list(active_invitations(member.room, now).order_by("pk").values_list("pk", flat=True))
+    if active_ids:
+        expected = _replacement_key(member, active_ids)
+        if not isinstance(replace_key, str) or not constant_time_compare(replace_key, expected):
+            raise InvitationReplacementRequired(expected)
+        member.room.invitations.filter(pk__in=active_ids).update(revoked=True, issuance_slot=False)
+    # An expired or exhausted link can still own the database slot without
+    # being available to visitors. Keep its history; release only the slot.
+    member.room.invitations.filter(issuance_slot=True).update(issuance_slot=False)
     token = secrets.token_urlsafe(32)
-    invite = Invitation.objects.create(room=member.room, created_by=member, token_hash=hashlib.sha256(token.encode()).hexdigest(), expires_at=timezone.now() + timedelta(hours=hours), max_uses=max_uses)
-    bump(member.room, member, "invite.created", {"invite_id": str(invite.pk), "max_uses": max_uses})
+    invite = Invitation.objects.create(
+        room=member.room, created_by=member, token_hash=hashlib.sha256(token.encode()).hexdigest(),
+        expires_at=now + timedelta(hours=hours), max_uses=max_uses, issuance_slot=True,
+    )
+    bump(member.room, member, "invite.created", {
+        "invite_id": str(invite.pk), "max_uses": max_uses,
+        **({"replaced": len(active_ids)} if active_ids else {}),
+    })
     if request_token:
         ActionReceipt.objects.create(room=member.room, actor=member, token=request_token,
                                      operation="invite.create", request_hash=digest, result={"id": str(invite.pk)})
@@ -110,7 +152,11 @@ def join_room(request, token, name):
     else:
         member = Membership.objects.create(room=invite.room, display_name=name.strip()[:40], role="guest", **identity)
     invite.uses += 1
-    invite.save(update_fields=["uses"])
+    if invite.uses >= invite.max_uses and invite.issuance_slot:
+        invite.issuance_slot = False
+        invite.save(update_fields=["uses", "issuance_slot"])
+    else:
+        invite.save(update_fields=["uses"])
     bump(invite.room, member, "member.joined")
     return member
 
@@ -123,7 +169,8 @@ def revoke_invitation(member, invite_id):
     if invite.revoked:
         return
     invite.revoked = True
-    invite.save(update_fields=["revoked"])
+    invite.issuance_slot = False
+    invite.save(update_fields=["revoked", "issuance_slot"])
     bump(member.room, member, "invite.revoked", {"invite_id": str(invite.pk)})
 
 
@@ -150,7 +197,7 @@ def change_member(member, target_id, action, revoke_links=False):
         target.active = False
         target.role = "guest"
         if revoke_links:
-            member.room.invitations.filter(revoked=False).update(revoked=True)
+            member.room.invitations.filter(revoked=False).update(revoked=True, issuance_slot=False)
     else:
         raise ValidationError("이 작업은 할 수 없어요. 메뉴에서 다시 선택해 주세요.")
     target.save(update_fields=["role", "active"])

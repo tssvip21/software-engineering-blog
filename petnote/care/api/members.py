@@ -7,7 +7,15 @@ from django.urls import path, reverse
 from care import services
 from care.forms import InvitationForm
 from care.models import Membership
-from care.services.memberships import update_personal
+from care.services.memberships import (
+    INVITATION_REPLACE_BODY,
+    INVITATION_REPLACE_CANCEL,
+    INVITATION_REPLACE_CONFIRM,
+    INVITATION_REPLACE_TITLE,
+    InvitationReplacementRequired,
+    active_invitations,
+    update_personal,
+)
 from care.trial.lifecycle import is_trial
 from .common import ApiProblem, form_data, form_schema, invalid_form, ok, room_endpoint
 from .management import token_field
@@ -65,12 +73,20 @@ def invitations(request, member):
         if not services.rate_limit(request, "invite-create", 20, 3600):
             raise ApiProblem(429, "rate_limited", "잠시 후 다시 초대해 주세요.")
         values = form.cleaned_data
-        invite, token = services.create_invitation(member, values["hours"], values["max_uses"],
-                                                   request_token=values["request_token"])
+        try:
+            invite, token = services.create_invitation(
+                member, values["hours"], values["max_uses"],
+                request_token=values["request_token"], replace_key=values["replace_key"],
+            )
+        except InvitationReplacementRequired as pending:
+            raise ApiProblem(409, "invitation_replacement_required", INVITATION_REPLACE_TITLE, {
+                "replace_key": pending.replace_key, "body": INVITATION_REPLACE_BODY,
+                "cancel": INVITATION_REPLACE_CANCEL, "confirm": INVITATION_REPLACE_CONFIRM,
+            }) from None
         return ok({**invitation_data(invite), "replayed": token is None,
                    "invite_url": settings.APP_ORIGIN + reverse("join") + "#" + token if token else None},
                   status=201 if token else 200)
-    rows = member.room.invitations.select_related("room").order_by("-created_at", "-pk")[:20]
+    rows = active_invitations(member.room).order_by("-created_at", "-pk")[:20]
     return ok({"invitations": [invitation_data(row) for row in rows], "limit": 20, "form": form_schema(form)})
 
 

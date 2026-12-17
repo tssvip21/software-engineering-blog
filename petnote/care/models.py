@@ -149,6 +149,14 @@ class Invitation(models.Model):
     uses = models.PositiveIntegerField(default=0)
     revoked = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
+    issuance_slot = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["room"], condition=Q(issuance_slot=True),
+                                    name="one_current_invite_per_room"),
+        ]
+
     @property
     def usable(self):
         return not self.revoked and self.expires_at > timezone.now() and self.uses < self.max_uses and self.room.archived_at is None

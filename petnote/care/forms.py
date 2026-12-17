@@ -535,6 +535,8 @@ class RecordForm(forms.Form):
 
 
 class InvitationForm(forms.Form):
+    request_token = forms.UUIDField(widget=forms.HiddenInput, required=False, initial=uuid.uuid4)
+    replace_key = forms.CharField(widget=forms.HiddenInput, required=False, max_length=64)
     hours = forms.TypedChoiceField(label="링크 유효기간", choices=[("1", "1시간"), ("24", "24시간"), ("168", "7일")], coerce=int, initial=168)
     max_uses = forms.IntegerField(label="링크로 참여할 수 있는 인원", min_value=1, max_value=100, initial=10)
 

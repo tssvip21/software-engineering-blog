@@ -14,4 +14,17 @@
   }, true);
   document.addEventListener('taily:refresh', refreshLabels);
   refreshLabels();
+
+  const replacement = document.querySelector('dialog[data-invite-replacement]');
+  if (replacement && typeof replacement.showModal === 'function') {
+    replacement.removeAttribute('open');
+    replacement.showModal();
+    replacement.addEventListener('cancel', event => {
+      const cancel = replacement.querySelector('[data-invite-replacement-cancel]');
+      if (cancel) {
+        event.preventDefault();
+        location.replace(cancel.action);
+      }
+    });
+  }
 })();

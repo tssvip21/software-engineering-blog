@@ -97,7 +97,7 @@ def archive_room(member, confirmation):
     bump(member.room, member, "room.archived")
     member.room.archived_at = timezone.now()
     member.room.save(update_fields=["archived_at"])
-    member.room.invitations.update(revoked=True)
+    member.room.invitations.update(revoked=True, issuance_slot=False)
 
 
 @transaction.atomic

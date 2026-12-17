@@ -11,7 +11,7 @@ import uuid
 from datetime import date, datetime, timedelta
 from functools import lru_cache
 
-from django.db import connection, models, transaction
+from django.db import DEFAULT_DB_ALIAS, connections, models, transaction
 from django.db.models import OuterRef, Subquery
 from django.utils import timezone
 
@@ -25,6 +25,7 @@ MOMENT = re.compile(r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d
 # Values describing the animal, not the care history, keep their template dates.
 FIXED_DATES = {("room", "birth_date")}
 BATCH = 500
+_NEW_OWNER = object()
 # A creation revision per copied record doubles the size of a trial (about 1.3 MB of 2.7 MB with
 # indexes). History still records every change made during the trial; cancelled records recover
 # from their cancellation revision. Set True to copy creation entries as well.
@@ -106,32 +107,45 @@ def _auto_stamped(model):
             if isinstance(field, models.DateField) and (field.auto_now or field.auto_now_add)]
 
 
-def _insert_activities(rows):
-    """Insert the shifted timestamps directly, including on SQLite and PostgreSQL.
-
-    bulk_create stamps auto_now fields at insertion, requiring a second write
-    for every record. Only model metadata goes into this statement; values use
-    Django's field adapters and bound parameters, inside the caller's transaction.
-    """
+def _prepare_activity_inserts(rows):
+    """Adapt the copied timestamps and bind values before acquiring the writer."""
     if not rows:
-        return
+        return ()
     fields = Activity._meta.concrete_fields
-    quote = connection.ops.quote_name
+    db = connections[DEFAULT_DB_ALIAS]
+    quote = db.ops.quote_name
     table = quote(Activity._meta.db_table)
     columns = ", ".join(quote(field.column) for field in fields)
     group = "(" + ", ".join(["%s"] * len(fields)) + ")"
-    batch = min(BATCH, connection.ops.bulk_batch_size(fields, rows))
-    with connection.cursor() as cursor:
-        for i in range(0, len(rows), batch):
-            block = rows[i:i + batch]
-            values = [field.get_db_prep_save(row[field.attname], connection) for row in block for field in fields]
-            placeholders = ", ".join([group] * len(block))
-            cursor.execute(f"INSERT INTO {table} ({columns}) VALUES {placeholders}", values)
+    statement = f"INSERT INTO {table} ({columns}) VALUES "
+    adapters = [(field.attname, field.get_db_prep_save) for field in fields]
+    batch = min(BATCH, db.ops.bulk_batch_size(fields, rows))
+    statements = []
+    for i in range(0, len(rows), batch):
+        block = rows[i:i + batch]
+        values = [adapt(row[name], db) for row in block for name, adapt in adapters]
+        statements.append((statement + ", ".join([group] * len(block)), values))
+    return statements
 
 
-@transaction.atomic
-def copy_into(user, owner_name, now=None):
-    """Create the template rooms for ``user``; returns the new rooms."""
+def _insert_activities(statements):
+    """Write batched rows without replacing their copied timestamps."""
+    if not statements:
+        return
+    with connections[DEFAULT_DB_ALIAS].cursor() as cursor:
+        for sql, values in statements:
+            cursor.execute(sql, values)
+
+
+@lru_cache(maxsize=None)
+def _copy_fields(model):
+    return tuple(field for field in model._meta.concrete_fields
+                 if not (field.primary_key and not isinstance(field, models.UUIDField))
+                 and not (model is Activity and field.name in ("created_at", "updated_at", "client_key")))
+
+
+def prepare_copy(owner_name, now=None):
+    """Shift and validate a fresh copy of the static template without doing any database work."""
     base_day, template_owner, tables = fixture()
     now = now or timezone.now()
     shift = timezone.localtime(now, TZ).date() - date.fromisoformat(base_day)
@@ -144,21 +158,21 @@ def copy_into(user, owner_name, now=None):
                 if row[field.attname]:
                     ids[row[field.attname]] = str(uuid.uuid4())
     copier = _Copier(shift, ids)
-    created, skipped, stamps = {}, set(), []
+    prepared, skipped = [], set()
+    activity_statements = ()
     for model in MODELS:
         objects = []
-        copy_fields = [field for field in model._meta.concrete_fields
-                       if not (field.primary_key and not isinstance(field, models.UUIDField))
-                       and not (model is Activity and field.name in ("created_at", "updated_at", "client_key"))]
+        copy_fields = _copy_fields(model)
         for row in tables[model._meta.label_lower]:
             values = {}
             for field in copy_fields:
                 value = row[field.attname]
                 if field.attname in ("owner_id", "user_id") and value == template_owner:
-                    value = user.pk
-                values[field.attname] = copier.field(model, field, value)
+                    values[field.attname] = _NEW_OWNER
+                else:
+                    values[field.attname] = copier.field(model, field, value)
             if model is Membership:
-                if values["user_id"] == user.pk:
+                if values["user_id"] is _NEW_OWNER:
                     values["display_name"] = owner_name[:40]
                 elif values["user_id"] is None:
                     values["guest_key"] = uuid.uuid4()
@@ -171,19 +185,39 @@ def copy_into(user, owner_name, now=None):
                 # Completed entries follow the activity; plans predate the visit.
                 entered = cutoff - timedelta(days=1) if values["status"] == "planned" else late + timedelta(minutes=2)
                 values["created_at"] = values["updated_at"] = entered
-                objects.append(values)
-                continue
             if model is RoutineRun and values["activity_id"] in skipped:
                 continue
+            objects.append(values)
+        if model is Activity:
+            activity_statements = _prepare_activity_inserts(objects)
+        prepared.append((model, objects))
+    return prepared, activity_statements
+
+
+@transaction.atomic
+def insert_copy(user, prepared):
+    """Persist one prepared template for the new owner in the caller's transaction."""
+    created, stamps = {}, []
+    tables, activity_statements = prepared
+    for model, rows in tables:
+        if model is Activity:
+            _insert_activities(activity_statements)
+            created[model] = rows
+            continue
+        objects = []
+        fields = _auto_stamped(model)
+        owner_fields = tuple(field.attname for field in _copy_fields(model)
+                             if field.attname in ("owner_id", "user_id"))
+        for row in rows:
+            values = row.copy() if owner_fields else row
+            for name in owner_fields:
+                if values[name] is _NEW_OWNER:
+                    values[name] = user.pk
             obj = model(**values)
             objects.append(obj)
-            fields = _auto_stamped(model)
             if fields:
                 stamps.append((model, obj, {field.attname: values[field.attname] for field in fields}))
-        if model is Activity:
-            _insert_activities(objects)
-        else:
-            model.objects.bulk_create(objects, batch_size=BATCH)
+        model.objects.bulk_create(objects, batch_size=BATCH)
         created[model] = objects
     # bulk_create stamps auto_now fields with the current time; restore the copied history.
     for model in {model for model, _, _ in stamps}:
@@ -201,3 +235,8 @@ def copy_into(user, owner_name, now=None):
         ActivityRevision.objects.filter(activity__room_id__in=room_ids).update(
             created_at=Subquery(Activity.objects.filter(pk=OuterRef("activity_id")).values("created_at")[:1]))
     return created[Room]
+
+
+def copy_into(user, owner_name, now=None):
+    """Create the template rooms for the provided owner."""
+    return insert_copy(user, prepare_copy(owner_name, now=now))

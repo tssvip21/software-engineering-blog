@@ -544,6 +544,8 @@ body:has(.integrated-report) .demo-banner {padding-top:4px;padding-bottom:4px;fo
   .ev-days tbody th,.ev-days thead th:first-child {width:clamp(40px,14vw,60px)}
   .ev-days th,.ev-days td {padding-inline:1px}
   .ev-days td {font-size:11px}
+  .ev-days td.weight-precise {padding-inline:0;font-size:clamp(8.9px,calc(3vw - .7px),11px)}
+  .ev-days td.weight-precise-long {padding-inline:0;font-size:clamp(8.9px,calc(2.7vw - .9px),11px)}
   .ev-days tbody th {overflow-wrap:anywhere}
   .ev-days thead th:not(:first-child) {font-size:11px;white-space:normal;text-overflow:clip}
   .ev-grid-title {font-size:0}

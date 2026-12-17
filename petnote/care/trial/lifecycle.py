@@ -36,7 +36,7 @@ from care.models import (
     RoutineVersion,
     TrialAccount,
 )
-from care.trial.clone import copy_into
+from care.trial.clone import insert_copy, prepare_copy
 
 logger = logging.getLogger(__name__)
 PREFIX = "trial_"
@@ -105,12 +105,14 @@ def start(key, now=None):
         raise TrialUnavailable(FULL)
     label = f"{LABEL_PREFIX}{secrets.randbelow(900000) + 100000}"
     User = get_user_model()
+    # Generate and shift static template values before holding a database writer.
+    prepared = prepare_copy(label, now=now)
     try:
         with transaction.atomic():
             user = User(username=PREFIX + uuid.uuid4().hex[:24], first_name=label, date_joined=now)
             user.set_unusable_password()
             user.save()
-            rooms = copy_into(user, label, now=now)
+            rooms = insert_copy(user, prepared)
             virtual = [str(pk) for pk in Membership.objects.filter(room__in=rooms, user__isnull=True).values_list("pk", flat=True)]
             TrialAccount.objects.create(user=user, label=label, request_key=key, created_at=now,
                                         expires_at=now + LIFETIME, virtual_members=virtual)

@@ -446,6 +446,7 @@ class StateTests(CareCase):
                 previous = Client()
                 previous.cookies[cookie] = original
                 self.assertEqual(previous.get(page).status_code, 404)
+                services.revoke_invitation(self.owner, invite.pk)
 
     def test_last_invitation_seat_can_be_revisited_only_by_an_active_member(self):
         invite, token = services.create_invitation(self.owner, 1, 1)
