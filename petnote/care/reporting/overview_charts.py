@@ -150,7 +150,8 @@ def bar_group(title, members, unit, names=("이전", "최근")):
                 offset += width
         periods.append({"label": caption, "parts": parts, "values": [r[side] for _, r in entries],
                         "numbers": " · ".join(display(r[side]) for _, r in entries)})
-    return {"title": title, "legend": " · ".join(name for name, _ in entries), "unit": unit, "periods": periods}
+    return {"title": title, "legend": " · ".join(name for name, _ in entries), "names": [name for name, _ in entries],
+            "unit": unit, "periods": periods}
 
 
 def balance_view(card, names=("이전", "최근")):
@@ -265,6 +266,22 @@ def overview_focus(report):
             "condition": condition_view(cards["condition"], start, end), "care": care_view(cards["care"], start, end)}
 
 
+BALANCE_TITLES = {"섭취량": "하루 평균 먹은 양", "급여량": "하루 평균 준 양", "시간": "하루 평균 시간"}
+
+
+def pattern_rows(card):
+    """Typical first time and the engine's direction for each clock row."""
+    keys = {row["label"]: row["key"] for row in card["chart"]["comparisons"]}
+    rows = {}
+    for item in card.get("breakdown") or []:
+        key = keys.get(item["label"], "")
+        label = CLOCK_LABELS.get(key[5:]) if key.startswith("time_") else None
+        if label:
+            shift = item.get("state")
+            rows[label] = {"time": item["value"], "shift": shift if shift in ("later", "earlier") else None}
+    return rows
+
+
 def source_charts(view, report):
     start, end = report['start'], report['end']
     first = report['previous_start']
@@ -288,4 +305,7 @@ def source_charts(view, report):
             'eat':[tracks.get('g',{}).get(d) for d in days],'act':[tracks.get('분',{}).get(d) for d in days],
             'balance':balance,'names':[report.get('previous_name') or '이전',report.get('current_name') or '최근'],'times':times,'condition':condition,
             'care':[[p['date'],p['kind']] for p in cards['care']['chart']['events']],
-            'marker':event.get('date'),'window':event.get('window_days',0)}
+            'marker':event.get('date'),'window':event.get('window_days',0),
+            'balance_meta':[{'title': BALANCE_TITLES.get(g['title'], g['title']), 'names': g['names']} for g in view['balance']['groups']],
+            'pattern_rows':pattern_rows(cards['pattern']),
+            'care_names':{p['kind']: EVENT_LABELS.get(p['kind'], p['kind']) for p in cards['care']['chart']['events']}}

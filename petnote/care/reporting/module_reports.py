@@ -21,6 +21,7 @@ from care.services.schedule import completion_summary, logical_module
 
 from .. import breeds, services
 from . import periods
+from .change import direction
 from ..breeds import reference_for
 from ..models import Activity
 from ..modules import MODULES, SELECTABLE_MODULES, compact, signed_stat_text as signed, stat_text
@@ -385,12 +386,13 @@ def weight_benchmarks(room, measured, scored, start, end):
         recent_change["interval_days"] = (row_date(latest[0], zone) - row_date(previous[0], zone)).days
     if len(recent) == 3 and len({entry["date"] for entry in recent}) == 3:
         first, middle, last = (kg for _, kg in measured[-3:])
-        if first < middle < last:
+        # Three readings within the weight limit (change.py) are the same weight.
+        if direction(first, last, "kg") == "unchanged":
+            recent_change["three_day_direction"] = "unchanged"
+        elif first < middle < last:
             recent_change["three_day_direction"] = "increase"
         elif first > middle > last:
             recent_change["three_day_direction"] = "decrease"
-        elif first == middle == last:
-            recent_change["three_day_direction"] = "unchanged"
         else:
             recent_change["three_day_direction"] = "mixed"
     latest = None

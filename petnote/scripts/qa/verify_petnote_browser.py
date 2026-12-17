@@ -608,7 +608,7 @@ def check_sharing(browser, page, root, saved, passed, *, before_removal=None):
     go(page, root + "members/")
     invitations = page.locator(".invitation-list")
     invitations.get_by_role("button", name="링크 끄기", exact=True).click()
-    expect(invitations.get_by_text("중단됨", exact=True)).to_be_visible()
+    # Since b0374f2 the list shows only active links (active_invitations): a stopped link disappears.
     expect(invitations.get_by_role("button", name="링크 끄기")).to_have_count(0)
     passed("초대 링크 중단")
     go(guest, root)
@@ -667,7 +667,7 @@ def check_summary_viewport(page, root, passed, *, empty=False):
         page.evaluate("document.fonts.ready")
         expect(page.locator('[aria-label="종합 통계"] [data-focus]')).to_have_count(5)
         if not empty:
-            expect(page.locator('[data-source-chart] svg')).to_have_count(5)
+            expect(page.locator('[data-source-chart] svg')).to_have_count(4)  # 몸 상태는 그래프 대신 숫자 칸
         median_row = page.locator('[data-focus="weight"] .weight-period-median')
         has_median = bool(median_row.count())
         if has_median:
@@ -810,7 +810,9 @@ def check_summary(page, root, passed):
     expect(page.locator('[name="name"]')).to_have_value("검사 보리")
     passed("반려동물 프로필 다시 열기")
     go(page, "/")
-    page.get_by_role("button", name="로그아웃").click()
+    # Signed in, the top bar offers 로그아웃 in place of 시작하기; the middle 시작하기 stays.
+    expect(page.locator(".hero .ctas").get_by_role("link", name="시작하기", exact=True)).to_be_visible()
+    page.locator(".topbar nav").get_by_role("button", name="로그아웃", exact=True).click()
     check_start_actions(page)
     passed("로그아웃 후 첫 화면")
 

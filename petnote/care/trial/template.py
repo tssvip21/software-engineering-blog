@@ -49,7 +49,7 @@ from care.services.presets import PresetForm, save_preset
 
 FIXTURE = Path(__file__).resolve().parent.parent / "data" / "trial_template.json.gz"
 FORMAT = 1
-DAYS = 30
+DAYS = 62  # 이번 달과 지난 달을 비교할 수 있는 길이
 TZ = ZoneInfo("Asia/Seoul")
 CO_CARERS = ("하린", "도윤")
 # Copy order: every foreign key points at a model listed earlier. Creation revisions are
@@ -150,65 +150,71 @@ def _dog(pet):
                                   stock_item="강아지 사료", stock_unit="g", source="체험용 예시 값")
     snack = Product.objects.create(room=pet.room, name="닭가슴살 간식", category="treat", energy=Decimal(330), energy_basis="100g",
                                    stock_item="강아지 간식", stock_unit="g", source="체험용 예시 값")
-    pet.record("inventory", pet.at(29, 6, 50), item=food.stock_item, movement="set", quantity="2", unit="kg", minimum="0.4")
-    pet.record("inventory", pet.at(29, 6, 55), item=snack.stock_item, movement="set", quantity="300", unit="g", minimum="50")
-    meal = pet.preset("meal", "아침 사료 45g", product=str(food.pk), quantity="45", unit="g")
+    pet.record("inventory", pet.at(DAYS - 1, 6, 50), item=food.stock_item, movement="set", quantity="2", unit="kg", minimum="0.4")
+    pet.record("inventory", pet.at(DAYS - 1, 6, 55), item=snack.stock_item, movement="set", quantity="500", unit="g", minimum="50")
+    # 3.2kg 몰티즈: 하루 사료 약 64g(두 끼), 물 약 180~200ml. 기록 시각은 매일 비슷하게 흔들린다.
+    meal = pet.preset("meal", "아침 사료 32g", product=str(food.pk), quantity="32", unit="g")
     pet.preset("treat", "간식 5g", product=str(snack.pk), quantity="5", unit="g")
     pet.preset("water", "물 교체", kind="replace", unit="ml")
     pet.preset("hygiene", "양치", task="teeth")
+    pet.preset("cleaning", "방석 세탁", target="bedding", task="방석·담요 세탁")
     pet.routine("meal", "아침 급여", "07:40", "meal", meal)
     pet.routine("walk", "저녁 산책", "19:30", "walk")
     pet.routine("teeth", "양치", "21:30", "hygiene")
-    weight = 3.32
     for ago in range(DAYS - 1, -1, -1):
         linked = ago <= 14
-        if ago == 14:
+        if ago in (32, 3):
             pet.record("inventory", pet.at(ago, 7, 0), item=food.stock_item, movement="in", quantity="2", unit="kg", minimum="0.4")
+            pet.record("expense", pet.at(ago, 7, 5), item="사료 2kg", amount="42000", currency="KRW", category="food")
+        if ago == 30:
+            pet.record("inventory", pet.at(ago, 7, 10), item=snack.stock_item, movement="in", quantity="500", unit="g", minimum="50")
         for hour, minute, routine in ((7, 40, "meal" if linked else None), (18, 30, None)):
-            amount = r.choice((40, 45, 45, 45, 50))
-            eaten = amount if r.random() < 0.8 else amount - r.choice((5, 10))
-            pet.record("meal", pet.at(ago, hour, minute, 10 if not routine else 0), pet.who(0.45), routine=routine,
+            amount = r.choice((30, 32, 32, 32, 34))
+            eaten = amount if r.random() < 0.85 else amount - r.choice((2, 4))
+            if ago == 9 and hour == 7:
+                eaten = amount - 12
+            pet.record("meal", pet.at(ago, hour, minute, 8), pet.who(0.45), routine=routine,
                        product=food.pk, quantity=amount, unit="g", consumed=eaten)
-        pet.record("water", pet.at(ago, 8, 0, 15), pet.who(), kind="replace", amount="", container="거실 물그릇")
-        pet.record("water", pet.at(ago, 21, 0, 20), kind="measured", amount=r.randrange(180, 290, 10), unit="ml", container="거실 물그릇")
-        minutes = r.randrange(20, 41, 5)
-        pet.record("walk", pet.at(ago, 7, 0, 15), pet.who(0.5), minutes=minutes, distance=round(minutes * r.uniform(0.045, 0.06), 1), distance_unit="km")
-        pet.record("toilet", pet.at(ago, 7, 30, 10), kind="stool",
-                   condition="different" if ago == 9 else "usual", detail="조금 묽었어요" if ago == 9 else "")
-        if r.random() < 0.6 or ago <= 14:
-            minutes = r.randrange(25, 51, 5)
-            pet.record("walk", pet.at(ago, 19, 30, 0 if ago <= 14 else 20), pet.who(0.5), routine="walk" if ago <= 14 else None,
-                       minutes=minutes, distance=round(minutes * r.uniform(0.045, 0.06), 1), distance_unit="km")
-            pet.record("toilet", pet.at(ago, 20, 20, 10), kind="stool", condition="usual", detail="")
-        for _ in range(r.choice((0, 1, 1, 2))):
-            pet.record("treat", pet.at(ago, r.choice((15, 16, 20)), 0, 30), pet.who(), product=snack.pk, quantity=5, unit="g", consumed=5,
-                       reason=r.choice(("훈련 보상", "산책 후", "놀이 후")))
+        pet.record("water", pet.at(ago, 8, 0, 10), pet.who(), kind="replace", amount="", container="거실 물그릇")
+        pet.record("water", pet.at(ago, 21, 0, 10), kind="measured", amount=r.randrange(180, 201, 10), unit="ml", container="거실 물그릇")
+        minutes = r.randrange(20, 36, 5)
+        pet.record("walk", pet.at(ago, 7, 0, 10), pet.who(0.5), minutes=minutes, distance=round(minutes * r.uniform(0.045, 0.055), 1), distance_unit="km")
+        if ago % 7 != 4:  # 비 오는 날 하루쯤은 저녁 산책을 건너뛴다.
+            minutes = r.randrange(30, 46, 5)
+            pet.record("walk", pet.at(ago, 19, 30, 10), pet.who(0.5), routine="walk" if linked else None,
+                       minutes=minutes, distance=round(minutes * r.uniform(0.045, 0.055), 1), distance_unit="km")
+        # 간식은 하루 두 번 5g씩: 훈련 보상과 저녁 간식.
+        pet.record("treat", pet.at(ago, 15, 30, 8), pet.who(), product=snack.pk, quantity=5, unit="g", consumed=5, reason="훈련 보상")
+        pet.record("treat", pet.at(ago, 20, 10, 10), pet.who(), product=snack.pk, quantity=5, unit="g", consumed=5, reason="저녁 간식")
         if ago % 4 == 1 or ago == 0:
-            weight += r.uniform(-0.05, 0.02)
+            weight = 3.24 + r.uniform(-0.02, 0.02)
             pet.record("weight", pet.at(ago, 9, 0, 10), weight=f"{weight:.2f}", unit="kg", bcs="5", bcs_by="guardian")
-        if r.random() < 0.5:
-            pet.record("play", pet.at(ago, 16, 0, 40), pet.who(0.6), kind=r.choice(("공놀이", "터그놀이", "노즈워크")),
-                       minutes=r.randrange(10, 26, 5), reaction=r.choice(("engaged", "engaged", "neutral")))
+        if ago % 3 != 2:
+            pet.record("play", pet.at(ago, 16, 0, 8), pet.who(0.6), kind=r.choice(("공놀이", "터그놀이", "노즈워크")),
+                       minutes=r.randrange(10, 21, 5), reaction=r.choice(("engaged", "engaged", "neutral")))
         if ago % 3 == 0:
             attempts = r.randint(8, 10)
-            pet.record("training", pet.at(ago, 17, 0, 20), skill=r.choice(("앉아", "기다려", "손")), minutes=r.choice((5, 8, 10)),
-                       attempts=attempts, successes=min(attempts, r.randint(5, 7) + (29 - ago) // 10))
+            pet.record("training", pet.at(ago, 17, 0, 10), skill=r.choice(("앉아", "기다려", "손")), minutes=r.choice((5, 8, 10)),
+                       attempts=attempts, successes=min(attempts, r.randint(5, 7) + (DAYS - 1 - ago) // 20))
         if ago % 2 == 0:
-            pet.record("hygiene", pet.at(ago, 21, 30, 0 if ago <= 14 else 15), routine="teeth" if ago <= 14 else None,
+            pet.record("hygiene", pet.at(ago, 21, 30, 10), routine="teeth" if linked else None,
                        task="teeth", detail="양치 완료")
-        if r.random() < 0.35:
-            pet.record("sleep", pet.at(ago, 13, 0, 30), kind="rest", minutes=r.randrange(60, 121, 15), quality="방석에서 낮잠")
-    pet.record("hygiene", pet.at(20, 11, 0), task="bath", detail="목욕 후 털 말림")
-    pet.record("hygiene", pet.at(6, 11, 0), task="bath", detail="목욕")
-    pet.record("hygiene", pet.at(13, 10, 0), task="nail", detail="발톱 정리")
-    pet.record("medication", pet.at(25, 9, 0), medicine="심장사상충 예방약", dose="1", unit="tablet", result="given", instruction="한 달에 한 번")
-    pet.record("veterinary", pet.at(20, 15, 0), kind="checkup", clinic="동물병원", detail="정기 검진, 체중 관리 권장")
+        if r.random() < 0.7:
+            pet.record("sleep", pet.at(ago, 13, 0, 8), kind="rest", minutes=r.randrange(60, 106, 15), quality="방석에서 낮잠")
+        if ago % 7 == 6:
+            pet.record("cleaning", pet.at(ago, 10, 30, 20), pet.who(0.5), target="bedding", task="방석·담요 세탁")
+    for ago, detail in ((48, "목욕"), (34, "목욕 후 털 말림"), (20, "목욕 후 털 말림"), (6, "목욕")):
+        pet.record("hygiene", pet.at(ago, 11, 0), task="bath", detail=detail)
+    for ago in (43, 13):
+        pet.record("hygiene", pet.at(ago, 10, 0), task="nail", detail="발톱 정리")
+    for ago in (55, 25):
+        pet.record("medication", pet.at(ago, 9, 0), medicine="심장사상충 예방약", dose="1", unit="tablet", result="given", instruction="한 달에 한 번")
+    pet.record("veterinary", pet.at(20, 15, 0), kind="checkup", clinic="동물병원", detail="정기 검진, 이상 없음. 지금 체중 유지 권장")
     pet.record("veterinary", pet.at(-6, 11, 0), status="planned", kind="vaccine", clinic="동물병원", detail="종합백신 추가접종")
     pet.record("observation", pet.at(18, 19, 50), simple=True, category="behavior", condition="different", detail="산책 중 다른 강아지를 보고 많이 짖었어요.")
-    pet.record("observation", pet.at(9, 8, 0), simple=True, category="appetite", condition="usual", detail="변은 묽었지만 밥은 잘 먹었어요.")
-    pet.record("observation", pet.at(3, 20, 30), pet.carers[0], simple=True, category="food_change", condition="usual", detail="새 간식도 잘 먹어요.")
+    pet.record("observation", pet.at(9, 8, 10), simple=True, category="appetite", condition="usual", detail="아침밥을 조금 남겼는데 저녁은 다 먹었어요.")
+    pet.record("observation", pet.at(3, 20, 30), pet.carers[0], simple=True, category="food_change", condition="usual", detail="간식을 오리 육포로 바꿨어요. 잘 먹어요.")
     pet.record("expense", pet.at(20, 16, 0), item="정기 검진", amount="35000", currency="KRW", category="medical")
-    pet.record("expense", pet.at(14, 7, 5), item="사료 2kg", amount="42000", currency="KRW", category="food")
     pet.record("expense", pet.at(6, 12, 0), item="목욕용품", amount="18000", currency="KRW", category="supplies")
     pet.cadence("hygiene", "task", "teeth", "양치 확인", 2, 1)
     pet.cadence("hygiene", "task", "bath", "목욕", 14, -8)
@@ -220,9 +226,9 @@ def _cat(pet):
                                   stock_item="고양이 사료", stock_unit="g", source="체험용 예시 값")
     snack = Product.objects.create(room=pet.room, name="참치 간식", category="treat", energy=Decimal(300), energy_basis="100g",
                                    stock_item="고양이 간식", stock_unit="g", source="체험용 예시 값")
-    pet.record("inventory", pet.at(29, 6, 50), item=food.stock_item, movement="set", quantity="1.5", unit="kg", minimum="0.3")
-    pet.record("inventory", pet.at(29, 6, 55), item=snack.stock_item, movement="set", quantity="150", unit="g", minimum="30")
-    pet.record("inventory", pet.at(29, 7, 0), item="고양이 모래", movement="set", quantity="10", unit="kg", minimum="2")
+    pet.record("inventory", pet.at(DAYS - 1, 6, 50), item=food.stock_item, movement="set", quantity="1.5", unit="kg", minimum="0.3")
+    pet.record("inventory", pet.at(DAYS - 1, 6, 55), item=snack.stock_item, movement="set", quantity="150", unit="g", minimum="30")
+    pet.record("inventory", pet.at(DAYS - 1, 7, 0), item="고양이 모래", movement="set", quantity="10", unit="kg", minimum="2")
     morning = pet.preset("meal", "아침 사료 30g", product=str(food.pk), quantity="30", unit="g")
     pet.preset("treat", "간식 4g", product=str(snack.pk), quantity="4", unit="g")
     pet.preset("water", "물 교체", kind="replace", unit="ml")
@@ -230,47 +236,48 @@ def _cat(pet):
     pet.routine("meal", "아침 급여", "07:30", "meal", morning)
     pet.routine("dinner", "저녁 급여", "19:00", "meal")
     pet.routine("litter", "화장실 청소", "22:30", "cleaning")
-    weight = 4.18
     for ago in range(DAYS - 1, -1, -1):
         linked = ago <= 14
-        if ago == 10:
+        if ago in (40, 16):
             pet.record("inventory", pet.at(ago, 7, 0), item=food.stock_item, movement="in", quantity="1.5", unit="kg", minimum="0.3")
-        if ago == 17:
+            pet.record("expense", pet.at(ago, 7, 5), item="사료 1.5kg", amount="36000", currency="KRW", category="food")
+        if ago in (38, 17):
             pet.record("inventory", pet.at(ago, 10, 0), item="고양이 모래", movement="in", quantity="10", unit="kg", minimum="2")
+            pet.record("expense", pet.at(ago, 10, 5), item="고양이 모래 10kg", amount="18000", currency="KRW", category="supplies")
+        if ago == 30:
+            pet.record("inventory", pet.at(ago, 7, 10), item=snack.stock_item, movement="in", quantity="150", unit="g", minimum="30")
         for hour, minute, routine in ((7, 30, "meal" if linked else None), (19, 0, "dinner" if linked else None)):
             amount = r.choice((28, 30, 30, 32))
-            eaten = amount if r.random() < 0.75 else amount - r.choice((3, 5))
-            pet.record("meal", pet.at(ago, hour, minute, 0 if routine else 10), pet.who(0.4), routine=routine,
+            eaten = amount if r.random() < 0.8 else amount - r.choice((2, 4))
+            pet.record("meal", pet.at(ago, hour, minute, 8), pet.who(0.4), routine=routine,
                        product=food.pk, quantity=amount, unit="g", consumed=eaten)
-        pet.record("water", pet.at(ago, 8, 0, 15), pet.who(), kind="replace", amount="", container="정수기 급수대")
-        pet.record("water", pet.at(ago, 22, 0, 20), kind="measured", amount=r.randrange(150, 231, 10), unit="ml", container="정수기 급수대")
-        for _ in range(r.choice((2, 2, 3))):
-            pet.record("toilet", pet.at(ago, r.choice((6, 11, 15, 21)), 0, 40), kind="urine", condition="usual", detail="")
-        pet.record("toilet", pet.at(ago, 9, 0, 60), kind="stool", condition="different" if ago == 11 else "usual",
-                   detail="평소보다 단단했어요" if ago == 11 else "")
-        pet.record("cleaning", pet.at(ago, 22, 30, 0 if linked else 20), pet.who(0.5), routine="litter" if linked else None,
+        pet.record("water", pet.at(ago, 8, 0, 10), pet.who(), kind="replace", amount="", container="정수기 급수대")
+        # 4.2kg 건사료 고양이: 하루 약 180~200ml. 11일 전에는 덜 마셔서 메모를 남겼다.
+        drank = 120 if ago == 11 else r.randrange(180, 201, 10)
+        pet.record("water", pet.at(ago, 22, 0, 10), kind="measured", amount=drank, unit="ml", container="정수기 급수대")
+        pet.record("cleaning", pet.at(ago, 22, 30, 10), pet.who(0.5), routine="litter" if linked else None,
                    target="toilet", task="모래 정리")
         if ago % 7 == 3:
             pet.record("cleaning", pet.at(ago, 11, 0, 20), target="toilet", task="모래 전체 교체")
             pet.record("inventory", pet.at(ago, 11, 10), item="고양이 모래", movement="out", quantity="3", unit="kg", minimum="2")
         if ago % 2 == 0:
-            pet.record("treat", pet.at(ago, 20, 0, 40), pet.who(), product=snack.pk, quantity=4, unit="g", consumed=4, reason="놀이 후")
-        if r.random() < 0.75:
-            pet.record("play", pet.at(ago, 21, 0, 30), pet.who(0.6), kind=r.choice(("낚싯대 장난감", "레이저 놀이", "공 굴리기")),
-                       minutes=r.randrange(10, 21, 5), reaction=r.choice(("engaged", "engaged", "neutral", "little")))
-        pet.record("sleep", pet.at(ago, 13, 30, 45), kind="sleep", minutes=r.randrange(90, 181, 15), quality="창가에서 낮잠")
+            pet.record("treat", pet.at(ago, 20, 0, 8), pet.who(), product=snack.pk, quantity=4, unit="g", consumed=4, reason="놀이 후")
+        if ago % 4 != 3:
+            pet.record("play", pet.at(ago, 21, 0, 8), pet.who(0.6), kind=r.choice(("낚싯대 장난감", "레이저 놀이", "공 굴리기")),
+                       minutes=15, reaction=r.choice(("engaged", "engaged", "neutral")))
+        pet.record("sleep", pet.at(ago, 13, 30, 8), kind="sleep", minutes=r.randrange(90, 151, 15), quality="창가에서 낮잠")
         if ago % 5 == 2:
-            weight += r.uniform(-0.03, 0.04)
+            weight = 4.18 + r.uniform(-0.03, 0.03)
             pet.record("weight", pet.at(ago, 9, 30, 10), weight=f"{weight:.2f}", unit="kg", bcs="5", bcs_by="guardian")
         if ago % 3 == 1:
-            pet.record("hygiene", pet.at(ago, 21, 0, 20), pet.who(0.5), task="brush", detail="빗질")
+            pet.record("hygiene", pet.at(ago, 21, 0, 10), pet.who(0.5), task="brush", detail="빗질")
+    for ago in (56, 26):
+        pet.record("medication", pet.at(ago, 20, 0), medicine="외부기생충 예방약", dose="1", unit="dose", result="given", instruction="한 달에 한 번, 목덜미에 바름")
     pet.record("veterinary", pet.at(22, 14, 0), kind="vaccine", clinic="동물병원", detail="종합백신 추가접종")
     pet.record("observation", pet.at(15, 10, 0), simple=True, category="behavior", condition="usual", detail="창밖 새를 오래 구경해요.")
-    pet.record("observation", pet.at(11, 9, 10), simple=True, category="other", condition="different", detail="변이 평소보다 단단했어요. 물 섭취량을 지켜볼게요.")
+    pet.record("observation", pet.at(11, 22, 10), simple=True, category="other", condition="different", detail="물을 평소보다 덜 마셨어요. 급수대를 씻어 줬어요.")
     pet.record("observation", pet.at(4, 21, 30), pet.carers[1], simple=True, category="skin", condition="usual", detail="빗질할 때 털이 조금 빠져요.")
     pet.record("expense", pet.at(22, 14, 30), item="예방접종", amount="45000", currency="KRW", category="medical")
-    pet.record("expense", pet.at(17, 10, 5), item="고양이 모래 10kg", amount="18000", currency="KRW", category="supplies")
-    pet.record("expense", pet.at(10, 7, 5), item="사료 1.5kg", amount="36000", currency="KRW", category="food")
     pet.cadence("cleaning", "target", "toilet", "모래 전체 교체", 7, 4)
 
 
@@ -278,38 +285,37 @@ def _bird(pet):
     r = pet.rng
     food = Product.objects.create(room=pet.room, name="앵무새 펠릿", category="meal", energy=Decimal(370), energy_basis="100g",
                                   stock_item="앵무새 펠릿", stock_unit="g", source="체험용 예시 값")
-    pet.record("inventory", pet.at(29, 6, 50), item=food.stock_item, movement="set", quantity="400", unit="g", minimum="100")
+    pet.record("inventory", pet.at(DAYS - 1, 6, 50), item=food.stock_item, movement="set", quantity="400", unit="g", minimum="100")
     meal = pet.preset("meal", "펠릿 14g", product=str(food.pk), quantity="14", unit="g")
     pet.preset("water", "물 교체", kind="replace", unit="ml")
     pet.preset("cleaning", "케이지 바닥 정리", target="cage", task="바닥 종이 교체")
     pet.routine("meal", "아침 펠릿", "08:00", "meal", meal)
     pet.routine("climate", "온도·습도 확인", "10:00", "environment")
     pet.routine("out", "케이지 밖 놀이", "15:00", "play")
-    weight = 89.0
     for ago in range(DAYS - 1, -1, -1):
         linked = ago <= 14
-        if ago == 12:
+        if ago in (40, 12):
             pet.record("inventory", pet.at(ago, 7, 0), item=food.stock_item, movement="in", quantity="500", unit="g", minimum="100")
-        amount = r.choice((12, 13, 14, 14, 15))
-        eaten = amount if r.random() < 0.7 else amount - r.choice((1, 2))
-        pet.record("meal", pet.at(ago, 8, 0, 0 if linked else 15), pet.who(0.4), routine="meal" if linked else None,
+        amount = r.choice((13, 14, 14, 14))
+        eaten = amount if r.random() < 0.8 else amount - 1
+        pet.record("meal", pet.at(ago, 8, 0, 8), pet.who(0.4), routine="meal" if linked else None,
                    product=food.pk, quantity=amount, unit="g", consumed=eaten)
         pet.record("water", pet.at(ago, 8, 10, 10), pet.who(), kind="replace", amount="", container="급수기")
-        pet.record("environment", pet.at(ago, 10, 0, 0 if linked else 20), routine="climate" if linked else None,
-                   metric="temperature", value=f"{r.uniform(24.0, 27.0):.1f}", unit="C", location="케이지 옆")
-        pet.record("environment", pet.at(ago, 10, 5, 10), metric="humidity", value=str(r.randrange(45, 61)), unit="percent", location="케이지 옆")
-        if r.random() < 0.85 or linked:
-            pet.record("play", pet.at(ago, 15, 0, 0 if linked else 30), pet.who(0.5), routine="out" if linked else None,
-                       kind=r.choice(("케이지 밖 놀이", "횃대 놀이", "장난감 놀이")), minutes=r.randrange(20, 46, 5),
+        pet.record("environment", pet.at(ago, 10, 0, 10), routine="climate" if linked else None,
+                   metric="temperature", value=f"{r.uniform(24.5, 26.5):.1f}", unit="C", location="케이지 옆")
+        pet.record("environment", pet.at(ago, 10, 5, 10), metric="humidity", value=str(r.randrange(48, 59)), unit="percent", location="케이지 옆")
+        if ago % 6 != 5:
+            pet.record("play", pet.at(ago, 15, 0, 8), pet.who(0.5), routine="out" if linked else None,
+                       kind=r.choice(("케이지 밖 놀이", "횃대 놀이", "장난감 놀이")), minutes=r.randrange(20, 41, 5),
                        reaction=r.choice(("engaged", "engaged", "neutral")))
-        pet.record("sleep", pet.at(ago, 20, 0, 20), kind="sleep", minutes=r.randrange(600, 691, 30), quality="커버 덮고 잠")
+        pet.record("sleep", pet.at(ago, 20, 0, 8), kind="sleep", minutes=r.randrange(600, 691, 30), quality="커버 덮고 잠")
         if ago % 3 == 0:
-            weight += r.uniform(-0.8, 0.7)
+            weight = 89 + r.uniform(-0.8, 0.8)
             pet.record("weight", pet.at(ago, 9, 0, 10), weight=f"{weight:.0f}", unit="g")
         if ago % 2 == 1:
             attempts = r.randint(6, 10)
-            pet.record("training", pet.at(ago, 16, 0, 30), skill=r.choice(("스텝업", "이름 부르면 오기")), minutes=r.choice((5, 10)),
-                       attempts=attempts, successes=min(attempts, r.randint(3, 6) + (29 - ago) // 8))
+            pet.record("training", pet.at(ago, 16, 0, 30), skill=r.choice(("스텝업", "이름 부르면 오기")), minutes=10,
+                       attempts=attempts, successes=min(attempts, r.randint(3, 6) + (DAYS - 1 - ago) // 16))
         if ago % 2 == 0:
             pet.record("cleaning", pet.at(ago, 9, 30, 20), pet.who(0.5), target="cage", task="바닥 종이 교체")
         if ago % 7 == 5:
@@ -325,11 +331,11 @@ def _bird(pet):
 
 PETS = (
     ("강아지", "dog", "dog-maltese", "", "female", "2022-04-12",
-     ["meal", "treat", "water", "walk", "weight", "toilet", "play", "training", "hygiene", "sleep", "observation", "medication", "veterinary", "inventory", "expense"],
+     ["meal", "treat", "water", "walk", "weight", "play", "training", "hygiene", "cleaning", "sleep", "observation", "medication", "veterinary", "inventory", "expense"],
      ["meal", "treat", "water", "walk", "weight"], _dog),
     ("고양이", "cat", "cat-korean-shorthair", "", "male", "2021-09-03",
-     ["meal", "treat", "water", "toilet", "weight", "cleaning", "play", "sleep", "hygiene", "observation", "veterinary", "inventory", "expense"],
-     ["meal", "water", "toilet", "weight", "cleaning"], _cat),
+     ["meal", "treat", "water", "weight", "cleaning", "play", "sleep", "hygiene", "observation", "medication", "veterinary", "inventory", "expense"],
+     ["meal", "water", "play", "weight", "cleaning"], _cat),
     ("앵무새", "bird", "", "왕관앵무", "male", "2023-06-20",
      ["meal", "water", "weight", "environment", "play", "training", "sleep", "cleaning", "observation", "shedding", "veterinary", "inventory"],
      ["meal", "water", "weight", "environment", "play"], _bird),

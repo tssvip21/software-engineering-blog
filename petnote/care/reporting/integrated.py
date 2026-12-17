@@ -26,6 +26,7 @@ from care.services.schedule import logical_module
 from .observations import completed_interval, food_group, interval_cutoffs, measured_water_ml
 from .module_reports import MASS, chronology, eligible, mass_amount, value, weight_benchmarks, weight_observations
 from . import periods
+from .change import clock_direction, direction as limited_direction
 from .stats import bounds, union_seconds
 
 ZERO = Decimal(0)
@@ -58,10 +59,9 @@ def actual_time(row, zone=None):
     return True
 
 
-def direction(before, recent):
-    if before is None or recent is None:
-        return "insufficient"
-    return "increase" if recent > before else "decrease" if recent < before else "unchanged"
+def direction(before, recent, unit=None):
+    """A difference smaller than the unit's limit in change.py reads as unchanged."""
+    return limited_direction(before, recent, unit)
 
 
 def unique(items):
@@ -254,7 +254,7 @@ def make_fact(ctx, key, label, unit, points, *, family, modules, basis="기록�
               "modules": set(modules), "points": points, "before": before, "recent": recent,
               "ids": unique(before["ids"] + recent["ids"]), "missing": missing,
               "comparable": comparable, "sufficient": sufficient, "reason": reason,
-              "direction": direction(before["value"], recent["value"]) if comparable else "insufficient"}
+              "direction": direction(before["value"], recent["value"], unit) if comparable else "insufficient"}
     ctx.facts.append(result)
     return result
 
@@ -459,7 +459,7 @@ def quantitative_facts(ctx):
                 p["aggregation"] = "latest"
             for side, lo, hi in (("before", ctx.previous_start, ctx.previous_end), ("recent", ctx.start, ctx.end)):
                 fact[side] = period_data(fact["points"], lo, hi)
-            fact["direction"] = direction(fact["before"]["value"], fact["recent"]["value"]) if fact["comparable"] else "insufficient"
+            fact["direction"] = direction(fact["before"]["value"], fact["recent"]["value"], fact["unit"]) if fact["comparable"] else "insufficient"
 
 
 def fact_breakdown(fact):
@@ -566,16 +566,22 @@ def weight_card(ctx, benchmarks=None):
     latest, n = values[-1]
     previous, old = values[-2] if len(values) > 1 else (None, None)
     delta = n - old if old is not None else None
-    trend = direction(old, n)
+    trend = direction(old, n, "kg")
     chart_values = [(a, v) for a, v in values if ctx.previous_start <= ctx.day(a) <= ctx.end]
     if not chart_values:
         chart_values = values[-2:]
     ids = [str(a.pk) for a, _ in chart_values] + score_ids
     ids += [entry["id"] for entry in benchmarks["recent_measurements"]]
-    change = (signed(delta) + " kg") if delta is not None else "측정 1회"
+    # Animals under 1kg read in grams: "+2 g", not "+0.002 kg".
+    change = ((signed(delta * 1000) + " g") if max(n, old) < 1 else (signed(delta) + " kg")) if delta is not None else "측정 1회"
     summary = f"{ctx.day(latest).strftime('%m.%d')} 측정값이에요."
     if previous:
-        summary += f" 지난 측정과 {max(0, (ctx.day(latest)-ctx.day(previous)).days)}일 간격으로 {change} 달라졌어요." if delta else " 지난 측정과 같아요."
+        if not delta:
+            summary += " 지난 측정과 같아요."
+        elif trend == "unchanged":
+            summary += " 지난 측정과 비슷해요."
+        else:
+            summary += f" 지난 측정과 {max(0, (ctx.day(latest)-ctx.day(previous)).days)}일 간격으로 {change} 달라졌어요."
         interval = [a for a in ctx.actual if previous.occurred_at < a.occurred_at <= latest.occurred_at]
         for module in FOOD:
             selected = [a for a in interval if a.module == module]
@@ -663,8 +669,8 @@ def timing_card(ctx):
                 fact[side]["spread"] = sum(abs(clock_distance(n, center)) for n in numbers) / len(numbers)
         if fact["comparable"]:
             fact["shift"] = clock_distance(fact["recent"]["value"], fact["before"]["value"])
-            fact["direction"] = "later" if fact["shift"] > 0 else "earlier" if fact["shift"] < 0 else "unchanged"
-            fact["spread_change"] = direction(fact["before"]["spread"], fact["recent"]["spread"])
+            fact["direction"] = clock_direction(fact["shift"])
+            fact["spread_change"] = direction(fact["before"]["spread"], fact["recent"]["spread"], "시각")
         facts.append(fact)
     gap_fact = make_fact(ctx, "meal_gaps", "식사 간격", "분", gaps,
                          family="timing_gap", modules={"meal"}, basis="하루 두 번 이상 기록한 날 평균") if gaps else None
@@ -733,6 +739,51 @@ def observation_rows(ctx):
             # An old egg/heat field is not an automatically inferred symptom.
             notes.append(a)
     return known, notes
+
+
+TOILET_KINDS = (("stool", "대변"), ("urine", "소변"), ("observed", "배변"))
+
+
+def body_signals(ctx):
+    """Counted signals for the overview: toilet visits per recorded day and measured water.
+    Same comparison rules as other facts."""
+    facts = []
+    toilet_days = defaultdict(list)
+    for a in ctx.actual_window:
+        if a.module == "toilet":
+            toilet_days[ctx.day(a)].append(a)
+    kinds = {a.payload.get("kind") or "observed" for rows in toilet_days.values() for a in rows}
+    for kind, label in TOILET_KINDS:
+        if kind not in kinds:
+            continue
+        # A day with any toilet record counts; a kind not seen that day counts as zero.
+        points = [{"date": day, "value": Decimal(sum((a.payload.get("kind") or "observed") == kind for a in rows)),
+                   "ids": [str(a.pk) for a in rows], "scope": {"toilet"}, "sources": {"observed"}}
+                  for day, rows in sorted(toilet_days.items())]
+        facts.append(make_fact(ctx, "signal:toilet:" + kind, "하루 " + label, "회", points, family="signal",
+                               modules={"toilet"}, basis="배변을 기록한 날 평균", advice=False))
+    water = next((f for f in ctx.facts if f["key"] == "water_measured"), None)
+    if water:
+        facts.append(water)
+    # Measured surroundings (cage, tank) matter for birds and reptiles: temperature first.
+    environment = sorted((f for f in ctx.facts if f["family"] == "environment"),
+                         key=lambda f: (":temperature:" not in f["key"], f["key"]))
+    return facts + environment[:2]
+
+
+def latest_note(ctx):
+    """The newest words a person wrote about the animal's state in the current period."""
+    labels = {"appetite": "식욕", "energy": "활동성", "behavior": "행동", "skin": "피부·털"}
+    written = []
+    for a in ctx.actual_window:
+        if not ctx.start <= ctx.day(a) <= ctx.end or a.module not in ("toilet", "observation") or event_kind(a):
+            continue
+        text = str(a.payload.get("detail") or a.note or "").strip()
+        if text:
+            label = (dict(TOILET_KINDS).get(a.payload.get("kind") or "observed") if a.module == "toilet"
+                     else labels.get(a.payload.get("category"), "메모"))
+            written.append((a.occurred_at, {"id": str(a.pk), "date": ctx.day(a).isoformat(), "label": label, "text": text[:80]}))
+    return max(written, key=lambda item: item[0])[1] if written else None
 
 
 def condition_card(ctx):
@@ -811,6 +862,12 @@ def condition_card(ctx):
                    state=state, value_text=value_text, raw_value=int(value_text) if unit in ("건", "일") else None, unit=unit, change=change, summary=summary, kind="timeline",
                    facts=facts + supplemental, events=events, modules={a.module for a in ctx.actual_window if a.module in ("toilet", "observation", "shedding", "play", "training", "environment")})
     out["observation_grid"] = observation_grid
+    out["signals"] = [{"key": f["key"], "label": f["label"], "unit": f["unit"], "basis": f["basis"],
+                       "recent": float(f["recent"]["value"]) if f["recent"]["value"] is not None else None,
+                       "before": float(f["before"]["value"]) if f["before"]["value"] is not None else None,
+                       "recent_days": f["recent"]["days"], "comparable": f["comparable"], "evidence_ids": f["ids"]}
+                      for f in body_signals(ctx)]
+    out["latest_note"] = latest_note(ctx)
     out["chart"]["unit"] = "종류"
     out["chart"]["label"] = "날짜별 평소와 다른 항목 수"
     out["coverage"].update(unknown_records=unknown, observed_days=len(known_dates), conflict_records=len(set(conflicts)))
@@ -881,7 +938,7 @@ def care_card(ctx):
             comparable = before["value"] is not None and after["value"] is not None and before["scope"] == after["scope"] and before["sources"] == after["sources"]
             pair = {**f, "before": before, "recent": after, "ids": unique(before["ids"] + after["ids"]),
                     "comparable": comparable, "sufficient": comparable and min(before["days"], after["days"]) >= 2 and not f["missing"],
-                    "direction": direction(before["value"], after["value"]) if comparable else "insufficient",
+                    "direction": direction(before["value"], after["value"], f["unit"]) if comparable else "insufficient",
                     "reason": "전후 비교 기록이 부족해요" if not comparable else "", "basis": f"해당 날짜 제외 전후 {span}일 평균"}
             paired.append(pair)
     paired.sort(key=lambda f: (f["direction"] in ("insufficient", "unchanged"), f["key"]))

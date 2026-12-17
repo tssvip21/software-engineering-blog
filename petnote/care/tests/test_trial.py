@@ -63,7 +63,7 @@ class TrialDataTests(TrialCase):
                 self.assertFalse(done.filter(occurred_at__gt=now).exists())
                 self.assertFalse(done.filter(ended_at__gt=now).exists())
                 days = {timezone.localtime(a).date() for a in done.values_list("occurred_at", flat=True)}
-                self.assertEqual(min(days), today - timedelta(days=29))
+                self.assertEqual(min(days), today - timedelta(days=template.DAYS - 1))
                 self.assertGreater(done.exclude(author=owner).count(), 20)
                 self.assertEqual(ActivityRevision.objects.filter(activity__room=room).count(),
                                  Activity.objects.filter(room=room).count() if clone.COPY_CREATION_REVISIONS else 0)
@@ -105,7 +105,7 @@ class TrialDataTests(TrialCase):
         latest = max(done.values_list("occurred_at", flat=True))
         self.assertLessEqual(latest, later)
         self.assertEqual(timezone.localtime(latest).date(), day)
-        self.assertEqual(min(timezone.localtime(v).date() for v in done.values_list("occurred_at", flat=True)), day - timedelta(days=29))
+        self.assertEqual(min(timezone.localtime(v).date() for v in done.values_list("occurred_at", flat=True)), day - timedelta(days=template.DAYS - 1))
         for room in rooms:
             validate_inventory(room)
 

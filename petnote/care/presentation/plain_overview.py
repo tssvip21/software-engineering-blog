@@ -8,11 +8,12 @@ from care.presentation.evidence import (
     sentence,
     span_days,
 )
+from care.reporting.change import direction
 from care.reporting.overview_charts import day, number
 
 CONTEXT_NAMES = {
-    'food_total_consumed_observed': '하루 전체 섭취량', 'meal_consumed_g_observed': '하루 식사 섭취량',
-    'treat_consumed_g_observed': '하루 간식 섭취량',
+    'food_total_consumed_observed': '하루 먹은 양', 'meal_consumed_g_observed': '하루 밥 먹은 양',
+    'treat_consumed_g_observed': '하루 간식 먹은 양',
 }
 EVENT_WORDS = {'medication': '투약', 'veterinary': '병원', 'hygiene': '위생·손질', 'cleaning': '청소',
                'food_change': '먹이 변경', 'environment_change': '환경 변경', 'care_change': '관리 변경', 'growth': '성장'}
@@ -23,6 +24,22 @@ def moved(before, recent, unit):
     if not diff:
         return '그대로예요'
     return f'{amount(abs(diff), unit)} ' + ('늘었어요' if diff > 0 else '줄었어요')
+
+
+def with_and(word):
+    """Return 과 or 와 for the last Hangul syllable of word."""
+    last = str(word).rstrip()[-1:]
+    return '과' if last and '가' <= last <= '힣' and (ord(last) - 0xAC00) % 28 else '와'
+
+
+def compared(previous, before, recent, unit):
+    """Chip text for a period comparison: "지난 주보다 13분 늘었어요" or "지난 주와 비슷해요".
+    Differences under the limit in care.reporting.change read as similar."""
+    if not recent - before:
+        return f'{previous}{with_and(previous)} 같아요'
+    if direction(before, recent, unit) == 'unchanged':
+        return f'{previous}{with_and(previous)} 비슷해요'
+    return f'{previous}보다 {moved(before, recent, unit)}'
 
 
 def weight_points(card, report):
@@ -40,17 +57,27 @@ def weight_text(cards, report, days):
     points = weight_points(card, report)
     if len(points) > 1:
         (first, a), (_, b) = points[0], points[-1]
-        say = f'{korean_date(first)}보다 {moved(a, b, "kg")}' if round(b - a, 3) else f'{korean_date(first)}과 같아요'
+        if not round(b - a, 3):
+            say = f'{korean_date(first)}과 같아요'
+        elif direction(a, b, 'kg') == 'unchanged':
+            say = f'{korean_date(first)}과 비슷해요'
+        else:
+            say = f'{korean_date(first)}보다 {moved(a, b, "kg")}'
     elif points:
         say = f'{korean_date(points[0][0])}에 한 번 쟀어요'
     else:
         say = '잰 기록이 없어요'
 
+    previous_name = report.get('previous_name') or '이전'
+    current_name = report.get('current_name') or '최근'
+    # Each row: what it is, this period's value, and a short note (previous value or basis).
     rows, related = [], []
     benchmarks = card.get('weight_benchmarks') or {}
     period = benchmarks.get('period')
     if period and period.get('measurement_days'):
-        rows.append(('체중 중앙값', f'{period["median_text"]}kg · {period["measurement_days"]}일 측정'))
+        measured = period['measurement_days']
+        rows.append({'label': f'{current_name} 체중', 'value': f'{period["median_text"]}kg', 'median': True,
+                     'note': '1일 측정' if measured == 1 else f'{measured}일 측정의 중앙값'})
     findings = {f['key']: f for f in balance.get('findings') or []}
     comparisons = {r['key']: r for r in (balance.get('chart') or {}).get('comparisons') or []}
     for series in balance.get('daily_context') or []:
@@ -61,24 +88,65 @@ def weight_text(cards, report, days):
         unit = row.get('unit') or ''
         before, recent = number(row.get('before')), number(row.get('recent'))
         if row.get('comparable') and before is not None and recent is not None:
-            rows.append((name, f'{amount(before, unit)} → {amount(recent, unit)}'))
-            if (findings.get(row['key']) or {}).get('sufficient') and before != recent:
+            rows.append({'label': name, 'value': amount(recent, unit), 'note': f'{previous_name} {amount(before, unit)}'})
+            finding = findings.get(row['key']) or {}
+            if finding.get('sufficient') and finding.get('change') in ('increase', 'decrease'):
                 related.append(f'{name}{particle(name)} {moved(before, recent, unit)}')
         elif recent is not None:
-            rows.append((name, amount(recent, unit)))
+            rows.append({'label': name, 'value': amount(recent, unit), 'note': ''})
     bcs = benchmarks.get('bcs')
     if bcs:
-        rows.append(('체형 점수', f'9점 중 {bcs["score"]}점'))
+        rows.append({'label': '체형 점수', 'value': f'{bcs["score"]}점', 'note': '9점 만점'})
 
     observation = ''
-    if len(points) > 1 and round(points[-1][1] - points[0][1], 3) and related \
+    if len(points) > 1 and direction(points[0][1], points[-1][1], 'kg') != 'unchanged' and related \
             and points[0][0] < report['start'] <= points[-1][0]:
         observation = (f'{korean_date(points[0][0])}부터 {korean_date(points[-1][0])}까지 체중이 '
                        f'{moved(points[0][1], points[-1][1], "kg")}. 같은 기간에 ' + ', '.join(related) + '.')
-    previous_name = report.get('previous_name')
-    return {'title': '체중 변화', 'sub': f'{previous_name}부터 추이' if previous_name else '측정 추이',
-            'say': say, 'rows': rows, 'observation': observation,
-            'legend_boundary': f'점선 오른쪽이 {report.get("current_name") or "최근 기간"}'}
+    foot = ''
+    if len(points) > 1:
+        values = [v for _, v in points]
+        low, high = amount(min(values), 'kg'), amount(max(values), 'kg')
+        foot = (f'{korean_date(points[0][0])}부터 {low}에서 변하지 않았어요.' if low == high
+                else f'{korean_date(points[0][0])}부터 {low.removesuffix("kg")}~{high} 사이였어요.')
+        if related:
+            foot += ' 같은 기간에 ' + ', '.join(related) + '.'
+    return {'title': '체중 변화', 'sub': f'{previous_name}부터 추이', 'foot': foot,
+            'say': say, 'rows': rows, 'observation': observation}
+
+
+SIGNAL_NAMES = {'signal:toilet:stool': '하루 대변', 'signal:toilet:urine': '하루 소변', 'signal:toilet:observed': '하루 배변',
+                'water_measured': '하루 마신 물'}
+
+
+def condition_text(card, previous_name):
+    """Counted signals as tiles. Only signals with this period's records are shown."""
+    tiles = []
+    for signal in card.get('signals') or []:
+        recent, before, unit = signal['recent'], signal['before'], signal['unit']
+        if recent is None:
+            continue
+        if signal['comparable'] and before is not None:
+            note = f'{previous_name} {amount(before, unit)}'
+        else:
+            note = f'기록한 {signal["recent_days"]}일 기준'
+        tiles.append({'key': signal['key'], 'label': SIGNAL_NAMES.get(signal['key'], signal['label']),
+                      'value': amount(recent, unit), 'number': amount(recent, ''), 'unit': unit, 'note': note})
+    notes = (card.get('chart') or {}).get('events') or []
+    if notes:
+        latest = max(item['date'] for item in notes)
+        tiles.append({'key': 'notes', 'label': '상태 메모', 'value': f'{len(notes)}건', 'number': str(len(notes)), 'unit': '건',
+                      'note': f'최근 {korean_date(latest)}'})
+    tiles = tiles[:4]
+    note = card.get('latest_note')
+    memo = f'최근 메모 · {korean_date(note["date"])} {note["label"]} “{note["text"]}”' if note else ''
+    first = tiles[0] if tiles else None
+    return {'title': '몸 상태', 'tiles': tiles, 'memo': memo,
+            'basis': '기록한 날 기준 평균',
+            # Phones show one number: the first counted signal.
+            'big': first['number'] if first else '—', 'unit': first['unit'] if first else '',
+            'caption': first['label'] if first else '셀 수 있는 기록이 없어요',
+            'empty': '이 기간에 배변·마신 물·환경 측정·상태 메모 기록이 없어요.'}
 
 
 def overview_text(view, report):
@@ -89,9 +157,13 @@ def overview_text(view, report):
 
     balance = cards['balance']
     activity = next((r for r in (balance.get('chart') or {}).get('comparisons') or [] if r.get('key') == 'activity_total'), None)
+    previous_name = report.get('previous_name') or '이전'
+    chip = ''
     if activity and activity.get('comparable') and number(activity.get('recent')) is not None:
         big, unit = amount(activity['recent'], ''), '분'
-        caption = f'하루 활동 시간 ({report.get("previous_name") or "이전"} {amount(activity["before"], "분")})'
+        caption = '하루 평균 활동 시간'
+        if number(activity.get('before')) is not None:
+            chip = compared(previous_name, number(activity['before']), number(activity['recent']), '분')
     else:
         unit = balance.get('unit') or ''
         big = amount(balance.get('raw_value'), '') if balance.get('raw_value') is not None else '—'
@@ -100,27 +172,19 @@ def overview_text(view, report):
         # A few seconds of activity reads as "0.2분"; say it plainly.
         big, unit = '1분 미만', ''
     text['balance'] = {'title': '식사·활동', 'sub': f'하루 평균 · {report["previous_with"]} 비교' if report.get('previous_with') else '하루 평균',
-                       'big': big, 'unit': '' if big == '—' else unit, 'caption': caption, 'foot': sentence(plain_summary(balance.get('summary')))}
+                       'big': big, 'unit': '' if big == '—' else unit, 'caption': caption, 'chip': chip,
+                       'foot': sentence(plain_summary(balance.get('summary')))}
 
     pattern = cards['pattern']
+    lead_label = (pattern.get('chart') or {}).get('label')
+    shift = next((row.get('state') for row in pattern.get('breakdown') or [] if row.get('label') == lead_label), None)
+    summary = sentence(plain_summary(pattern.get('summary')))
     text['pattern'] = {'title': '생활 패턴', 'sub': '첫 기록 시각 기준',
-                       'caption': plain_label((pattern.get('chart') or {}).get('label')),
-                       'foot': sentence(plain_summary(pattern.get('summary')))}
+                       'caption': plain_label(lead_label),
+                       'chip': {'later': f'{previous_name}보다 늦어졌어요', 'earlier': f'{previous_name}보다 빨라졌어요'}.get(shift, ''),
+                       'foot': ('점 하나가 하루예요. ' + summary) if view['pattern'] else summary}
 
-    condition = cards['condition']
-    checked = (condition.get('coverage') or {}).get('observed_days') or 0
-    if condition.get('unit') == '일':
-        caption = f'확인한 {checked}일 모두 평소 같음' if condition.get('value') == '0' else f'확인한 {checked}일 중 평소와 다른 날'
-    else:
-        caption = plain_label(condition.get('change'))
-    value = condition.get('value')
-    if number(value) is None:
-        # The big slot holds numbers only; a label such as "관련 기록" becomes the caption.
-        caption = {'관련 기록': '활동 반응·환경 기록만 있어요', '반응 변화': '놀이·훈련 반응이 달라졌어요'}.get(value, '상태를 확인한 기록이 없어요')
-        big, big_unit = '—', ''
-    else:
-        big, big_unit = value, condition.get('unit') or ''
-    text['condition'] = {'title': '몸 상태', 'sub': '배변·식욕·활력 변화', 'caption': caption, 'big': big, 'unit': big_unit}
+    text['condition'] = condition_text(cards['condition'], previous_name)
 
     care = view['care']
     event = cards['care'].get('event') or {}
@@ -132,6 +196,7 @@ def overview_text(view, report):
             foot += f' 전후 {care["span"]}일 기록을 함께 볼 수 있어요.'
     text['care'] = {'title': '병원·관리 이력', 'sub': '투약·병원·손질·청소 이력',
                     'caption': f'{care["date_count"]}일 기록' if care.get('date_count') else '기록 없음', 'foot': foot,
+                    'compare': bool(care.get('event') and care.get('span')),
                     'legend': [(kind, EVENT_WORDS.get(kind, label), count) for kind, label, count in care.get('legend') or []]}
 
     fallback = view.get('fallback') or {}

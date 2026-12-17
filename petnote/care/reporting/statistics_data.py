@@ -68,7 +68,7 @@ def comparison(metric):
 def compact_card(card):
     result = fields(card, ("key", "title", "state", "has_data", "unit", "summary", "change", "breakdown",
                            "findings", "coverage", "series", "evidence_ids", "measurement_date", "time_minutes",
-                           "weight_benchmarks", "daily_context", "observation_grid", "event", "changes"))
+                           "weight_benchmarks", "daily_context", "observation_grid", "signals", "event", "changes"))
     result["text"] = card["value"]
     # Clock-valued cards expose their numeric representation in time_minutes.
     result["value"] = card["raw_value"]

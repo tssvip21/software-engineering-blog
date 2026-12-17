@@ -397,7 +397,8 @@ class IntegratedStatisticsTests(CareCase):
         self.assertEqual(self.result()["advice"], [])
 
     def test_weight_repeated_increase_and_decrease_keep_actual_measurements(self):
-        for values, expected in (((8, 8.1, 8.2), "increase"), ((8.2, 8.1, 8), "decrease")):
+        # Each step is past the 2% weight limit in care.reporting.change.
+        for values, expected in (((8, 8.2, 8.4), "increase"), ((8.4, 8.2, 8), "decrease")):
             with self.subTest(expected=expected):
                 Activity.objects.filter(room=self.room).delete()
                 for offset, n in zip((10, 5, 0), values):

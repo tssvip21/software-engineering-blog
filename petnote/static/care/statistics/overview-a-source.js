@@ -1,72 +1,148 @@
 (() => {
-function render(){
- const node=document.querySelector('#source-chart-data');
- if(!node || node.dataset.ready)return;
- const data=JSON.parse(node.textContent),N=data.days.length,boundary=data.days.indexOf(data.start);
- const wt=data.weight,eat=data.eat,act=data.act,times=data.times,cond=data.condition,care=data.care;
- const sx=(i,w,p=8)=>p+i*(w-2*p)/Math.max(1,N-1),stamp=d=>d.slice(5).replace('-','.');
- const fmt=v=>{if(v===null||!Number.isFinite(v))return '—';if(Number.isInteger(v))return String(v);let p=1;while(p<6&&v!==0&&+v.toFixed(p)===0)p++;return String(+v.toFixed(p));};
- const escapeText=text=>String(text).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-function weightSvg(w,h){ // 체중 선 + 섭취·활동 막대
-  const values=wt.filter(Number.isFinite),lo=Math.min(...values),hi=Math.max(...values),pad=Math.max((hi-lo)*.12,.03);
-  const top=h*0.58,y=v=>8+(hi+pad-v)/(hi-lo+2*pad)*(top-16),bw=(w-16)/N*0.32;let s='';
-  (values.length?[lo,(hi+lo)/2,hi]:[]).forEach(v=>s+=`<line x1="8" x2="${w-8}" y1="${y(v)}" y2="${y(v)}" stroke="currentColor" stroke-opacity=".1"/><text x="${w-8}" y="${y(v)-3}" text-anchor="end">${+v.toFixed(2)}</text>`);
-  s+=`<line x1="${sx(boundary,w)}" x2="${sx(boundary,w)}" y1="4" y2="${h-14}" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="3 3"/>`;
-  const base=h-16,bh=h-top-22;
-  const peaks=[Math.max(1,...eat),Math.max(1,...act)];
-  for(let i=0;i<N;i++){
-    const x=sx(i,w);
-    [eat[i],act[i]].forEach((v,k)=>{if(v===null)return;const height=v/peaks[k]*bh;
-      s+=`<rect x="${x+(k?1:-bw-1)}" y="${base-height}" width="${bw}" height="${height}" rx="2" fill="${k?'currentColor':'var(--mid)'}" fill-opacity="${k?.22:1}"/>`;});
-  }
-  let last=null;
-  wt.forEach((v,i)=>{if(v===null)return;
-    if(last!==null)s+=`<line x1="${sx(last,w)}" y1="${y(wt[last])}" x2="${sx(i,w)}" y2="${y(v)}" stroke="currentColor" stroke-width="2.5" ${i-last>1?'stroke-dasharray="3 3"':''}/>`;
-    last=i;});
-  if(last!==null)s+=`<circle cx="${sx(last,w)}" cy="${y(wt[last])}" r="5" fill="currentColor" stroke="var(--bg)" stroke-width="2"/>`;
-  [[0,'start'],[boundary,'middle'],[N-1,'end']].filter(([i],k)=>!(k===1&&(i===0||i===N-1))&&!(k===2&&i===0)).forEach(([i,a])=>s+=`<text x="${sx(i,w)}" y="${h-2}" text-anchor="${a}">${stamp(data.days[i])}</text>`);
-  return `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="체중 추이와 날짜별 섭취량, 활동 시간">${s}</svg>`;
-}
-function balanceSvg(w){ // 이전과 최근의 구성: 먹는 양(g), 쓰는 시간(분)
-  const rows=data.balance;
-  let s='',y=6;const fills=['var(--mid)','currentColor'];
-  rows.forEach(([name,prev,rec,max,u])=>{s+=`<text x="0" y="${y+10}" opacity=".85" font-weight="600">${escapeText(name)} (${escapeText(u)})</text>`;y+=16;
-    [[(data.names||[])[0]||'이전',prev],[(data.names||[])[1]||'최근',rec]].forEach(([lab,parts])=>{let x=56;s+=`<text x="0" y="${y+11}">${lab}</text>`;
-      parts.forEach((v,k)=>{if(v===null)return;const bw=v/max*(w-96);s+=`<rect x="${x}" y="${y}" width="${Math.max(bw-2,2)}" height="14" rx="3" fill="${fills[k]}" fill-opacity="${k?.35:1}"/>`;x+=bw});
-      s+=`<text x="${w}" y="${y+11}" text-anchor="end">${parts.map(fmt).join(' · ')}</text>`;y+=20});y+=8});
-  return `<svg viewBox="0 0 ${w} ${y}" aria-label="두 기간의 식사·간식, 활동·휴식 구성">${s}</svg>`;
-}
-function patternSvg(w){ // 24시간 위에 항목별 첫 기록 시각, 퍼짐이 규칙성
-  const rows=Object.entries(times),rh=22,x=m=>48+m/1440*(w-56);let s='';
-  [0,360,720,1080,1440].forEach(m=>s+=`<line x1="${x(m)}" x2="${x(m)}" y1="0" y2="${rows.length*rh}" stroke="currentColor" stroke-opacity=".08"/><text x="${x(m)}" y="${rows.length*rh+14}" text-anchor="middle">${m/60}시</text>`);
-  rows.forEach(([n,v],r)=>{const cy=r*rh+11,mn=Math.min(...v),mx=Math.max(...v);s+=`<text x="0" y="${cy+4}" opacity=".85">${escapeText(n)}</text><rect x="${x(mn)-4}" y="${cy-6}" width="${x(mx)-x(mn)+8}" height="12" rx="6" fill="var(--mid)" fill-opacity=".45"/>`;
-    v.forEach((m,i)=>s+=`<circle cx="${x(m)}" cy="${cy}" r="2.6" fill="currentColor" fill-opacity="${i>7?1:.35}"/>`)});
-  return `<svg viewBox="0 0 ${w} ${rows.length*rh+18}" aria-label="항목별 첫 기록 시각">${s}</svg>`;
-}
-function conditionSvg(w){ // 날짜 × 항목: 평소 같음, 다름, 확인 안 함
-  const rows=Object.entries(cond),cw=(w-44)/Math.max(1,...rows.map(row=>row[1].length)),ch=16;let s='';
-  rows.forEach(([n,str],r)=>{s+=`<text x="0" y="${r*(ch+6)+12}" opacity=".85">${escapeText(n)}</text>`;
-    [...str].forEach((c,i)=>s+=`<rect x="${44+i*cw}" y="${r*(ch+6)}" width="${cw-3}" height="${ch}" rx="3" fill="${c==='u'?'#7FB898':c==='d'?'#E0884F':c==='x'?'#ab643e':'currentColor'}" fill-opacity="${c==='-'?.07:1}"/>`)});
-  return `<svg viewBox="0 0 ${w} ${rows.length*(ch+6)}" aria-label="날짜별 배변, 식욕, 활력 확인 상태">${s}</svg>`;
-}
-function careSvg(w){ // 주요 이력 및 전후 비교
-  let s=`<line x1="8" x2="${w-8}" y1="22" y2="22" stroke="currentColor" stroke-opacity=".15"/>`;const kinds={"medication": "#3A72C4", "hygiene": "#7FA8E0", "cleaning": "#B9C9E6", "environment_change": "#E0884F", "food_change": "#bd845b", "veterinary": "#836cb0", "growth": "#a9759c", "care_change": "#599a83"};const seen={};
-  const dates=data.days.slice(boundary), at=i=>8+i*(w-16)/Math.max(1,dates.length-1);
-  const counts={};care.forEach(([d])=>counts[d]=(counts[d]||0)+1);
-  const offset=Math.max(0,Math.max(0,...Object.values(counts))-2)*12;
-  s=`<g transform="translate(0,${offset})">`+s;
-  care.forEach(([d,k])=>{seen[d]=(seen[d]||0)+1;const cy=22-(seen[d]-1)*12;
-    s+=`<circle cx="${at(dates.indexOf(d))}" cy="${cy}" r="5" fill="${kinds[k]}"/>`});
-  if(data.marker && data.window){
-    const i=dates.indexOf(data.marker),ex=at(i),left=at(Math.max(0,i-data.window)),right=at(Math.min(dates.length-1,i+data.window));
-    s+=`<rect x="${left}" y="34" width="${ex-left}" height="22" rx="4" fill="currentColor" fill-opacity=".06"/><rect x="${ex}" y="34" width="${right-ex}" height="22" rx="4" fill="#E0884F" fill-opacity=".14"/><text x="${Math.max(42,Math.min(w-48,ex))-4}" y="49" text-anchor="end">전 ${data.window}일</text><text x="${Math.max(42,Math.min(w-48,ex))+6}" y="49">후 ${data.window}일</text>`;}
-  [[0,'start'],[dates.length-1,'end']].filter(([i],k)=>k===0||i!==0).forEach(([i,a])=>s+=`<text x="${at(i)}" y="72" text-anchor="${a}">${stamp(dates[i])}</text>`);s+='</g>';
-  return `<svg viewBox="0 0 ${w} ${76+offset}" aria-label="관리 전후 변화">${s}</svg>`;
-}
+// 다섯 카드의 그래프. 카드마다 한 가지 질문에만 답하고, 값에는 이름을 붙인다.
+const KIND_COLORS = {medication: '#3A72C4', hygiene: '#4C8DF0', cleaning: '#8FA9D6', environment_change: '#E0884F',
+  food_change: '#C9803F', veterinary: '#836CB0', growth: '#A9759C', care_change: '#599A83'};
+const WEEK = '일월화수목금토';
 
- const plots={weight:()=>[...wt,...eat,...act].some(Number.isFinite)?weightSvg(460,200):'',balance:()=>data.balance.length?balanceSvg(320):'',pattern:()=>Object.keys(times).length?patternSvg(320):'',condition:()=>conditionSvg(320),care:()=>careSvg(320)};
- document.querySelectorAll('[data-source-chart]').forEach(el=>{el.innerHTML=plots[el.dataset.sourceChart]()||'확인할 기록이 없어요.'});
- node.dataset.ready='1';
+function render() {
+  const node = document.querySelector('#source-chart-data');
+  if (!node || node.dataset.ready) return;
+  const data = JSON.parse(node.textContent);
+  const N = data.days.length, boundary = Math.max(0, data.days.indexOf(data.start));
+  const names = data.names || ['이전', '최근'];
+  const esc = text => String(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+  const fmt = v => {
+    if (v === null || !Number.isFinite(v)) return '—';
+    if (Number.isInteger(v)) return String(v);
+    return String(+v.toFixed(Math.abs(v) < 10 ? 2 : 1));
+  };
+  const clock = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(Math.round(m % 60)).padStart(2, '0')}`;
+  const t = (x, y, s, cls = '', anchor = 'start') => `<text x="${x}" y="${y}" class="${cls}" text-anchor="${anchor}">${esc(s)}</text>`;
+  const svg = (w, h, label, body) => `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}">${body}</svg>`;
+  function weightSvg(W, H) { // 체중만: 이번 기간은 회색 칸, 축 숫자는 왼쪽 밖에
+    const points = data.weight.map((v, i) => [i, v]).filter(([, v]) => Number.isFinite(v));
+    if (!points.length) return '';
+    const x0 = 52, x1 = W - 16, top = 52, bot = H - 34;
+    const X = i => N > 1 ? x0 + (x1 - x0) * i / (N - 1) : (x0 + x1) / 2;
+    const values = points.map(([, v]) => v), lo = Math.min(...values), hi = Math.max(...values), mid = (lo + hi) / 2;
+    // 범위는 체중의 6% 이상: 89g 새와 30kg 개가 같은 비율로 보인다.
+    const span = Math.max(hi - lo, Math.abs(mid) * .06, .001);
+    // 눈금은 3~4줄: 간격을 넉넉히 잡고 값 둘레만 보인다.
+    const step = [.001, .002, .005, .01, .02, .05, .1, .2, .5, 1, 2, 5, 10, 20].find(s => s >= span / 1.6) || 50;
+    const d0 = Math.floor((mid - span * .7) / step) * step, d1 = Math.ceil((mid + span * .7) / step) * step;
+    const Y = v => bot - (v - d0) / (d1 - d0) * (bot - top);
+    let s = '';
+    if (boundary > 0) {
+      const bx = (X(boundary - 1) + X(boundary)) / 2;
+      s += `<rect x="${bx}" y="4" width="${W - 4 - bx}" height="${H - 8}" rx="12" class="band"/>`;
+      s += t((bx + W - 4) / 2, 26, names[1], 'band-on', 'middle') + t((x0 + bx) / 2, 26, names[0], 'band-off', 'middle');
+    }
+    for (let v = d0; v <= d1 + step / 2; v += step) {
+      s += `<line x1="44" x2="${W - 8}" y1="${Y(v)}" y2="${Y(v)}" class="grid"/>` + t(38, Y(v) + 4, fmt(+v.toFixed(3)), 'tick', 'end');
+    }
+    s += t(38, top - 18, 'kg', 'tick', 'end');
+    const path = points.map(([i, v], k) => (k ? 'L' : 'M') + X(i) + ',' + Y(v)).join(' ');
+    s += `<path d="${path}" class="line"/>`;
+    const dense = points.length > 20;
+    points.forEach(([i, v], k) => {
+      if (!dense || k === points.length - 1) s += `<circle cx="${X(i)}" cy="${Y(v)}" r="${k === points.length - 1 ? 6 : 5}" class="dot"/>`;
+    });
+    // 첫 값과 마지막 값만 숫자로. 둘이 같으면 그 사실이 바로 보인다.
+    const [fi, fv] = points[0], [li, lv] = points[points.length - 1];
+    const labelY = (v, i) => (Y(v) - 14 < top - 6 ? Y(v) + 22 : Y(v) - 14);
+    if (points.length > 1 && X(li) - X(fi) > 60) s += t(X(fi), labelY(fv, fi), fmt(fv), 'val-sub', 'middle');
+    s += t(X(li) + 6, labelY(lv, li), fmt(lv) + 'kg', 'val', 'end');
+    const marks = N <= 14 ? data.days.map((_, i) => i) : [...new Set([0, boundary, N - 1])];
+    marks.forEach(i => {
+      const d = data.days[i], label = N <= 14 ? String(+d.slice(8)) : d.slice(5).replace('-', '.');
+      const anchor = N <= 14 ? 'middle' : i === 0 ? 'start' : i === N - 1 ? 'end' : 'middle';
+      s += t(X(i), H - 12, label, i >= boundary ? 'day-on' : 'day', anchor);
+    });
+    return svg(W, H, `${data.days[0]}부터 ${data.days[N - 1]}까지 체중`, s);
+  }
+
+  function balanceSvg(W) { // 이름 · 이번 기간 막대 · 지난 기간 눈금 · 값
+    const meta = data.balance_meta || [];
+    const hasPrevious = data.balance.some(([, prev]) => prev.some(Number.isFinite));
+    let s = '', y = 0;
+    data.balance.forEach(([, prev, rec, , unit], g) => {
+      const info = meta[g] || {}, parts = info.names || [];
+      const peak = Math.max(1, ...prev.filter(Number.isFinite), ...rec.filter(Number.isFinite)) * 1.1;
+      s += t(0, y + 12, info.title || '', 'head');
+      if (g === 0) {
+        // 범례는 값 열에 맞춰 오른쪽 끝에. 지난 기간 값이 없으면 눈금 설명은 뺀다.
+        const width = text => [...text].reduce((sum, c) => sum + (/[가-힣]/.test(c) ? 11.5 : c === ' ' ? 3.5 : 7), 0);
+        const prevX = W - width(names[0]) - 8, keyX = (hasPrevious ? prevX - 14 : W) - width(names[1]) - 18;
+        s += `<rect x="${keyX}" y="${y + 4}" width="14" height="8" rx="4" class="bar"/>` + t(keyX + 18, y + 12, names[1], 'key');
+        if (hasPrevious) s += `<rect x="${prevX}" y="${y + 2}" width="3" height="12" rx="1.5" class="tick-mark"/>` + t(prevX + 8, y + 12, names[0], 'key');
+      }
+      y += 24;
+      parts.forEach((name, k) => {
+        const before = prev[k], now = rec[k], cy = y + 9, x0 = 40, x1 = W - 136;
+        const X = v => x0 + (x1 - x0) * Math.min(1, v / peak);
+        s += t(0, cy + 4.5, name, 'name');
+        s += `<rect x="${x0}" y="${cy - 5}" width="${x1 - x0}" height="10" rx="5" class="track"/>`;
+        if (Number.isFinite(now) && now > 0) s += `<rect x="${x0}" y="${cy - 5}" width="${Math.max(10, X(now) - x0)}" height="10" rx="5" class="bar"/>`;
+        if (Number.isFinite(before)) s += `<rect x="${X(before) - 1.5}" y="${cy - 10}" width="3" height="20" rx="1.5" class="tick-mark"/>`;
+        const main = Number.isFinite(now) ? `<tspan class="val">${esc(fmt(now) + unit)}</tspan>` : `<tspan class="none">기록 없음</tspan>`;
+        const sub = Number.isFinite(before) ? `<tspan class="sub" dx="6">${esc(names[0] + ' ' + fmt(before) + unit)}</tspan>` : '';
+        s += `<text x="${W}" y="${cy + 4.5}" text-anchor="end">${main}${sub}</text>`;
+        y += 30;
+      });
+      y += 10;
+    });
+    return svg(W, y - 8, '두 기간의 하루 평균 먹은 양과 시간', s);
+  }
+
+  function patternSvg(W) { // 점 하나가 하루의 첫 기록 시각
+    const rowsInfo = data.pattern_rows || {};
+    const median = v => [...v].sort((a, b) => a - b)[Math.floor((v.length - 1) / 2)];
+    const rows = Object.entries(data.times).sort((a, b) => median(a[1]) - median(b[1]));
+    const rh = 26, x0 = 44, x1 = 232, X = m => x0 + m / 1440 * (x1 - x0), H = rows.length * rh + 22;
+    let s = '';
+    [0, 6, 12, 18, 24].forEach(h => {
+      s += `<line x1="${X(h * 60)}" x2="${X(h * 60)}" y1="2" y2="${rows.length * rh}" class="grid"/>` + t(X(h * 60), rows.length * rh + 16, h + '시', 'tick', 'middle');
+    });
+    rows.forEach(([name, values], r) => {
+      const cy = r * rh + rh / 2, info = rowsInfo[name] || {};
+      s += t(0, cy + 4.5, name, 'name');
+      values.forEach(m => { s += `<circle cx="${X(m)}" cy="${cy}" r="4.5" class="dot thin"/>`; });
+      if (info.shift) {
+        s += `<rect x="${x1 + 12}" y="${cy - 9}" width="44" height="18" rx="9" class="chip-bg"/>` + t(x1 + 34, cy + 4, info.shift === 'later' ? '늦어짐' : '빨라짐', 'chip-text', 'middle');
+      }
+      s += t(W, cy + 5, info.time || clock(median(values)), 'val', 'end');
+    });
+    return svg(W, H, '항목별 하루 첫 기록 시각', s);
+  }
+
+  function careSvg(W) { // 날짜별 관리 기록, 최근 날짜부터
+    const byDate = {};
+    data.care.forEach(([d, k]) => { (byDate[d] = byDate[d] || []).includes(k) || byDate[d].push(k); });
+    const dates = Object.keys(byDate).sort().reverse(), shown = dates.slice(0, 4), rh = 36;
+    const careNames = data.care_names || {};
+    let s = '';
+    shown.forEach((d, r) => {
+      const cy = r * rh + rh / 2, kinds = byDate[d];
+      kinds.slice(0, 3).forEach((k, j) => { s += `<circle cx="${6 + j * 9}" cy="${cy}" r="5" fill="${KIND_COLORS[k] || '#8A939C'}" stroke="#fff" stroke-width="1.5"/>`; });
+      const date = new Date(d + 'T00:00:00');
+      s += t(40, cy + 4.5, `${d.slice(5).replace('-', '.')} ${WEEK[date.getDay()]}`, 'date');
+      s += t(104, cy + 4.5, kinds.map(k => careNames[k] || k).join(' · '), 'name strong');
+      if (d === data.marker && data.window) s += t(W, cy + 4.5, '기준일', 'sub', 'end');
+      if (r < shown.length - 1 || dates.length > shown.length) s += `<line x1="0" x2="${W}" y1="${(r + 1) * rh}" y2="${(r + 1) * rh}" class="grid"/>`;
+    });
+    let H = shown.length * rh;
+    if (dates.length > shown.length) { s += t(0, H + 22, `이전 ${dates.length - shown.length}일 기록이 더 있어요`, 'sub'); H += 30; }
+    return svg(W, H, '날짜별 병원·관리 기록', s);
+  }
+
+  const plots = {
+    weight: () => data.weight.some(Number.isFinite) ? weightSvg(440, 236) : '',
+    balance: () => data.balance.length ? balanceSvg(340) : '',
+    pattern: () => Object.keys(data.times).length ? patternSvg(340) : '',
+    care: () => careSvg(340),
+  };
+  document.querySelectorAll('[data-source-chart]').forEach(el => { el.innerHTML = plots[el.dataset.sourceChart]() || '<p class="focus-empty">확인할 기록이 없어요.</p>'; });
+  node.dataset.ready = '1';
 }
-render();document.addEventListener('DOMContentLoaded',render);document.addEventListener('petnote:navigated',render);document.addEventListener('pn:navigated',render);
+render(); document.addEventListener('DOMContentLoaded', render); document.addEventListener('petnote:navigated', render); document.addEventListener('pn:navigated', render);
 })();
