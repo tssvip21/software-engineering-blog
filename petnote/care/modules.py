@@ -43,100 +43,106 @@ class ModuleSpec:
     sensitive: bool = False
 
 
+FOOD_NAMES = {"meal": "사료", "treat": "간식"}
 FOOD = (
     text("food_name", "먹이 이름", False, "제품을 골랐다면 이름은 다시 적지 않아도 돼요."),
-    number("quantity", "준 양", minimum="0.001"),
-    choice("unit", "단위", (("g", "g"), ("kg", "kg"), ("oz", "oz"), ("piece", "개"), ("ml", "ml"))),
-    number("consumed", "실제로 먹은 양", False, help="준 양과 같은 단위로 적어요. 먹지 않았다면 0, 모르면 빈칸으로 남겨 주세요."),
+    number("quantity", "급여량", minimum="0.001"),
+    choice("unit", "단위", (("g", "g"), ("kg", "kg"), ("oz", "oz"), ("piece", "개"), ("ml", "mL"))),
+    number("consumed", "섭취량", False, help="급여량과 같은 단위로 적어요. 먹지 않았다면 0, 모르면 빈칸으로 남겨 주세요."),
 )
 MODULE_LIST = (
-    ModuleSpec("meal", "먹이·급여", "기본 생활", "bowl", "언제 어떤 먹이를 얼마나 줬는지 남겨요.", FOOD),
-    ModuleSpec("treat", "간식", "기본 생활", "treat", "준 간식과 양을 남겨요. 식사 기록과 따로 볼 수 있어요.", FOOD + (text("reason", "급여 이유", False),)),
-    ModuleSpec("water", "물 관리", "기본 생활", "drop", "물을 갈았는지, 마신 양을 쟀는지 구분해 남겨요.", (
-        choice("kind", "기록 종류", (("replace", "물 교체"), ("refill", "물 보충"), ("measured", "마신 물 측정"))),
-        text("container", "물그릇·급수기", False), number("amount", "측정하거나 보충한 양", False),
-        choice("unit", "단위", (("ml", "ml"), ("l", "L"))),
+    ModuleSpec("meal", FOOD_NAMES["meal"] + " 급여", "급여·활동", "bowl", "언제 어떤 먹이를 얼마나 줬는지 남겨요.", FOOD),
+    ModuleSpec("treat", FOOD_NAMES["treat"] + " 급여", "급여·활동", "treat", "준 간식과 양을 남겨요. 사료 급여 기록과 따로 볼 수 있어요.", FOOD + (text("reason", "급여 이유", False),)),
+    ModuleSpec("water", "물 관리", "병원·관리 이력", "drop", "물을 교체하거나 보충한 기록을 남겨요.", (
+        choice("kind", "기록 종류", (("replace", "물 교체"), ("refill", "물 보충"))),
+        text("container", "물그릇·급수기", False), number("amount", "교체하거나 보충한 양", False),
+        choice("unit", "단위", (("ml", "mL"), ("l", "L"))),
     )),
-    ModuleSpec("toilet", "배변", "기본 생활", "toilet", "대변·소변을 봤을 때의 상태를 남겨요.", (
-        choice("kind", "종류", (("stool", "대변"), ("urine", "소변"), ("observed", "구분하지 않음"))),
-        choice("condition", "관찰 상태", (("usual", "평소와 같음"), ("different", "평소와 다름"), ("unknown", "확인하지 못함"))),
+    ModuleSpec("drink", "음수량", "몸 상태", "drop", "실제로 마신 물의 양을 기록해요.", (
+        number("amount", "마신 물의 양"),
+        choice("unit", "단위", (("ml", "mL"), ("l", "L"))),
+        text("container", "물그릇·급수기", False),
+    )),
+    ModuleSpec("toilet", "배변", "몸 상태", "toilet", "대변·소변을 봤을 때의 상태를 남겨요.", (
+        choice("kind", "종류", (("stool", "대변"), ("urine", "소변"), ("observed", "배변(미구분)"))),
+        choice("condition", "관찰 상태", (("usual", "평소와 같음"), ("different", "평소와 다름"), ("unknown", "확인 불가"))),
         text("detail", "관찰한 내용", False),
     )),
-    ModuleSpec("walk", "산책", "활동", "walk", "산책을 시작하고 끝낼 때 눌러 주세요. 지난 산책도 기록할 수 있어요.", (
+    ModuleSpec("walk", "산책", "급여·활동", "walk", "산책을 시작하고 끝낼 때 눌러 주세요. 지난 산책도 기록할 수 있어요.", (
         number("minutes", "산책 시간 (분)", False, minimum="0.001", maximum="1440", help="끝난 시각을 적으면 산책 시간을 계산해요."),
-        number("distance", "이동 거리", False), choice("distance_unit", "거리 단위", (("km", "km"), ("m", "m"))),
+        number("distance", "산책 거리", False), choice("distance_unit", "거리 단위", (("km", "km"), ("m", "m"))),
     ), ("done", "active")),
-    ModuleSpec("play", "놀이", "활동", "ball", "무슨 놀이를 했는지, 반응은 어땠는지 남겨요.", (
+    ModuleSpec("play", "놀이", "급여·활동", "ball", "무슨 놀이를 했는지, 반응은 어땠는지 남겨요.", (
         text("kind", "놀이 종류"), number("minutes", "놀이 시간 (분)", minimum="0.001", maximum="1440"),
         choice("reaction", "반응", (("engaged", "잘 참여함"), ("neutral", "보통"), ("little", "관심 적음"), ("unknown", "모름"))),
     ), ("done", "active")),
-    ModuleSpec("training", "훈련", "활동", "target", "연습한 내용과 시간을 남겨요. 횟수는 필요한 경우에만 적어요.", (
+    ModuleSpec("training", "훈련", "급여·활동", "target", "연습한 내용과 시간을 남겨요. 횟수는 필요한 경우에만 적어요.", (
         text("skill", "훈련 항목"), number("minutes", "훈련 시간 (분)", minimum="0.001", maximum="1440"),
         number("attempts", "시도 횟수", False, minimum="1", maximum="100000"),
         number("successes", "성공 횟수", False, maximum="100000"),
     ), ("done", "active")),
-    ModuleSpec("weight", "체중", "건강 기록", "scale", "측정한 체중을 남기고 이전 값과 비교해요.", (
+    ModuleSpec("weight", "체중", "체중 변화", "scale", "측정한 체중을 남기고 이전 값과 비교해요.", (
         number("weight", "체중", minimum="0.001"), choice("unit", "단위", (("kg", "kg"), ("g", "g"), ("lb", "lb"))),
-        choice("bcs", "체형 점수(BCS, 1–9점)", tuple((str(i), str(i) + " / 9") for i in range(1, 10)), False, "강아지·고양이의 체형을 평가했을 때만 적어요."),
+        choice("bcs", "체형 점수(BCS)", tuple((str(i), str(i) + "/9점") for i in range(1, 10)), False, "강아지·고양이의 체형을 평가했을 때만 적어요."),
         choice("bcs_by", "체형을 평가한 사람", (("guardian", "보호자 관찰"), ("vet", "수의사 평가")), False),
         choice("bcs_adult", "진료 당시 성장 상태", (("yes", "수의사가 성장 완료를 확인함"),), False, "이 체중을 잰 날 수의사가 확인했을 때만 선택해 주세요."),
     )),
-    ModuleSpec("hygiene", "위생·손질", "생활 관리", "spark", "목욕·양치부터 빗질·발톱 손질까지 한곳에 남겨요.", (
+    ModuleSpec("hygiene", "위생·손질", "병원·관리 이력", "spark", "목욕·양치부터 빗질·발톱 손질까지 한곳에 남겨요.", (
         choice("task", "관리 항목", (("bath", "목욕"), ("teeth", "양치"), ("ear", "귀 세정"), ("paw", "발 세정"), ("brush", "빗질"), ("hair", "털 손질"), ("nail", "발톱 관리"), ("other", "기타"))),
         day("next_date", "다음 관리 예정일"), text("detail", "관리 내용", False),
     )),
-    ModuleSpec("grooming", "미용", "생활 관리", "scissors", "빗질이나 털·발톱을 손질한 날을 남겨요.", (
+    ModuleSpec("grooming", "미용", "병원·관리 이력", "scissors", "빗질이나 털·발톱을 손질한 날을 남겨요.", (
         choice("task", "손질 항목", (("brush", "빗질"), ("hair", "털 손질"), ("nail", "발톱 관리"), ("other", "기타"))),
         day("next_date", "다음 손질 예정일"), text("detail", "손질 내용", False),
     )),
-    ModuleSpec("cleaning", "화장실·공간 청소", "생활 관리", "clean", "화장실, 케이지, 수조 등을 청소한 날을 남겨요.", (
+    ModuleSpec("cleaning", "청소", "병원·관리 이력", "clean", "화장실, 케이지, 수조 등을 청소한 날을 남겨요.", (
         choice("target", "청소 대상", (("toilet", "화장실"), ("cage", "케이지"), ("tank", "수조"), ("bedding", "침구"), ("other", "기타"))),
         text("task", "청소 내용"), day("next_date", "다음 청소 예정일"),
     )),
-    ModuleSpec("medication", "투약", "건강 기록", "pill", "처방받은 약과 용량, 투약 여부를 남겨요.", (
+    ModuleSpec("medication", "투약", "병원·관리 이력", "pill", "처방받은 약과 용량, 투약 여부를 남겨요.", (
         text("medicine", "약 이름"), number("dose", "처방·지시받은 용량", minimum="0.001"),
-        choice("unit", "단위", (("mg", "mg"), ("ml", "ml"), ("tablet", "정"), ("drop", "방울"), ("dose", "회분"))),
-        choice("result", "투약 여부", (("given", "투약함"), ("skipped", "투약하지 못함"))),
+        choice("unit", "단위", (("mg", "mg"), ("ml", "mL"), ("tablet", "정"), ("drop", "방울"), ("dose", "회분"))),
+        choice("result", "투약 여부", (("given", "투약 완료"), ("skipped", "미투약"))),
         text("instruction", "처방·지시 내용", False, "처방받은 용량 그대로 적어 주세요."),
     ), ("done", "planned"), True),
-    ModuleSpec("observation", "특이사항 메모", "건강 기록", "eye", "상태나 생활에서 달라진 점을 자유롭게 남겨요.", (
-        choice("category", "관찰 항목", (("appetite", "식욕"), ("energy", "활동성"), ("behavior", "행동"), ("skin", "피부·털"), ("food_change", "먹이 변경"), ("environment_change", "생활환경 변경"), ("other", "기타"))),
-        choice("condition", "평소와 비교", (("usual", "평소와 같음"), ("different", "변화 있음"), ("unknown", "판단하기 어려움"))),
+    ModuleSpec("observation", "상태 관찰", "몸 상태", "eye", "상태나 생활에서 달라진 점을 자유롭게 남겨요.", (
+        choice("category", "관찰 항목", (("appetite", "식욕"), ("energy", "활동성"), ("behavior", "행동"), ("skin", "피부·털"), ("food_change", "식단 변경"), ("environment_change", "환경 변경"), ("other", "기타"))),
+        choice("condition", "평소와 비교", (("usual", "평소와 같음"), ("different", "평소와 다름"), ("unknown", "확인 불가"))),
         text("detail", "관찰 내용"),
     )),
-    ModuleSpec("veterinary", "병원·예방접종", "건강 기록", "cross", "병원에 갈 일정과 다녀온 기록을 따로 남겨요.", (
+    ModuleSpec("veterinary", "병원·예방접종", "병원·관리 이력", "cross", "병원에 갈 일정과 다녀온 기록을 따로 남겨요.", (
         choice("kind", "방문 종류", (("visit", "진료"), ("vaccine", "예방접종"), ("checkup", "검진"))),
         text("clinic", "병원·기관", False), text("detail", "진료·접종 내용"), day("next_date", "다음 방문 예정일"),
     ), ("done", "planned"), True),
-    ModuleSpec("sleep", "수면·휴식", "활동", "moon", "직접 확인한 수면·휴식 시간만 남겨요.", (
-        choice("kind", "종류", (("sleep", "수면"), ("rest", "휴식"))),
-        number("minutes", "관찰한 시간 (분)", minimum="0.001", maximum="4320", help="시작 시각과 시간을 적어요."),
+    ModuleSpec("sleep", "휴식", "급여·활동", "moon", "직접 확인한 휴식 시간만 남겨요.", (
+        choice("kind", "종류", (("sleep", "휴식"), ("rest", "휴식"))),
+        number("minutes", "휴식 시간 (분)", minimum="0.001", maximum="4320", help="시작 시각과 시간을 적어요."),
         text("quality", "관찰한 특징", False),
     )),
-    ModuleSpec("environment", "사육환경", "환경·생애", "thermometer", "온도나 습도 등을 잰 위치와 값을 남겨요.", (
+    ModuleSpec("environment", "사육 환경", "몸 상태", "thermometer", "온도나 습도 등을 잰 위치와 값을 남겨요.", (
         choice("metric", "측정 항목", (("temperature", "온도"), ("humidity", "습도"), ("light", "조명 시간"), ("ph", "수질 pH"))),
         number("value", "측정값", minimum="-999"),
         choice("unit", "단위", (("C", "°C"), ("F", "°F"), ("percent", "%"), ("hours", "시간"), ("ph", "pH"))),
         text("location", "측정 위치", False, "예: 케이지 안, 수조. 잰 위치가 다르면 따로 비교해요."),
     )),
-    ModuleSpec("reproduction", "생활 변화", "환경·생활", "leaf", "먹이를 바꾸거나 이사하는 등 생활에서 달라진 일을 남겨요.", (
-        choice("kind", "변화 종류", (("growth", "성장·생활 단계"), ("food_change", "먹이 변경"), ("environment_change", "생활환경 변경"), ("care_change", "관리 방식 변경"), ("other", "기타 변화"), ("heat", "이전 형식: 발정 관찰"), ("egg", "이전 형식: 산란"))),
+    ModuleSpec("reproduction", "생활 변화", "몸 상태", "leaf", "먹이를 바꾸거나 이사하는 등 생활에서 달라진 일을 남겨요.", (
+        choice("kind", "변화 종류", (("growth", "성장·생활 단계"), ("food_change", "식단 변경"), ("environment_change", "환경 변경"), ("care_change", "관리 방식 변경"), ("other", "기타 변화"), ("heat", "이전 형식: 발정 관찰"), ("egg", "이전 형식: 산란"))),
         text("detail", "달라진 점", False, "예: 사료를 바꿨어요. 어떤 일이 있었는지 짧게 적어 주세요."),
         day("next_date", "다시 살펴볼 날짜"),
         number("eggs", "이전 기록의 알 개수", False, maximum="100000"),
     )),
-    ModuleSpec("shedding", "탈피·털갈이", "환경·생애", "feather", "탈피나 털갈이를 시작한 날과 끝난 날을 남겨요.", (
+    ModuleSpec("shedding", "탈피·털갈이", "몸 상태", "feather", "탈피나 털갈이를 시작한 날과 끝난 날을 남겨요.", (
         choice("kind", "종류", (("molt", "탈피"), ("fur", "털갈이"), ("feather", "깃털갈이"))), text("detail", "관찰 내용", False),
     ), ("active", "done")),
-    ModuleSpec("inventory", "용품·재고", "생활 관리", "box", "사 온 용품과 쓴 양을 남겨 얼마나 남았는지 확인해요.", (
+    ModuleSpec("inventory", "물품 관리", "물품·지출", "box", "사 온 용품과 쓴 양을 남겨 얼마나 남았는지 확인해요.", (
         text("item", "품목"), choice("movement", "변동 종류", (("in", "입고"), ("out", "사용"), ("set", "직접 센 수량으로 맞추기"))),
-        number("quantity", "수량"), choice("unit", "단위", (("piece", "개"), ("g", "g"), ("kg", "kg"), ("ml", "ml"), ("l", "L"))),
+        number("quantity", "수량"), choice("unit", "단위", (("piece", "개"), ("g", "g"), ("kg", "kg"), ("ml", "mL"), ("l", "L"))),
         number("minimum", "구매 알림 기준 수량", False, help="남은 양이 이 수량 이하가 되면 구매 알림을 보여 드려요."),
     )),
-    ModuleSpec("expense", "지출", "생활 관리", "wallet", "반려동물 관련 지출을 남겨요. 통화별로 따로 모아 볼 수 있어요.", (
+    ModuleSpec("expense", "지출", "물품·지출", "wallet", "반려동물 관련 지출을 남겨요. 통화별로 따로 모아 볼 수 있어요.", (
         text("item", "지출 내용"), number("amount", "금액", minimum="0.001"),
         choice("currency", "통화", (("KRW", "원 (KRW)"), ("USD", "달러 (USD)"), ("EUR", "유로 (EUR)"), ("JPY", "엔 (JPY)"), ("CNY", "위안 (CNY)"))),
-        choice("category", "분류", (("food", "먹이·간식"), ("medical", "병원·건강"), ("supplies", "용품"), ("care", "돌봄 서비스"), ("other", "기타"))),
+        choice("category", "분류", (("food", "사료·간식"), ("medical", "병원·건강"), ("supplies", "용품"), ("care", "돌봄 서비스"), ("other", "기타"))),
     ), ("done",), True),
 )
 MODULES = {m.key: m for m in MODULE_LIST}
@@ -148,14 +154,14 @@ assert len(SELECTABLE_MODULES) <= MAX_MODULES
 MODULE_CHOICES = tuple((m.key, m.name) for m in MODULE_LIST)
 SENSITIVE_KEYS = tuple(m.key for m in MODULE_LIST if m.sensitive)
 DEFAULT_MODULES = {
-    "dog": ("meal", "treat", "water", "walk", "weight"),
-    "cat": ("meal", "treat", "water", "toilet", "weight"),
-    "bird": ("cleaning", "meal", "training", "water", "weight"),
+    "dog": ("meal", "treat", "water", "drink", "walk", "weight"),
+    "cat": ("meal", "treat", "water", "drink", "toilet", "weight"),
+    "bird": ("cleaning", "meal", "training", "water", "drink", "weight"),
     "reptile": ("meal", "environment", "cleaning", "shedding"),
     "amphibian": ("meal", "environment", "cleaning", "observation"),
-    "other": ("meal", "water", "observation"),
+    "other": ("meal", "water", "drink", "observation"),
 }
-UNIT_LABELS = {"g": "g", "kg": "kg", "oz": "oz", "piece": "개", "ml": "ml", "l": "L", "lb": "lb", "tablet": "정", "drop": "방울", "dose": "회분", "percent": "%", "hours": "시간", "C": "°C", "F": "°F", "ph": "pH"}
+UNIT_LABELS = {"g": "g", "kg": "kg", "oz": "oz", "piece": "개", "ml": "mL", "l": "L", "lb": "lb", "tablet": "정", "drop": "방울", "dose": "회분", "percent": "%", "hours": "시간", "C": "°C", "F": "°F", "ph": "pH"}
 
 
 def decimal(value):
@@ -247,8 +253,8 @@ def _legacy_record_summary(module, payload):
         return value("weight") + " " + unit() + (" · BCS " + str(p["bcs"]) + "/9" if p.get("bcs") else "")
     if module == "sleep":
         if p.get("_entry_kind") == "schedule":
-            return str(p.get("routine_title") or "수면·휴식 알림") + " · 알림 확인"
-        return choice_name("kind") + " · 관찰 " + value("minutes") + "분"
+            return str(p.get("routine_title") or "휴식 알림") + " · 알림 확인"
+        return "휴식 " + value("minutes") + "분"
     if module == "inventory":
         return f"{p.get('item', '')} · {choice_name('movement')} {value('quantity')} {unit()}"
     if module == "medication":

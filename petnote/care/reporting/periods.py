@@ -45,11 +45,11 @@ def _month_start(day, back=0):
 
 
 def _week_name(steps):
-    return "이번 주" if steps == 0 else "지난 주" if steps == 1 else f"{steps}주 전"
+    return "이번 주" if steps == 0 else "지난주" if steps == 1 else f"{steps}주 전"
 
 
 def _month_name(steps):
-    return "이번 달" if steps == 0 else "지난 달" if steps == 1 else f"{steps}달 전"
+    return "이번 달" if steps == 0 else "지난달" if steps == 1 else f"{steps}달 전"
 
 
 def period(mode, end, today):
@@ -132,7 +132,7 @@ def enough_days(recorded, length):
 
 
 def with_and(name):
-    """Attach 와/과 to a period name: 지난 주와, 지난 달과, 그 전 90일과."""
+    """Attach 와/과 to a period name: 지난주와, 지난달과, 그 전 90일과."""
     last = name[-1:] if name else ""
     has_final = "가" <= last <= "힣" and (ord(last) - 0xAC00) % 28
     return name + ("과" if has_final or last.isdigit() else "와")

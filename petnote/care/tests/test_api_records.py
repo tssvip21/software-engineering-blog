@@ -64,7 +64,7 @@ class RecordApiTests(CareCase):
                 edited = self.data(self.post(record['url'], change))['record']
                 self.assertEqual(edited['note'], '활동 수정')
 
-    def test_all_eighteen_create_read_update_history_cancel(self):
+    def test_all_selectable_create_read_update_history_cancel(self):
         for module in SELECTABLE_MODULES:
             with self.subTest(module=module):
                 schema = self.data(self.client.get(self.url('record-schema', module)))
@@ -91,7 +91,7 @@ class RecordApiTests(CareCase):
                 self.assertEqual(history[1]['before']['fields'], history[0]['after']['fields'])
                 self.assertIsNone(history[-1]['before'])
         self.assertFalse(self.data(self.client.get(self.url('records')))['records'])
-        self.assertEqual(len(self.data(self.client.get(self.url('records'), {'status':'cancelled'}))['records']), 18)
+        self.assertEqual(len(self.data(self.client.get(self.url('records'), {'status':'cancelled'}))['records']), 19)
 
     def test_replay_after_edit_cancel_response_loss_and_stale_version(self):
         body = self.new('weight')

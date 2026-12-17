@@ -23,6 +23,24 @@ from .test_functional import CareCase
 
 
 class DashboardValuesTests(CareCase):
+    def test_day_bar_shows_all_today_entries_when_the_six_latest_are_meals(self):
+        day = timezone.localdate()
+        self.make("meal", occurred_at=f"{day - timedelta(days=1)}T23:55")
+        originals = [self.make(module, occurred_at=f"{day}T{at}") for module, at in
+                     (("weight", "07:00"), ("water", "08:00"), ("walk", "09:00"))]
+        for minute in range(1, 7):
+            self.make("meal", occurred_at=f"{day}T11:0{minute}", quantity="10")
+        response = self.client.get(reverse("today", args=[self.room.pk]), {"layout": "desktop"})
+        self.assertEqual(response.context["today_count"], 9)
+        self.assertEqual([row.module for row in response.context["recent"]], ["meal"] * 6)
+        self.assertContains(response, 'class="day-mark is-record ', count=4)
+        self.assertContains(response, 'at-44 is-group"')
+        self.assertContains(response, '11:01 사료 급여">6</span>')
+        for row in originals:
+            self.assertContains(response, MODULES[row.module].name + '"></span>')
+        self.assertNotContains(response, '23:55 사료 급여')
+
+
     def tile(self, key, member=None, records=None):
         rows = list(self.room.activities.all()) if records is None else records
         result = today_tiles(member or self.owner, [{"spec": MODULES[key], "count": 0}], rows)
@@ -33,44 +51,57 @@ class DashboardValuesTests(CareCase):
         self.assertTrue(form.is_valid(), form.errors)
         return services.save_activity(self.owner, key, form)[0]
 
+    def test_training_summary_combines_skills_and_keeps_zero_successes(self):
+        self.make("training", skill="앉아", attempts="6", successes="0")
+        self.make("training", skill="기다려", attempts="4", successes="3")
+        summary = self.tile("training")["secondary"][0]
+        self.assertEqual((summary["label"], summary["value"]), ("시도/성공", "10/3"))
+
     def test_no_measurement_is_not_displayed_as_zero(self):
         value = self.tile("weight")
         self.assertTrue(value["empty"])
         self.assertEqual(value["value"], "—")
         self.assertEqual(value["unit"], "")
 
-    def test_explicit_zero_consumption_is_still_known_energy(self):
+    def test_zero_consumption_does_not_zero_offered_grams(self):
         self.make("meal", product=str(self.product.pk), consumed="0", quantity="10")
         tile = self.tile("meal")
-        self.assertEqual((tile["value"], tile["unit"], tile["empty"]), ("0", "kcal", False))
-        self.assertIn("섭취량", tile["caption"])
+        self.assertEqual((tile["value"], tile["unit"], tile["empty"]), ("10", "g", False))
 
-    def test_offered_energy_has_a_distinct_caption(self):
-        self.make("meal", product=str(self.product.pk), quantity="100")
-        tile = self.tile("meal")
-        self.assertEqual((tile["value"], tile["unit"]), ("380", "kcal"))
-        self.assertIn("급여량 기준 예상", tile["caption"])
+    def test_meal_and_treat_use_separate_offered_totals(self):
+        self.make("meal", product=str(self.product.pk), quantity="32", consumed="28")
+        self.make("meal", product=str(self.product.pk), quantity="32")
+        self.make("treat", quantity="5", consumed="4")
+        self.make("treat", quantity="5")
+        for key, expected in (("meal", "64g"), ("treat", "10g")):
+            tile = self.tile(key)
+            self.assertEqual(tile["display"].text, expected)
+            self.assertEqual(tile["caption"], "오늘 · 급여량 합계")
+            self.assertEqual(tile["secondary"], [])
 
-    def test_mixed_bases_are_not_described_as_actual_consumption(self):
+    def test_detailed_energy_is_still_split_by_basis(self):
+        from care.reporting.stats import get_statistics
         self.make("meal", product=str(self.product.pk), quantity="100")
         self.make("meal", product=str(self.product.pk), quantity="100", consumed="50")
-        tile = self.tile("meal")
-        self.assertEqual(tile["value"], "기준별 표시")
-        self.assertIn("따로", tile["caption"])
-        self.assertEqual({v["value"] for v in tile["secondary"]}, {"190", "380"})
+        day = timezone.localdate()
+        stats = get_statistics(self.room, "meal", day, day, member=self.owner)
+        self.assertEqual(stats["nutrition_basis"], "mixed")
+        self.assertEqual({m["value"] for m in stats["metrics"] if m["key"] == "energy_by_basis"}, {"190", "380"})
 
-    def test_partial_energy_discloses_unknown_records(self):
+    def test_grams_do_not_require_calorie_information(self):
         self.make("meal", product=str(self.product.pk), quantity="100")
-        self.make("meal", food_name="열량 모르는 먹이", quantity="20")
-        tile = self.tile("meal")
-        self.assertEqual(tile["value"], "380")
-        self.assertIn("열량 모름 1건", tile["caption"])
+        self.make("meal", food_name="사료", quantity="0.02", unit="kg")
+        self.assertEqual(self.tile("meal")["display"].text, "120g")
 
-    def test_unknown_food_energy_uses_record_count_not_invented_calories(self):
+    def test_unknown_weight_is_not_added_as_grams(self):
         self.quick("meal", quantity="", product="", food_name="")
         tile = self.tile("meal")
         self.assertEqual((tile["value"], tile["unit"]), ("1", "건"))
-        self.assertIn("열량 모름", tile["caption"])
+        self.assertIn("무게 미확인", tile["caption"])
+        self.make("meal", quantity="32")
+        tile = self.tile("meal")
+        self.assertEqual(tile["display"].text, "32g")
+        self.assertIn("무게 미확인 1건", tile["caption"])
 
     def test_water_replacement_is_not_intake(self):
         self.make("water", kind="replace", amount="500")
@@ -79,11 +110,11 @@ class DashboardValuesTests(CareCase):
         self.assertIn("교체", tile["caption"])
 
     def test_measured_water_and_litres_preserve_units(self):
-        self.make("water", kind="measured", amount="0.25", unit="l")
+        self.make("drink", amount="0.25", unit="l")
         self.make("water", kind="refill", amount="900", unit="ml")
-        tile = self.tile("water")
+        tile = self.tile("drink")
         self.assertEqual((tile["value"], tile["unit"]), ("250", "ml"))
-        self.assertIn("마신 물", tile["caption"])
+        self.assertIn("음수량", tile["caption"])
 
     def test_missing_activity_time_is_not_zero_minutes(self):
         self.quick("play", kind="", minutes="")

@@ -216,10 +216,14 @@
     const x=Math.sin(dlat/2)**2+Math.cos(radians(a.lat))*Math.cos(radians(b.lat))*Math.sin(dlon/2)**2;
     return 6371000*2*Math.atan2(Math.sqrt(x),Math.sqrt(Math.max(0,1-x)));
   }
+  function gpsDistance(metres) {
+    const rounded = Math.round(metres);
+    return rounded < 1000 ? rounded + 'm' : (rounded / 1000) + 'km';
+  }
   function gpsNotice(id) {
     const state=gps.get(id),scope=document.querySelector('[data-timer-id="'+CSS.escape(id)+'"]');if(!state||!scope)return;
     const node=scope.querySelector('[data-gps-status7]'),input=scope.querySelector('[data-distance7]'),button=scope.querySelector('[data-gps-start7]');
-    if(node)node.textContent=(state.error || '기록된 GPS 거리 '+(state.metres/1000).toFixed(3)+' km · 위치 '+state.samples+'개') + (state.gaps||state.hidden||!state.wholeSession?' · 일부 구간이 빠졌을 수 있어요.':' · 화면이 켜져 있던 동안 잰 거리예요.');
+    if(node)node.textContent=(state.error || '산책 거리 '+gpsDistance(state.metres)+' · 위치 '+state.samples+'개') + (state.gaps||state.hidden||!state.wholeSession?' · 일부 구간이 빠졌을 수 있어요.':' · 화면이 켜져 있던 동안 잰 거리예요.');
     if(input&&!input.readOnly&&!state.manuallyEdited&&state.samples>=2)input.value=(state.metres/1000).toFixed(3);
     if(button)button.textContent=state.watch!==null?'GPS 측정 멈추기':'GPS로 거리 재기';
   }

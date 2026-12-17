@@ -19,7 +19,7 @@ from care.presentation.overview import GROUPS
 from care.presentation.records import record_return as record_return, with_return
 from care.reporting.stats import bounds
 from care.services.configuration import apply_category, category_state
-from care.services.organization import CATEGORIES, CATEGORY_OF
+from care.services.organization import CATEGORY_OF, CATEGORY_SCOPES
 from care.services.record_browsing import category_counts, category_previews, search_records
 from care.services.record_visibility import prepare_routine_versions
 
@@ -29,7 +29,7 @@ from care.services.record_visibility import prepare_routine_versions
 def category_config(request, room_id, category):
     room, member = services.get_room(request, room_id)
     services.require_manager(member)
-    if category not in CATEGORIES:
+    if category not in CATEGORY_SCOPES:
         raise Http404()
     if request.method == "GET":
         return JsonResponse(category_state(room, category))
@@ -60,7 +60,7 @@ def records(request, room_id):
     hidden = hidden_stock_names(member)
     qs = visible_records(member, Activity.objects.filter(room=room, module__in=allowed).select_related("author", "performer"), hidden_names=hidden)
     category = request.GET.get("category", "")
-    if category and category not in CATEGORIES:
+    if category and category not in CATEGORY_SCOPES:
         raise Http404()
     module = request.GET.get("module", "")
     selected_modules = request.GET.get("modules", "")
@@ -111,7 +111,7 @@ def records(request, room_id):
         qs = qs.none()
     query = request.GET.get("q", "").strip()[:100]
     qs = search_records(member, qs, query, allowed)
-    categories = category_counts(qs, allowed)
+    categories = category_counts(qs, allowed, category=category)
     # Navigation counts reflect the same date/search/person filters before a
     # single activity is chosen. Category links clear that activity selection.
     if selected_keys:
@@ -142,7 +142,7 @@ def records(request, room_id):
         entry.update(selected=category == key, url=link(category=key, module="", modules="", group=""))
         for item in entry['modules']:
             item['url'] = link(category=key, module=item['key'], modules="", group="")
-    matching = qs.filter(module__in=CATEGORIES[category][1]) if category else qs
+    matching = qs.filter(module__in=CATEGORY_SCOPES[category][1]) if category else qs
     def record_page():
         page = Paginator(matching, 20).get_page(request.GET.get("page"))
         page.object_list = prepare_cards(page.object_list)
@@ -163,10 +163,10 @@ def records(request, room_id):
     params.pop("page", None)
     if category:
         params["category"] = category
-    scope = [k for k in CATEGORIES[category][1] if k in allowed] if category else [k for k in MODULES if k in allowed]
+    scope = [k for k in CATEGORY_SCOPES[category][1] if k in allowed] if category else [k for k in MODULES if k in allowed]
     return render(request, "care/records/records.html", {"title": "전체 기록", "active_tab": "records", "live_page": True,
         "page_obj": page, "record_days": record_days, "record_categories": categories, "record_sections": sections, "selected_category": category,
-        "category_label": CATEGORIES[category][0] if category else "분류별 기록", "selected_module": module,
+        "category_label": CATEGORY_SCOPES[category][0] if category else "분류별 기록", "selected_module": module,
         "selected_modules": selected_modules, "selected_group": selected_group, "selected_state": state,
         "selected_author": author, "module_choices": [(k, MODULES[k].name) for k in scope],
         "authors": room.members.order_by("display_name"), "start": begin, "end": end, "query": query,

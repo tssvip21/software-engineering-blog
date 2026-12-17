@@ -1,6 +1,6 @@
 """Copy the trial template into a new owner's rooms with a few bulk statements.
 
-Every identifier is replaced, dates move so the template day becomes today, and
+Every identifier is replaced, dates move relative to the visit, and
 records that would lie in the future at this moment are left out, so the routines
 due later today stay open.
 """
@@ -148,9 +148,13 @@ def prepare_copy(owner_name, now=None):
     """Shift and validate a fresh copy of the static template without doing any database work."""
     base_day, template_owner, tables = fixture()
     now = now or timezone.now()
-    shift = timezone.localtime(now, TZ).date() - date.fromisoformat(base_day)
-    shift = timedelta(days=shift.days)
-    cutoff = now - timedelta(minutes=3)
+    local_now = timezone.localtime(now, TZ)
+    # Keep the presentation day empty, including overnight sessions and linked routines.
+    presentation = local_now.date() == date(2026, 12, 18)
+    anchor = local_now.date() - timedelta(days=int(presentation))
+    shift = anchor - date.fromisoformat(base_day)
+    as_of = local_now.replace(hour=0, minute=0, second=0, microsecond=0) if presentation else now
+    cutoff = as_of - timedelta(minutes=3)
     ids = {}
     for model in MODELS:
         for row in tables[model._meta.label_lower]:
@@ -179,7 +183,11 @@ def prepare_copy(owner_name, now=None):
             if model is Activity:
                 values["client_key"] = uuid.uuid4()
                 late = values["ended_at"] or values["occurred_at"]
-                if values["status"] != "planned" and late > cutoff:
+                finish = late
+                # Some completed sessions only store duration, with no ended_at.
+                if presentation and not values["ended_at"] and values["module"] in ("walk", "play", "training", "sleep"):
+                    finish += timedelta(minutes=float(values["payload"].get("minutes") or 0))
+                if finish > cutoff and (presentation or values["status"] != "planned"):
                     skipped.add(values["id"])
                     continue
                 # Completed entries follow the activity; plans predate the visit.

@@ -15,12 +15,12 @@ MINIMUMS = {"weight": (3, 2)}
 SPECS = {
     "weight": ("체중", "kg", "weight", ("weight",), .03, .01),
     "food_actual": ("섭취 열량", "kcal/기록일", "food", ("meal", "treat"), .20, 1),
-    "food_offered": ("예상 섭취 열량", "kcal/기록일", "food", ("meal", "treat"), .20, 1),
+    "food_offered": ("급여 기준 예상 열량", "kcal/기록일", "food", ("meal", "treat"), .20, 1),
     "food_mass": ("급여량", "g/기록일", "food", ("meal", "treat"), .20, 1),
-    "meal_gap": ("식사 간격", "시간", "timing", ("meal",), .25, .25),
+    "meal_gap": ("사료 급여 간격", "시간", "timing", ("meal",), .25, .25),
     "activity": ("활동 시간", "분/기록일", "activity", ("walk", "play", "training"), .25, 1),
-    "rest": ("수면·휴식 시간", "분/관찰일", "rest", ("sleep",), .20, 1),
-    "water": ("마신 물", "ml/기록일", "water", ("water",), .25, 1),
+    "rest": ("휴식 시간", "분/관찰일", "rest", ("sleep",), .20, 1),
+    "water": ("음수량", "mL/기록일", "water", ("drink",), .25, 1),
 }
 
 
@@ -122,7 +122,7 @@ def extract_series(records, as_of, timezone_name):
             if all(v is not None and v>=0 for v in values):
                 series["activity"][day]=sum(values);source_ids["activity"].update(str(r.pk) for r in activities)
             else:partial["activity"]+=1
-        waters=[r for r in rows if r.module=="water" and r.payload.get("kind")=="measured"]
+        waters=[r for r in rows if r.module=="drink"]
         if waters:
             values=[number(r.payload.get("amount")) for r in waters]
             if all(v is not None and v>=0 for v in values):
@@ -190,7 +190,7 @@ def analyze(records, as_of, timezone_name="Asia/Seoul", threshold_scale=1.0):
     observations=[r for r in recent if r.module in ("observation","toilet") and r.payload.get("condition")=="different"]
     events=[r for r in recent if r.module=="reproduction"]
     relations=[]
-    for left,right,title in (("food","weight","급여와 체중"),("activity","weight","활동과 체중"),("food","activity","급여와 활동"),("activity","rest","활동과 관찰한 휴식"),("food","timing","급여량과 식사 간격")):
+    for left,right,title in (("food","weight","급여와 체중"),("activity","weight","활동과 체중"),("food","activity","급여와 활동"),("activity","rest","활동과 관찰한 휴식"),("food","timing","급여량과 사료 급여 간격")):
         a,b=by_family[left],by_family[right]
         overlap=set(a["recent_dates"])&set(b["recent_dates"])
         if not a["direction"] or not b["direction"] or len(overlap)<2:

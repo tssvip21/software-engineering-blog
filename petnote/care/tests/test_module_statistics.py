@@ -136,14 +136,14 @@ class ComparisonMathTests(SimpleTestCase):
 
 
 class ModuleLifecycleTests(CareCase):
-    def test_eighteen_selectable_twenty_historical_without_deleting_data(self):
-        self.assertEqual(len(MODULES), 20)
-        self.assertEqual(len(SELECTABLE_MODULES), 18)
+    def test_selectable_and_historical_without_deleting_data(self):
+        self.assertEqual(len(MODULES), 21)
+        self.assertEqual(len(SELECTABLE_MODULES), 19)
         self.assertLessEqual(len(SELECTABLE_MODULES), MAX_MODULES)
         self.assertNotIn('grooming', SELECTABLE_MODULES)
         self.assertEqual(MODULES['hygiene'].name, '위생·손질')
         response = self.client.get(reverse('module_settings', args=[self.room.pk]))
-        self.assertEqual(len(response.context['rows']), 18)
+        self.assertEqual(len(response.context['rows']), 19)
         self.assertNotIn('reproduction', SELECTABLE_MODULES)
         self.assertNotIn('grooming', config_state(self.room)['order'])
         self.assertNotContains(response, 'data-add-module="grooming"')
@@ -288,13 +288,27 @@ class StatisticsIntegrationTests(RollingPeriods, CareCase):
         self.assertEqual(tile['secondary'][0]['unit'],'km')
         response=self.client.get(reverse('quick_record',args=[self.room.pk,'walk'])+'?done=1',HTTP_X_TAILY_UI='1')
         self.assertIn('distance',[f.name for f in response.context['core_fields']])
-        self.assertContains(self.client.get(reverse('modules',args=[self.room.pk])),'걸은 거리')
+        self.assertContains(self.client.get(reverse('modules',args=[self.room.pk])),'산책 거리')
 
     def test_zero_walk_distance_is_not_missing(self):
         self.make('walk',distance='0')
         tile=module_board_tiles(self.owner,[{'spec':MODULES['walk']}])['walk']
         self.assertEqual(tile['secondary'][0]['value'],'0')
         self.assertEqual(tile['secondary'][0]['note'],'')
+
+    def test_rest_has_one_input_and_one_daily_series_across_old_kinds(self):
+        from care.services.cadences import activity_options
+        today = services.local_date(self.room)
+        self.assertEqual(MODULES["sleep"].name, "휴식")
+        self.assertTrue(self.form("sleep").fields["kind"].widget.is_hidden)
+        self.assertEqual(len(activity_options(["sleep"])), 1)
+        old = self.make("sleep", occurred_at=f"{today}T08:00", kind="sleep", minutes="60")
+        new = self.make("sleep", occurred_at=f"{today}T08:30", kind="", minutes="60")
+        self.assertEqual((old.payload["kind"], new.payload["kind"]), ("sleep", "rest"))
+        stats = get_statistics(self.room, "sleep", today, today)
+        self.assertEqual((stats["primary"], stats["primary_label"]), ("90", "휴식 시간"))
+        self.assertEqual(len(stats["charts"]), 1)
+        self.assertEqual(stats["charts"][0]["points"][0]["_raw_value"], 90)
 
     def test_midnight_sleep_is_shared_between_today_and_detail(self):
         today=services.local_date(self.room);begin=datetime.combine(today-timedelta(days=1),time(23),ZoneInfo(self.room.timezone))
@@ -304,15 +318,16 @@ class StatisticsIntegrationTests(RollingPeriods, CareCase):
         stats=get_statistics(self.room,'sleep',today,today)
         self.assertEqual(stats['primary'],'60')
 
-    def test_food_basis_separation_applies_to_metrics_charts_and_cards(self):
+    def test_food_basis_separation_in_detail_and_offered_weight_on_card(self):
         self.make('meal',product=str(self.product.pk),quantity='100')
         self.make('meal',product=str(self.product.pk),quantity='100',consumed='50')
-        stats=self.stats('meal');self.assertEqual(stats['primary'],'기준별 보기')
+        stats=self.stats('meal');self.assertEqual((stats['primary'], stats['primary_unit']), ('200', 'g'))
         self.assertEqual(len(stats['charts']),2)
         totals=[m['value'] for m in stats['metrics'] if m['unit']=='kcal']
         self.assertEqual(set(totals),{'380','190'})
         tile=module_board_tiles(self.owner,[{'spec':MODULES['meal']}])['meal']
-        self.assertEqual({s['value'] for s in tile['secondary']},{'190','380'})
+        self.assertEqual(tile['display'].text, '200g')
+        self.assertEqual(tile['secondary'], [])
 
     def test_inventory_carry_forward_is_visible_without_today_entry(self):
         self.make_at('inventory',4,item='패드',quantity='10',unit='piece',minimum='3')
@@ -347,9 +362,9 @@ class StatisticsIntegrationTests(RollingPeriods, CareCase):
         self.make('training',skill='앉아',attempts='10',successes='8')
         self.make('training',skill='기다려',attempts='2',successes='1')
         stats=self.stats('training')
-        rows={r['label']:r for r in stats['breakdown'] if '시도 대비' in r['label']}
-        self.assertEqual(rows['앉아 · 시도 대비 성공']['value'],'8 / 10')
-        self.assertEqual(rows['기다려 · 시도 대비 성공']['value'],'1 / 2')
+        rows={r['label']:r for r in stats['breakdown'] if '시도/성공' in r['label']}
+        self.assertEqual(rows['앉아 · 시도/성공']['value'],'10/8')
+        self.assertEqual(rows['기다려 · 시도/성공']['value'],'2/1')
 
     def test_all_registered_types_still_support_current_or_historical_detail(self):
         for module in MODULES:

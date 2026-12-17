@@ -105,7 +105,7 @@ class ReportHistoryTests(RollingPeriods, CareCase):
         self.assertEqual(result["bcs_card"]["score"], 4)
         self.assertEqual(len(result["weight_interval"]["notes"]), 2)
         card = result["integrated"]["cards"][0]
-        self.assertTrue(any(part["label"] == "지난 측정 이후 활동 시간" for part in card["breakdown"]))
+        self.assertTrue(any(part["label"] == "지난 측정 이후 총 활동 시간" for part in card["breakdown"]))
 
     def test_recent_measurements_with_no_scores_skip_older_unscored_weights(self):
         for offset in range(40, 80):

@@ -156,6 +156,7 @@ def _dog(pet):
     meal = pet.preset("meal", "아침 사료 32g", product=str(food.pk), quantity="32", unit="g")
     pet.preset("treat", "간식 5g", product=str(snack.pk), quantity="5", unit="g")
     pet.preset("water", "물 교체", kind="replace", unit="ml")
+    pet.preset("drink", "음수량 50mL", amount="50", unit="ml")
     pet.preset("hygiene", "양치", task="teeth")
     pet.preset("cleaning", "방석 세탁", target="bedding", task="방석·담요 세탁")
     pet.routine("meal", "아침 급여", "07:40", "meal", meal)
@@ -176,7 +177,7 @@ def _dog(pet):
             pet.record("meal", pet.at(ago, hour, minute, 8), pet.who(0.45), routine=routine,
                        product=food.pk, quantity=amount, unit="g", consumed=eaten)
         pet.record("water", pet.at(ago, 8, 0, 10), pet.who(), kind="replace", amount="", container="거실 물그릇")
-        pet.record("water", pet.at(ago, 21, 0, 10), kind="measured", amount=r.randrange(180, 201, 10), unit="ml", container="거실 물그릇")
+        pet.record("drink", pet.at(ago, 21, 0, 10), amount=r.randrange(180, 201, 10), unit="ml", container="거실 물그릇")
         minutes = r.randrange(20, 36, 5)
         pet.record("walk", pet.at(ago, 7, 0, 10), pet.who(0.5), minutes=minutes, distance=round(minutes * r.uniform(0.045, 0.055), 1), distance_unit="km")
         if ago % 7 != 4:  # 비 오는 날 하루쯤은 저녁 산책을 건너뛴다.
@@ -232,6 +233,7 @@ def _cat(pet):
     morning = pet.preset("meal", "아침 사료 30g", product=str(food.pk), quantity="30", unit="g")
     pet.preset("treat", "간식 4g", product=str(snack.pk), quantity="4", unit="g")
     pet.preset("water", "물 교체", kind="replace", unit="ml")
+    pet.preset("drink", "음수량 30mL", amount="30", unit="ml")
     pet.preset("cleaning", "모래 정리", target="toilet", task="모래 정리")
     pet.routine("meal", "아침 급여", "07:30", "meal", morning)
     pet.routine("dinner", "저녁 급여", "19:00", "meal")
@@ -254,7 +256,7 @@ def _cat(pet):
         pet.record("water", pet.at(ago, 8, 0, 10), pet.who(), kind="replace", amount="", container="정수기 급수대")
         # 4.2kg 건사료 고양이: 하루 약 180~200ml. 11일 전에는 덜 마셔서 메모를 남겼다.
         drank = 120 if ago == 11 else r.randrange(180, 201, 10)
-        pet.record("water", pet.at(ago, 22, 0, 10), kind="measured", amount=drank, unit="ml", container="정수기 급수대")
+        pet.record("drink", pet.at(ago, 22, 0, 10), amount=drank, unit="ml", container="정수기 급수대")
         pet.record("cleaning", pet.at(ago, 22, 30, 10), pet.who(0.5), routine="litter" if linked else None,
                    target="toilet", task="모래 정리")
         if ago % 7 == 3:
@@ -288,6 +290,7 @@ def _bird(pet):
     pet.record("inventory", pet.at(DAYS - 1, 6, 50), item=food.stock_item, movement="set", quantity="400", unit="g", minimum="100")
     meal = pet.preset("meal", "펠릿 14g", product=str(food.pk), quantity="14", unit="g")
     pet.preset("water", "물 교체", kind="replace", unit="ml")
+    pet.preset("drink", "음수량 5mL", amount="5", unit="ml")
     pet.preset("cleaning", "케이지 바닥 정리", target="cage", task="바닥 종이 교체")
     pet.routine("meal", "아침 펠릿", "08:00", "meal", meal)
     pet.routine("climate", "온도·습도 확인", "10:00", "environment")
@@ -331,14 +334,14 @@ def _bird(pet):
 
 PETS = (
     ("강아지", "dog", "dog-maltese", "", "female", "2022-04-12",
-     ["meal", "treat", "water", "walk", "weight", "play", "training", "hygiene", "cleaning", "sleep", "observation", "medication", "veterinary", "inventory", "expense"],
-     ["meal", "treat", "water", "walk", "weight"], _dog),
+     ["meal", "treat", "water", "drink", "walk", "weight", "play", "training", "hygiene", "cleaning", "sleep", "observation", "medication", "veterinary", "inventory", "expense"],
+     ["meal", "treat", "water", "drink", "walk", "weight"], _dog),
     ("고양이", "cat", "cat-korean-shorthair", "", "male", "2021-09-03",
-     ["meal", "treat", "water", "weight", "cleaning", "play", "sleep", "hygiene", "observation", "medication", "veterinary", "inventory", "expense"],
-     ["meal", "water", "play", "weight", "cleaning"], _cat),
+     ["meal", "treat", "water", "drink", "weight", "cleaning", "play", "sleep", "hygiene", "observation", "medication", "veterinary", "inventory", "expense"],
+     ["meal", "water", "drink", "play", "weight", "cleaning"], _cat),
     ("앵무새", "bird", "", "왕관앵무", "male", "2023-06-20",
-     ["meal", "water", "weight", "environment", "play", "training", "sleep", "cleaning", "observation", "shedding", "veterinary", "inventory"],
-     ["meal", "water", "weight", "environment", "play"], _bird),
+     ["meal", "water", "drink", "weight", "environment", "play", "training", "sleep", "cleaning", "observation", "shedding", "veterinary", "inventory"],
+     ["meal", "water", "drink", "weight", "environment", "play"], _bird),
 )
 
 

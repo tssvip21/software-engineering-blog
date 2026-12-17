@@ -144,7 +144,7 @@ def main():
             page.locator('[data-module-filter="activity"]').click();assert page.locator('.module-tile:not([hidden])').count()==1
             checkpoint('module-workspace-intersects-category-custom-group')
             page.locator('[data-module-filter="nutrition"]').click()
-            page.locator('#workspace-search').fill('식사')
+            page.locator('#workspace-search').fill('사료 급여')
             chosen_group=page.locator('[data-custom-filter]').input_value()
             previous=page.locator('[data-module-browser="workspace"]').element_handle()
             page.locator(f'a[data-quick][href="{path}modules/meal/quick/"]').click()
@@ -154,7 +154,7 @@ def main():
             page.wait_for_function('(node)=>!node.isConnected',arg=previous)
             expect(page.locator('[data-module-filter="nutrition"]')).to_have_attribute('aria-pressed','true')
             expect(page.locator('[data-custom-filter]')).to_have_value(chosen_group)
-            expect(page.locator('#workspace-search')).to_have_value('식사')
+            expect(page.locator('#workspace-search')).to_have_value('사료 급여')
             assert page.locator('.module-tile:not([hidden])').count()==1
             previous=page.locator('[data-module-browser="workspace"]').element_handle()
             page.locator('[data-feedback-undo]').click()
@@ -162,7 +162,7 @@ def main():
             expect(page.locator('[data-feedback-message]')).to_contain_text('취소')
             expect(page.locator('[data-module-filter="nutrition"]')).to_have_attribute('aria-pressed','true')
             expect(page.locator('[data-custom-filter]')).to_have_value(chosen_group)
-            expect(page.locator('#workspace-search')).to_have_value('식사')
+            expect(page.locator('#workspace-search')).to_have_value('사료 급여')
             checkpoint('quick-record-and-undo-preserve-category-group-and-search')
             page.locator('[data-module-filter="all"]').click()
             page.locator('[data-custom-filter]').select_option('all')

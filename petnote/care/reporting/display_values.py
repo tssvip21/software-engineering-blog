@@ -1,8 +1,7 @@
 """Human-readable presentation only. Stored values, denominators and geometry stay intact.
 
 Inputs are never rounded by this module. A nonzero value is never displayed as
-zero, and an absent value is never treated as a measurement. Body-weight display
-uses the pre-existing formatter, as required by the current work order.
+zero, and an absent value is never treated as a measurement. Body-weight display retains measurement precision.
 """
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation, localcontext
@@ -14,7 +13,7 @@ VOLUME = {'ml': D(1), 'l': D(1000), 'L': D(1000)}
 DISTANCE = {'m': D(1), 'km': D(1000)}
 COUNTS = {'개','건','회','번','일','주','개월','품목','명','개체','점'}
 CURRENCY = {'KRW':'원','USD':'USD','EUR':'EUR','JPY':'엔','CNY':'CNY','원':'원','엔':'엔'}
-ALIASES = {'piece':'개','percent':'%','hours':'시간','minutes':'분','C':'°C','F':'°F','ph':'pH','tablet':'정','drop':'방울','dose':'회분'}
+ALIASES = {'ml':'mL','piece':'개','percent':'%','hours':'시간','minutes':'분','C':'°C','F':'°F','ph':'pH','tablet':'정','drop':'방울','dose':'회분'}
 
 
 def decimal_value(raw):
@@ -42,7 +41,7 @@ class DisplayValue:
 
     @property
     def text(self):
-        return self.value + (' ' + self.unit if self.unit else '')
+        return self.value + self.unit
 
 
 def number(raw, places=1, *, signed=False, group=True, small_places=3):
@@ -108,15 +107,23 @@ def measure(raw, unit='', *, kind='', fixed_unit=None, places=None, signed=False
         return DisplayValue(marker,label if marker not in ('—','미기록','기록 없음','계산 불가') else '',missing=True)
     if kind=='dose':
         return DisplayValue(plain(n),label,plain(n)+' '+label)
-    if kind=='weight':
+    if kind=='weight' and unit in (*MASS, 'lb'):
         from ..modules import compact
+        if unit in MASS:
+            grams = n * MASS[unit]
+            unit = fixed_unit or ('g' if abs(grams) < 1000 else 'kg')
+            n = grams / MASS[unit]
         value=compact(n)
         if signed and n>0:value='+'+value
         elif signed and n<0:value='−'+compact(abs(n))
         return DisplayValue(value,unit,plain(n)+' '+unit)
-    if unit in ('분','minutes','시간','hours','초') and kind not in ('axis','decimal_time'):
+    if (unit in ('시간','hours','초') or (unit in ('분','minutes') and 0 < abs(n) < 1 and (not fixed_unit or abs(n) < D('0.001')))) and kind not in ('axis','decimal_time'):
         return duration(n,unit,signed=signed)
-    target=fixed_unit or (unit if kind=='dose' else common_unit([n],unit))
+    if kind == 'food' and unit in ('g','kg','oz'):
+        fixed_unit = 'g'
+    if kind in ('water', 'food') and unit in VOLUME:
+        fixed_unit = 'ml'
+    target = fixed_unit or common_unit([n],unit)
     converted=n
     factors=MASS if unit in MASS else VOLUME if unit in VOLUME else DISTANCE if unit in DISTANCE else None
     if factors and target in factors:converted=n*factors[unit]/factors[target]
@@ -125,6 +132,7 @@ def measure(raw, unit='', *, kind='', fixed_unit=None, places=None, signed=False
         if kind=='dose':places=3
         elif unit in CURRENCY:places=0 if unit in ('KRW','JPY','원','엔') else 2
         elif label in COUNTS:places=0 if converted==converted.to_integral_value() else 1
+        elif label=='km':places=3
         elif label in ('kg','L','pH'):places=2
         else:places=1
     shown=number(converted,places,signed=signed)
@@ -133,9 +141,24 @@ def measure(raw, unit='', *, kind='', fixed_unit=None, places=None, signed=False
     return DisplayValue(shown,label,plain(n)+(' '+ALIASES.get(unit,unit) if unit else ''),rounded)
 
 
+def display_kind(module):
+    if module == 'drink':return 'water'
+    return 'food' if module in ('meal', 'treat') else module if module in ('water','weight') else ''
+
+
+def series_unit(values, unit, kind):
+    if kind == 'weight' and unit in MASS:
+        return 'kg' if any(abs(decimal_value(v) or 0)*MASS[unit] >= 1000 for v in values) else 'g'
+    if kind == 'food' and unit in ('kg', 'g', 'oz'):
+        return 'g'
+    if kind in ('food', 'water') and unit in VOLUME:
+        return 'ml'
+    return common_unit(values,unit)
+
+
 def decorate_stats(stats):
     """Add human-facing fields without changing existing arithmetic keys."""
-    kind='weight' if stats.get('key')=='weight' else ''
+    kind=display_kind(stats.get('key'))
     stats['primary_display']=measure(stats.get('_primary_value',stats.get('primary')),stats.get('primary_unit',''),kind=kind)
     for item in stats.get('metrics',[]):
         item['display']=measure(item.get('_raw_value',item.get('value')),item.get('unit',''),kind=kind)
@@ -149,8 +172,8 @@ def decorate_stats(stats):
             item['note_display']=('사용자 기준 '+measure(item['_minimum_value'],item['unit']).text if item['_minimum_value'] is not None else '구매 기준 없음')+(' · 사용량 빠진 기록 있음' if not item.get('_complete',True) else '')
     for chart in stats.get('charts',[]):
         values=[p.get('_raw_value',p.get('value')) for p in chart['points']]
-        target=chart['unit'] if kind=='weight' else common_unit(values,chart['unit'])
-        chart['display_unit']=target
+        target=series_unit(values,chart['unit'],kind)
+        chart['display_unit']=ALIASES.get(target,target)
         for p in chart['points']:
             p['display']=measure(p.get('_raw_value',p.get('value')),chart['unit'],kind=kind,fixed_unit=target)
         for key in ('min','max'):
@@ -159,7 +182,7 @@ def decorate_stats(stats):
 
 
 def decorate_tile(tile,module):
-    tile['display']=measure(tile.get('_raw_value',tile['value']),tile['unit'],kind='weight' if module=='weight' else '')
+    tile['display']=measure(tile.get('_raw_value',tile['value']),tile['unit'],kind=display_kind(module))
     for item in tile.get('secondary',[]):
         item['display']=measure(item.get('_raw_value',item.get('value')),item.get('unit',''))
     return tile
@@ -168,11 +191,11 @@ def decorate_tile(tile,module):
 def decorate_report(report):
     """Only display additions; raw values, periods, eligible IDs and formulas are preserved."""
     for m in report.get('measurements',[]):
-        kind='weight' if m['module']=='weight' else ''
+        kind=display_kind(m['module'])
         unit=m['unit'];values=[p['value'] for p in m['values']]+[m['before']['value'],m['recent']['value']]
-        target=unit if kind else common_unit(values,unit)
+        target=series_unit(values,unit,kind)
         for side in ('before','recent'):
-            p=m[side];p['display']=DisplayValue(p['text'],unit) if kind else measure(p['value'],unit,fixed_unit=target)
+            p=m[side];p['display']=measure(p['value'],unit,kind=kind,fixed_unit=target)
             p['total_display']=measure(p['total'],unit,kind=kind,fixed_unit=target)
         for p in m['values']:p['display']=measure(p['value'],unit,kind=kind,fixed_unit=target)
         c=m['change']
@@ -200,8 +223,8 @@ def decorate_report(report):
         item['threshold_display']=measure(item['minimum'],item['unit'],fixed_unit=item['balance_display'].unit)
     if report.get('weight_interval'):
         for item in report['weight_interval']['facts']:
-            unit=item['unit'];item['display']=measure(item.get('_raw_value',item['value']),'g' if unit=='g 급여' else unit)
-            item['basis']='급여량' if unit=='g 급여' else '활동 시간'
+            unit=item['unit'];item['display']=measure(item.get('_raw_value',item['value']),'g' if unit=='g 급여' else unit,kind='food' if unit=='g 급여' else '')
+            item['basis']='급여량' if unit=='g 급여' else '총 활동 시간'
     return report
 
 
@@ -216,15 +239,13 @@ def field_unit(module,key,payload):
 
 
 def field_measure(module,key,raw,payload):
-    return measure(raw,field_unit(module,key,payload),kind='weight' if module=='weight' else 'dose' if module=='medication' and key=='dose' else '')
+    if key == 'minutes' and (n := decimal_value(raw)) is not None and n != n.to_integral_value():
+        return duration(n)
+    return measure(raw,field_unit(module,key,payload),kind='dose' if module=='medication' and key=='dose' else display_kind(module))
 
 
 def display_payload(module,payload,*,status=None):
     from ..modules import MODULES
-    # The weight card/record precision is explicitly outside the requested change.
-    if module=='weight':
-        from ..modules import _legacy_payload_display
-        return _legacy_payload_display(module,payload,status=status)
     rows=[]
     if module=='inventory' and payload.get('_package'):
         from care.inventory.packaging import description, receipt_text
@@ -273,8 +294,9 @@ def summary(module,payload):
     def choice(key):
         f=next((f for f in MODULES[module].fields if f.key==key),None)
         return str(dict(f.choices).get(str(p.get(key)),p.get(key,''))) if f else str(p.get(key,''))
-    if module=='weight':return _legacy_record_summary(module,p)
+    if module=='weight':return fact('weight') + (f" · 체형 점수(BCS) {p['bcs']}/9점" if p.get('bcs') else '')
     if module in ('meal','treat'):return f"{p.get('food_name') or '급여 완료'} · {fact('quantity') if p.get('quantity') is not None else '양 없음'}"
+    if module=='drink':return fact('amount')
     if module=='water':return choice('kind')+(' · '+fact('amount') if p.get('amount') is not None else '')+(' · '+p['container'] if p.get('container') else '')
     if module=='walk':return ' · '.join(([fact('minutes')] if p.get('minutes') is not None else ['시간 없음'])+([fact('distance')] if p.get('distance') is not None else []))
     if module in ('play','training'):return str(p.get('kind' if module=='play' else 'skill') or MODULES[module].name)+' · '+(fact('minutes') if p.get('minutes') is not None else '시간 없음')

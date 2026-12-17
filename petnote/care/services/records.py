@@ -8,12 +8,13 @@ from zoneinfo import ZoneInfo
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
+from django.db.models import Q
 from django.http import Http404
 from django.utils import timezone
 
 from care.inventory.ledger import movement
 from care.models import Activity, ActivityRevision, Membership, Product, RoutineRun
-from care.modules import record_input_payload
+from care.modules import MODULES, record_input_payload
 from care.services.access import (
     _lock_member,
     can_edit_record,
@@ -26,6 +27,35 @@ from care.services.products import (
     validate_inventory,
 )
 from care.services.routines import require_routine_slot
+
+
+DAILY_MODULE_LIMIT = 10
+
+
+def check_daily_limit(room, module, occurred_at, existing=None, *, client_key=None):
+    """Return a retry before enforcing the limit, under the caller's room lock."""
+    from care.reporting.stats import bounds
+    tz = ZoneInfo(room.timezone)
+    day = occurred_at.astimezone(tz).date()
+    if existing and existing.occurred_at.astimezone(tz).date() == day:
+        return
+    lower, upper = bounds(room, day, day)
+    rows = Activity.objects.filter(room=room, module=module, voided=False,
+                                   occurred_at__gte=lower, occurred_at__lt=upper)
+    tenth = rows.order_by().values("pk")[DAILY_MODULE_LIMIT - 1:DAILY_MODULE_LIMIT]
+    if client_key is None:
+        full = tenth.exists()
+    else:
+        # Fetch at most two rows in the existing idempotency lookup.
+        matches = Activity.objects.filter(room=room).filter(Q(client_key=client_key) | Q(pk__in=tenth)).order_by()
+        for row in matches:
+            if row.client_key == client_key:
+                return row
+        full = bool(matches)
+    if full:
+        raise ValidationError(
+            f"{day.month}월 {day.day}일 {MODULES[module].name} 기록은 하루 {DAILY_MODULE_LIMIT}회까지 가능해요. "
+            "기존 기록을 수정하거나 취소해 주세요.", code="daily_module_limit")
 
 
 def replay_change_notice(record, saved_version=1):
@@ -111,8 +141,9 @@ def _save_activity_locked(member, module, form, activity_id=None):
                      "ended_at": data.get("ended_at"), "performer": performer.pk if performer else None, "note": data.get("note", ""),
                      "routine_item": data.get("routine_item"), "routine_date": data.get("routine_date")})
     fingerprint = hashlib.sha256(json.dumps(raw, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    duplicate = check_daily_limit(member.room, module, data["occurred_at"], activity,
+                                  client_key=data["client_key"] if activity is None else None)
     if activity is None:
-        duplicate = Activity.objects.filter(room=member.room, client_key=data["client_key"]).first()
         if duplicate:
             if duplicate.author_id == member.pk and duplicate.module == module and hmac.compare_digest(duplicate.fingerprint, fingerprint):
                 from care.inventory.supplies import require_record_access

@@ -7,7 +7,8 @@ from django.utils import timezone
 SAMPLE_FIELDS = {
     "meal": {"food_name": "사료", "quantity": "60", "unit": "g"},
     "treat": {"food_name": "간식", "quantity": "8", "unit": "g", "reason": "놀이 후"},
-    "water": {"kind": "measured", "container": "거실 물그릇", "amount": "210", "unit": "ml"},
+    "water": {"kind": "replace", "container": "거실 물그릇", "unit": "ml"},
+    "drink": { "container": "거실 물그릇", "amount": "210", "unit": "ml"},
     "toilet": {"kind": "stool", "condition": "usual", "detail": "평소와 비슷함"},
     "walk": {"minutes": "25", "distance": "1.5", "distance_unit": "km"},
     "play": {"kind": "공놀이", "minutes": "15", "reaction": "engaged"},

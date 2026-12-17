@@ -1,11 +1,12 @@
 """Independent arithmetic checked through record forms, reports and chart payloads."""
 import json
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 from django.urls import reverse
+from django.utils import timezone
 
 from care import services
 from care.demo_fixtures import record_data
@@ -18,8 +19,8 @@ from care.tests.periods_helpers import RollingPeriods
 
 END = date(2026, 11, 18)
 KEYS = ("weight", "balance", "pattern", "condition", "care")
-TITLES = ("체중 변화", "식사·활동", "생활 패턴", "몸 상태", "병원·관리 이력")
-QUESTIONS = ("체중 변화", "식사·활동", "생활 패턴", "몸 상태", "병원·관리 이력")
+TITLES = ("체중 변화", "급여·활동", "생활 패턴", "몸 상태", "병원·관리 이력")
+QUESTIONS = ("체중 변화", "급여·활동", "생활 패턴", "몸 상태", "병원·관리 이력")
 
 
 class StatisticsContractTests(RollingPeriods, CareCase):
@@ -79,18 +80,26 @@ class StatisticsContractTests(RollingPeriods, CareCase):
         self.assertEqual(cards["weight"]["measurement_date"], "2026-11-18")
         self.assertEqual([n for n in chart["weight"] if n is not None], [5, 5.2, 5.4])
         self.assertIn("11월 6일보다 0.4kg 늘었어요", html)
-        self.assertIn(("지난 측정 이후 먹이·급여 섭취량", "160"), [(r["label"], r["value"]) for r in cards["weight"]["breakdown"]])
+        self.assertIn(("지난 측정 이후 사료 섭취량", "160"), [(r["label"], r["value"]) for r in cards["weight"]["breakdown"]])
         # Two of seven recorded days on each side: values stay, but no change or advice is stated.
         self.assertEqual((cards["balance"]["value"], cards["balance"]["change"]), ("40", "비교 범위 확인"))
         self.assertEqual(cards["balance"]["summary"], "기록이 적어 아직 비교 전이에요.")
-        self.assertEqual(chart["balance"], [["섭취량", [80, 10], [80, 10], 90, "g"], ["시간", [40, 60], [40, 60], 100, "분"]])
+        self.assertEqual(chart["balance"], [["급여량", [100, 10], [120, 10], 130, "g"], ["시간", [40, 60], [40, 60], 100, "분"]])
         self.assertEqual([n for n in chart["act"] if n is not None], [40] * 4)
-        self.assertEqual([n for n in chart["eat"] if n is not None], [90] * 4)
+        self.assertEqual([n for n in chart["eat"] if n is not None], [110, 110, 130, 130])
+        self.assertIn("2일/2일", html)
+        self.assertIn('평소와 다른 날', html)
+        self.assertIn("평소와 다른 날 / 확인한 날", html)
+        for hidden in ("첫 기록 시각 비교", "변화 일수 비율", "사료 섭취량", "간식 섭취량", "kcal", "훈련 성공률"):
+            self.assertNotIn(hidden, html)
         facts = {r["key"]: r for r in cards["balance"]["chart"]["comparisons"]}
         self.assertEqual((facts["meal_provided_g_observed"]["before"], facts["meal_provided_g_observed"]["recent"]), (100, 120))
         self.assertEqual((facts["meal_provided_g_observed"]["comparable"], facts["meal_provided_g_observed"]["reason"]), (False, "기록한 날이 적어요"))
         self.assertEqual((cards["pattern"]["value"], cards["pattern"]["change"]), ("09:00", "비교 자료 부족"))
-        self.assertEqual(chart["times"]["급여"], [540, 540])
+        self.assertEqual(chart["times"]["사료 급여"], [540, 1140, 540, 1140])
+        meals = next(row for row in chart["pattern_density"] if row["label"] == "사료 급여")
+        self.assertEqual(meals["peaks"], [540, 1140])
+        self.assertNotIn("2시간별 횟수", html)
         gap = next(r for r in cards["pattern"]["chart"]["comparisons"] if r["key"] == "meal_gaps")
         self.assertEqual((gap["before"], gap["recent"]), (600, 600))
         self.assertEqual((cards["condition"]["value"], cards["condition"]["coverage"]["observed_days"]), ("2", 2))
@@ -127,7 +136,7 @@ class StatisticsContractTests(RollingPeriods, CareCase):
         cmp = {r["key"]: r for r in cards["balance"]["chart"]["comparisons"]}
         self.assertEqual(cmp["meal_consumed_g_observed"]["recent"], 0)
         self.assertIsNone(cmp["meal_consumed_g_observed"]["before"])
-        self.assertEqual(chart["eat"], [None] * 11 + [0, None, None])
+        self.assertEqual(chart["eat"], [None] * 11 + [100, 100, None])
         self.assertEqual(cards["pattern"]["coverage"]["meal_interval_days"], 0)
         self.assertTrue(any(x["value"] == "보류" for x in cards["pattern"]["breakdown"]))
         self.assertTrue(all(cards[k]["value"] == "—" for k in ("weight", "condition", "care")))
@@ -147,9 +156,9 @@ class StatisticsContractTests(RollingPeriods, CareCase):
         cards, chart, result, _ = self.fetch()
         self.assertEqual(cards["weight"]["value"], "6")
         self.assertEqual(chart["act"][-1], 10)
-        self.assertEqual(chart["eat"][-1], 30)
+        self.assertEqual(chart["eat"][-1], 60)
         self.assertEqual(cards["pattern"]["value"], "23:30")
-        self.assertEqual(chart["times"]["급여"], [1410])
+        self.assertEqual(chart["times"]["사료 급여"], [1410])
         self.assertEqual(chart["condition"], {"식욕": "------d"})
         self.assertEqual(cards["care"]["value"], "1")
         self.assertEqual(chart["care"], [["2026-11-18", "food_change"]])
@@ -158,6 +167,12 @@ class StatisticsContractTests(RollingPeriods, CareCase):
         cards, chart, _, _ = self.fetch(end="2026-11-19")
         self.assertEqual(cards["weight"]["value"], "8")
         self.assertEqual(chart["act"][-2:], [10, 20])
+
+    @staticmethod
+    def meal_intake(result):
+        detail = next(c for c in result["cards"] if c["key"] == "balance")
+        intake = next(r for r in detail["chart"]["comparisons"] if r["key"] == "meal_consumed_g_observed")
+        return intake["before"], intake["recent"]
 
     def test_edit_and_cancel_recalculate_previous_period_and_visible_comparison(self):
         self.post_record("meal", 7, quantity="100", consumed="80")
@@ -168,13 +183,15 @@ class StatisticsContractTests(RollingPeriods, CareCase):
         response = self.client.post(reverse("record_edit", args=[self.room.pk, old.pk]), old_values)
         self.assertEqual(response.status_code, 302)
         _, chart, result, _ = self.fetch()
-        self.assertEqual(chart["balance"][0][1:3], [[60], [80]])
+        self.assertEqual(chart["balance"][0][1:3], [[80], [120]])
+        self.assertEqual(self.meal_intake(result), (60, 80))
         self.assertNotIn("review_food_portion_meal", [x["action_key"] for x in result["advice"]])
         old.refresh_from_db()
         response = self.client.post(reverse("record_cancel", args=[self.room.pk, old.pk]), {"version": old.version, "reason": "잘못 입력한 기록"})
         self.assertEqual(response.status_code, 302)
         _, chart, result, _ = self.fetch()
-        self.assertEqual(chart["balance"][0][1:3], [[80], [80]])
+        self.assertEqual(chart["balance"][0][1:3], [[100], [120]])
+        self.assertEqual(self.meal_intake(result), (80, 80))
         self.assertNotIn(str(old.pk), result["evidence_ids"])
 
     def test_room_timezone_drives_record_boundary_and_first_time(self):
@@ -184,8 +201,8 @@ class StatisticsContractTests(RollingPeriods, CareCase):
         self.post_record("meal", 19, "00:15", quantity="100", consumed="60")
         cards, chart, _, _ = self.fetch()
         self.assertEqual(cards["pattern"]["value"], "23:30")
-        self.assertEqual(chart["times"]["급여"], [1410])
-        self.assertEqual(chart["eat"][-1], 80)
+        self.assertEqual(chart["times"]["사료 급여"], [1410])
+        self.assertEqual(chart["eat"][-1], 100)
 
     def test_conflicting_observations_keep_unknown_dates_and_do_not_duplicate_advice(self):
         for state in ("usual", "different", "different"):
@@ -205,10 +222,10 @@ class StatisticsContractTests(RollingPeriods, CareCase):
         cards, chart, result, html = self.fetch(days=30)
         self.assertEqual(cards["pattern"]["value"], "08:15")
         self.assertEqual(cards["pattern"]["coverage"]["meal_interval_days"], 0)
-        self.assertEqual(chart["times"]["급여"], [495] * 9)
+        self.assertEqual(chart["times"]["사료 급여"], [495] * 9)
         self.assertTrue(any(r["value"] == "보류" for r in cards["pattern"]["breakdown"]))
         self.assertEqual(result["advice"], [])
-        self.assertIn("하루에 두 번 이상 밥 준 시각을 남기면 볼 수 있어요.", html)
+        self.assertNotIn("하루에 두 번 이상 사료 급여 시각을 남기면 볼 수 있어요.", html)
 
     def test_multiple_pets_and_households_cannot_mix_report_or_evidence(self):
         self.post_record("weight", 18, weight="5.4")
@@ -237,6 +254,18 @@ class StatisticsContractTests(RollingPeriods, CareCase):
 
 
 class StatisticsPresentationTests(CareCase):
+    def test_custom_period_contains_grams_and_attempts_without_percentages(self):
+        self.make("meal", quantity="32", consumed="9", product=str(self.product.pk))
+        self.make("training", skill="앉아", attempts="10", successes="7")
+        day = timezone.localdate()
+        query = {"start": (day - timedelta(days=10)).isoformat(), "end": day.isoformat()}
+        for key, label in (("meal", "32"), ("training", "10/7")):
+            response = self.client.get(reverse("statistics", args=[self.room.pk, key]), query)
+            self.assertContains(response, label)
+            for hidden in ("kcal", "열량", "훈련 성공률", "70%", "섭취량"):
+                self.assertNotContains(response, hidden)
+
+
     def test_previous_measurement_grid_and_calendar_labels_do_not_change_values(self):
         now = datetime(2026, 12, 17, 12, tzinfo=ZoneInfo("Asia/Seoul"))
         with patch("django.utils.timezone.now", return_value=now):
@@ -246,18 +275,19 @@ class StatisticsPresentationTests(CareCase):
             self.make("weight", occurred_at="2026-12-16T20:00", weight="5.7")
             response = self.client.get(reverse("overview", args=[self.room.pk]), {"days": 7, "end": "2026-12-16"})
         report = response.context["report"]
-        self.assertEqual(report["period_note"], "지난 주도 수요일까지만 비교해요.")
+        self.assertEqual(report["period_note"], "지난주도 수요일까지만 비교해요.")
         self.assertContains(response, '<p class="ev-context-title">지난 측정 이후</p>', html=True)
-        self.assertContains(response, '<dt>먹이·급여 섭취량</dt> <dd>72g</dd>', html=True)
-        self.assertContains(response, '<th scope="col" class="recent">12.<wbr>16<small>수</small></th>', html=True)
-        self.assertContains(response, '<i class="before"></i>지난 주 <i class="recent"></i>이번 주', html=True)
+        self.assertContains(response, '<dt>사료 급여량</dt> <dd>110g</dd>', html=True)
+        self.assertNotContains(response, '사료 섭취량')
+        self.assertContains(response, '<th scope="col" class="recent">12/16<small>수</small></th>', html=True)
+        self.assertContains(response, '<i class="before"></i>지난주 <i class="recent"></i>이번 주', html=True)
         legends = re.findall(r'<p class="ev-grid-key">(.*?)</p>', response.content.decode(), re.S)
         self.assertTrue(legends)
         for legend in legends:
             self.assertNotIn(report["period_note"], legend)
             self.assertNotIn(" · ", legend)
         self.assertEqual(report["daily_grid"]["rows"]["meal_g"]["values"][date(2026, 12, 15)], "110")
-        self.assertEqual(report["daily_grid"]["rows"]["meal_eaten"]["values"][date(2026, 12, 15)], "72")
+        self.assertNotIn("meal_eaten", report["daily_grid"]["rows"])
 
     def test_record_dialog_uses_room_and_csrf_without_loading_the_sidebar(self):
         from django.db import connection

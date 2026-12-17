@@ -68,7 +68,7 @@ def comparison(metric):
 def compact_card(card):
     result = fields(card, ("key", "title", "state", "has_data", "unit", "summary", "change", "breakdown",
                            "findings", "coverage", "series", "evidence_ids", "measurement_date", "time_minutes",
-                           "weight_benchmarks", "daily_context", "observation_grid", "signals", "event", "changes"))
+                           "weight_benchmarks", "activity_totals", "daily_context", "observation_grid", "signals", "event", "changes"))
     result["text"] = card["value"]
     # Clock-valued cards expose their numeric representation in time_minutes.
     result["value"] = card["raw_value"]
@@ -81,7 +81,7 @@ def compact_card(card):
 
 def overview_data(report, period):
     integrated = report["integrated"]
-    projection = overview_focus(report)
+    projection = overview_focus(report, include_intake=True)
     advice = [fields(item, ("action_key", "text", "kind", "priority", "card_keys", "evidence_ids"))
               for item in integrated["advice"]]
     return {"period": period, "coverage": integrated["coverage"],

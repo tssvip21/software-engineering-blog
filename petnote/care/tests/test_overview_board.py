@@ -41,7 +41,7 @@ class OverviewBoardTests(RollingPeriods, CareCase):
         view = overview_focus(build_report(self.owner, 7, end=self.end))
         self.assertEqual(view["balance"]["unit"], "분")
         self.assertEqual(len(view["weight"]["graph"]["dots"]), 1)
-        self.assertIn(("내 기록 중앙값", "8.2 kg · 1일 측정"), view["weight"]["rows"])
+        self.assertIn(("체중 중앙값", "8.2kg · 1일 측정"), view["weight"]["rows"])
         self.assertEqual(view["care"]["date_count"], 0)
 
     def test_condition_tiles_count_visits_per_recorded_day(self):
@@ -51,7 +51,7 @@ class OverviewBoardTests(RollingPeriods, CareCase):
         self.add_record("toilet", 1, kind="stool", condition="usual")
         self.add_record("toilet", 1, kind="urine", condition="usual")
         self.add_record("toilet", 0, kind="urine", condition="usual")
-        self.add_record("water", 0, kind="measured", amount="200", unit="ml")
+        self.add_record("drink", 0, amount="200", unit="ml")
         self.add_record("observation", 0, category="appetite", condition="usual", detail="아침을 조금 남겼어요")
         card = next(c for c in build_report(self.owner, 7, end=self.end)["integrated"]["cards"] if c["key"] == "condition")
         signals = {s["key"]: s for s in card["signals"]}
@@ -60,9 +60,9 @@ class OverviewBoardTests(RollingPeriods, CareCase):
         self.assertEqual(signals["signal:toilet:urine"]["recent"], 1.0)
         self.assertEqual(signals["water_measured"]["recent"], 200.0)
         self.assertEqual(card["latest_note"]["text"], "아침을 조금 남겼어요")
-        text = condition_text(card, "지난 주")
-        self.assertEqual([t["label"] for t in text["tiles"]], ["하루 대변", "하루 소변", "하루 마신 물", "상태 메모"])
-        self.assertEqual((text["big"], text["unit"], text["caption"]), ("1", "회", "하루 대변"))
+        text = condition_text(card, "지난주")
+        self.assertEqual([t["label"] for t in text["tiles"]], ["대변 횟수", "소변 횟수", "음수량", "상태 관찰"])
+        self.assertEqual((text["big"], text["unit"], text["caption"]), ("1", "회", "대변 횟수"))
         self.assertTrue(all(t["note"].startswith("기록한") for t in text["tiles"][:3]))
 
     def test_default_page_and_period_switch_render_all_five_views(self):

@@ -11,7 +11,7 @@
   {% for p in people %}<a href="{{ p.url }}" {% if p.selected %}aria-current="true"{% endif %}>{{ p.name }}{% if p.me %} <small>나</small>{% endif %}</a>{% endfor %}
 </nav>{% endif %}
 <p class="pn-day-sum">{{ day|date:'n월 j일' }}{% if is_today %} 오늘{% endif %} · 기록 <b>{{ record_count }}</b>건{% if not person and open_routines %} · 남은 할 일 <b>{{ open_routines }}</b>개{% endif %}</p>
-<section class="pn-tl" aria-label="시간 순서 기록">
+<section class="pn-tl" aria-label="최신 기록과 남은 일정">
 {% for group in groups %}
   {% if group.now_before %}<div class="pn-now" role="presentation"><span>{{ now_text }}</span><i></i></div>{% endif %}
   <div class="pn-tl-group{% if group.future %} is-future{% endif %}">

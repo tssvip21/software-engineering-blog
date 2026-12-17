@@ -6,7 +6,7 @@ from django.http import Http404
 from care import services
 from care.models import Room
 from care.modules import MODULES, SELECTABLE_MODULES
-from care.services.organization import CATEGORIES
+from care.services.organization import CATEGORY_SCOPES
 
 
 def _read_configuration(room):
@@ -42,7 +42,7 @@ def save_module_config(member, values):
 
 
 def category_state(room, category):
-    title, keys = CATEGORIES[category]
+    title, keys = CATEGORY_SCOPES[category]
     keys = tuple(k for k in keys if k in SELECTABLE_MODULES)
     version, _, settings = _read_configuration(room)
     return {"ok": True, "category": category, "title": title, "version": version,
@@ -55,12 +55,12 @@ def apply_category(member, category, values):
     member = services.fresh_member(member)
     services.require_manager(member)
     room = member.room
-    if category not in CATEGORIES:
+    if category not in CATEGORY_SCOPES:
         raise Http404()
     if not isinstance(values, dict) or type(values.get("version")) is not int or values["version"] < 1:
         raise ValidationError("선택 내용을 확인해 주세요.")
     selected = values.get("selected")
-    keys = set(CATEGORIES[category][1]) & set(SELECTABLE_MODULES)
+    keys = set(CATEGORY_SCOPES[category][1]) & set(SELECTABLE_MODULES)
     if not isinstance(selected, list) or any(not isinstance(k, str) or k not in keys for k in selected) or len(set(selected)) != len(selected):
         raise ValidationError("이 분류에 있는 기능만 선택할 수 있어요.")
     if room.settings_version != values["version"]:

@@ -1,6 +1,6 @@
 """Anonymous trials: synthetic rooms, limits, isolation, ending and expiry."""
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
@@ -63,7 +63,8 @@ class TrialDataTests(TrialCase):
                 self.assertFalse(done.filter(occurred_at__gt=now).exists())
                 self.assertFalse(done.filter(ended_at__gt=now).exists())
                 days = {timezone.localtime(a).date() for a in done.values_list("occurred_at", flat=True)}
-                self.assertEqual(min(days), today - timedelta(days=template.DAYS - 1))
+                last = today - timedelta(days=1) if today.isoformat() == '2026-12-18' else today
+                self.assertEqual(min(days), last - timedelta(days=template.DAYS - 1))
                 self.assertGreater(done.exclude(author=owner).count(), 20)
                 self.assertEqual(ActivityRevision.objects.filter(activity__room=room).count(),
                                  Activity.objects.filter(room=room).count() if clone.COPY_CREATION_REVISIONS else 0)
@@ -78,7 +79,7 @@ class TrialDataTests(TrialCase):
                     self.assertEqual(client.get(reverse(name, args=[room.pk])).status_code, 200)
 
     def test_trial_preparation_does_not_use_database_and_each_copy_is_isolated(self):
-        now = timezone.localtime().replace(hour=21, minute=30, second=0, microsecond=0)
+        now = datetime(2026, 12, 17, 21, 30, tzinfo=template.TZ)
         with self.assertNumQueries(0):
             first = clone.prepare_copy("Guest-000101", now=now)
             second = clone.prepare_copy("Guest-000102", now=now)
@@ -97,7 +98,7 @@ class TrialDataTests(TrialCase):
                              .values_list("display_name", flat=True)), {"Guest-000102"})
 
     def test_copy_moves_the_template_to_another_day(self):
-        later = timezone.now() + timedelta(days=40)
+        later = datetime(2027, 1, 26, 12, tzinfo=template.TZ)
         user = get_user_model().objects.create_user(username="trial_shift", first_name="Guest-000001")
         rooms = clone.copy_into(user, "Guest-000001", now=later)
         day = timezone.localtime(later).date()
@@ -109,8 +110,28 @@ class TrialDataTests(TrialCase):
         for room in rooms:
             validate_inventory(room)
 
+    def test_presentation_starts_empty_with_history_through_previous_day(self):
+        start = datetime(2026, 12, 18, tzinfo=template.TZ)
+        for hour in (0, 12, 23):
+            now = start.replace(hour=hour)
+            with patch("django.utils.timezone.now", return_value=now):
+                client, user = self.begin()
+                rooms = self.rooms(user)
+                self.assertEqual(rooms.count(), 3)
+                for room in rooms:
+                    rows = Activity.objects.filter(room=room)
+                    self.assertFalse(rows.filter(occurred_at__gte=start).exists())
+                    self.assertFalse(rows.filter(ended_at__gte=start).exists())
+                    self.assertTrue(rows.filter(occurred_at__gte=start - timedelta(days=1)).exists())
+                    self.assertFalse(RoutineRun.objects.filter(item__routine__room=room, date=start.date()).exists())
+                    report = client.get(reverse("overview", args=[room.pk])).context["report"]
+                    self.assertEqual(report["end"], start.date())
+                    for row in report["daily_grid"]["rows"].values():
+                        self.assertNotIn(start.date(), row["values"])
+                    validate_inventory(room)
+
     def test_records_later_today_are_left_for_the_open_schedule(self):
-        morning = timezone.localtime().replace(hour=7, minute=0, second=0, microsecond=0)
+        morning = datetime(2026, 12, 19, 7, tzinfo=template.TZ)
         user = get_user_model().objects.create_user(username="trial_morning", first_name="Guest-000002")
         rooms = clone.copy_into(user, "Guest-000002", now=morning)
         day = morning.date()
@@ -122,7 +143,7 @@ class TrialDataTests(TrialCase):
         self.assertTrue(RoutineRun.objects.filter(item__routine__room__in=rooms2, date=day, activity__isnull=False).exists())
 
     def test_copied_records_keep_their_history_without_an_extra_timestamp_write(self):
-        now = timezone.localtime().replace(hour=21, minute=30, second=0, microsecond=0)
+        now = datetime(2026, 12, 17, 21, 30, tzinfo=template.TZ)
         user = get_user_model().objects.create_user(username="trial_timestamps")
         rooms = clone.copy_into(user, "Guest-000004", now=now)
         rows = Activity.objects.filter(room__in=rooms)

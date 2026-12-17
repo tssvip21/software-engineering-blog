@@ -46,6 +46,15 @@ class AutomaticRecordTests(CareCase):
         rule = automation.configure_rule(self.owner, item.pk, enabled=True, preset_id=preset.pk, now=self.origin)
         return rule, item, preset
 
+    def test_automatic_entry_respects_same_daily_limit(self):
+        rule, _, _ = self.setup_rule("water")
+        for _ in range(10):
+            self.make("water", kind="replace", occurred_at=self.origin.isoformat())
+        result = automation.catch_up_rule(rule.pk, now=self.origin + timedelta(hours=2), force=True)
+        self.assertEqual(result["errors"], 1)
+        self.assertIn("하루 10회", rule.occurrences.get(day=self.origin.date()).error)
+        self.assertEqual(Activity.objects.filter(module="water").count(), 10)
+
     def generate(self, rule):
         return automation.catch_up_rule(rule.pk, force=True)
 
@@ -341,7 +350,7 @@ class AutomaticRecordTests(CareCase):
             "end": services.local_date(self.room).isoformat(), "reason": "제공량 정정", "request_token": str(uuid.uuid4())})
         self.assertEqual(response.status_code, 200, response.content[:1500])
         self.assertContains(response, "3건 수정")
-        self.assertContains(response, "준 양: 10")
+        self.assertContains(response, "급여량: 10")
         token = response.context["signed_preview"]
         applied = self.client.post(reverse("automation_apply", args=[self.room.pk]), {"signed_preview": token})
         self.assertEqual(applied.status_code, 302, applied.content[:1500])
@@ -379,15 +388,13 @@ class AutomaticRecordTests(CareCase):
                 "kind": "measured", "amount": "75"}
         form = RecordForm(data, room=self.room, module="water", member=self.owner, instance=original, simple=True)
         self.assertFalse(form.is_valid())
-        self.assertIn("confirm_performed", form.errors)
+        self.assertIn("kind", form.errors)
         data["confirm_performed"] = "on"
         form = RecordForm(data, room=self.room, module="water", member=self.owner, instance=original, simple=True)
-        self.assertTrue(form.is_valid(), form.errors)
-        changed, _ = services.save_activity(self.owner, "water", form, original.pk)
-        self.assertEqual(changed.payload["kind"], "measured")
-        self.assertEqual(changed.payload["amount"], "75")
-        self.assertEqual(changed.payload["_provenance"]["source"], "confirmed")
-        self.assertEqual(changed.payload["_provenance"]["time_basis"], "actual")
+        self.assertFalse(form.is_valid())
+        self.assertIn("kind", form.errors)
+        original.refresh_from_db()
+        self.assertNotEqual(original.payload["kind"], "measured")
 
     def test_automatic_schedule_is_unconfirmed_and_links_to_confirmation(self):
         from care.services.schedule import completion_summary
@@ -415,12 +422,10 @@ class AutomaticRecordTests(CareCase):
         rule, _, _ = self.setup_rule("water")
         self.generate(rule)
         original = rule.occurrences.first().activity
-        data = {**original.payload, "client_key": str(original.client_key), "version": original.version,
-                "status": "done", "occurred_at": original.occurred_at.isoformat(),
-                "kind": "measured", "amount": "75", "confirm_performed": "on"}
-        form = RecordForm(data, room=self.room, module="water", member=self.owner, instance=original, simple=True)
-        self.assertTrue(form.is_valid(), form.errors)
-        services.save_activity(self.owner, "water", form, original.pk)
+        # A confirmed legacy measurement keeps its automatic occurrence link after migration.
+        original.module = "drink"
+        original.payload.update(kind="measured", amount="75", _provenance={"source": "confirmed"})
+        original.save(update_fields=["module", "payload"])
         with self.assertRaises(ValidationError):
             self.preview(rule, changes={"kind": "refill"}, include_modified=True)
 

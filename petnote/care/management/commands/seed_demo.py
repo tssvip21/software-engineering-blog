@@ -129,10 +129,10 @@ def create_showcase():
         room = services.create_room(owner_user, f)
         owner=room.members.get(role='owner')
         Membership.objects.get_or_create(room=room,user=guest_user,defaults={'display_name':'참여자','role':'guest'})
-        enabled=list(SELECTABLE_MODULES) if label=='rich' else ['meal','treat','water','weight','play','training','sleep','observation','hygiene','cleaning','environment','inventory']
+        enabled=list(SELECTABLE_MODULES) if label=='rich' else ['meal','treat','water','drink','weight','play','training','sleep','observation','hygiene','cleaning','environment','inventory']
         order=enabled+[k for k in MODULES if k not in enabled]
-        services.update_modules(owner,enabled,order,room.settings_version,[k for k in ['meal','treat','water','weight','walk','observation'] if k in enabled])
-        room.module_versions.update(effective_at=now-timedelta(days=200),settings={'enabled':enabled,'order':order,'pinned':[k for k in enabled if k in ['meal','treat','water','weight','walk','observation']]})
+        services.update_modules(owner,enabled,order,room.settings_version,[k for k in ['meal','treat','water','drink','weight','walk','observation'] if k in enabled])
+        room.module_versions.update(effective_at=now-timedelta(days=200),settings={'enabled':enabled,'order':order,'pinned':[k for k in enabled if k in ['meal','treat','water','drink','weight','walk','observation']]})
         fixture['rooms'][label]=str(room.pk)
         product=Product.objects.create(room=room,name='사료',brand='',category='meal',energy=Decimal('380'),energy_basis='100g',source='합성 데이터 · 실제 영양 권장값 아님',stock_item=name+' 사료',stock_unit='g')
         snack=Product.objects.create(room=room,name='간식',brand='',category='treat',energy=Decimal('320'),energy_basis='100g',source='합성 데이터 · 실제 영양 권장값 아님',stock_item=name+' 간식',stock_unit='g')
@@ -155,7 +155,7 @@ def create_showcase():
             amount=portion if older else str(Decimal(portion)+Decimal('5'))
             make(owner,'meal',ago,product=str(product.pk),quantity=amount,consumed=str(Decimal(amount)-Decimal('2')))
             if ago%2==0:make(owner,'treat',ago,product=str(snack.pk),quantity='5',consumed='5')
-            make(owner,'water',ago,kind='measured',amount='250' if species=='dog' else '90',unit='ml')
+            make(owner,'drink',ago,amount='250' if species=='dog' else '90',unit='ml')
             make(owner,'water',ago,hour=9,kind='replace',amount='')
             if species=='dog':make(owner,'walk',ago,minutes='30' if older else '25',distance='2' if older else '1.5',distance_unit='km')
             make(owner,'play',ago,kind='장난감 놀이',minutes='12' if older else '18')

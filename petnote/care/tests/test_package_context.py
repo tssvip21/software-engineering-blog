@@ -31,7 +31,7 @@ class PackageContextTests(CareCase):
         self.assertEqual(D(r.payload['quantity']),D(4000));self.assertEqual(r.payload['unit'],'g')
         self.assertEqual(r.payload['_package']['count'],'2')
         self.assertIn('2 봉지',record_summary('inventory',r.payload))
-        self.assertIn(('포장 정보','1봉지 · 2 kg'),payload_display('inventory',r.payload))
+        self.assertIn(('포장 정보','1봉지 · 2kg'),payload_display('inventory',r.payload))
         stock=stock_view(self.owner)['items'][0]
         self.assertEqual(stock['context']['value'],'4')
         self.assertEqual(stock['context']['unit'],'kg')
@@ -53,7 +53,7 @@ class PackageContextTests(CareCase):
         self.stock(p)
         ctx=stock_view(self.owner)['items'][0]['context']
         self.assertEqual((ctx['value'],ctx['unit']),('2','튜브'))
-        self.assertEqual(ctx['nominal'],'포장 기준 총 150 g')
+        self.assertEqual(ctx['nominal'],'포장 기준 총 150g')
         self.assertEqual(ctx['equivalent'],'')
 
     def test_pack_of_pieces_counts_contents(self):

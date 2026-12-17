@@ -444,6 +444,10 @@ tbody th{font-weight:600}
 .settings-standalone .input-dialog-footer{position:static}
 .danger-zone{padding:1.125rem 1.25rem;border:1px solid #F3C9CF;border-radius:var(--r-panel);background:var(--surface)}
 .danger-zone+.danger-zone{margin-top:0.75rem}
+details.record-cancel{margin:1rem 0 0 auto;width:fit-content;max-width:100%;box-sizing:border-box;padding:0;border-radius:.625rem}
+details.record-cancel>summary{width:fit-content;margin-left:auto;padding:.6rem .875rem;font-size:.875rem;cursor:pointer}
+details.record-cancel[open]{width:min(100%,28rem);padding:0 1rem 1rem}
+details.record-cancel[open]>summary{padding-right:0}
 .danger-zone>summary{font-size:0.9375rem;font-weight:750;color:var(--danger)}
 .danger-zone>p{margin:0.625rem 0 0.875rem;font-size:0.875rem;color:var(--ink-2)}
 .danger-zone form{display:grid;gap:0.75rem;max-width:26.25rem}
@@ -531,14 +535,11 @@ body.public-shell{background:var(--page)}
 .cluster-heading h2{display:flex;align-items:center;gap:0.5rem;margin-bottom:0.875rem;font-size:1rem;font-weight:750}
 .cluster-heading .meta{font-family:var(--num);font-weight:700}
 .category-dot{width:0.5625rem;height:0.5625rem;border-radius:50%;background:var(--ink-4)}
-[data-section-category="nutrition"] .category-dot{background:var(--nutrition)}
-[data-section-category="activity"] .category-dot{background:var(--activity)}
-[data-section-category="wellbeing"] .category-dot{background:var(--wellbeing)}
-[data-section-category="living"] .category-dot{background:var(--living)}
-[data-section-category="nutrition"]{--c:var(--nutrition);--c-soft:var(--nutrition-soft)}
-[data-section-category="activity"]{--c:var(--activity);--c-soft:var(--activity-soft)}
-[data-section-category="wellbeing"]{--c:var(--wellbeing);--c-soft:var(--wellbeing-soft)}
-[data-section-category="living"]{--c:var(--living);--c-soft:var(--living-soft)}
+[data-section-category] .category-dot{background:var(--c)}
+[data-section-category="weight"]{--c:var(--nutrition);--c-soft:var(--nutrition-soft)}
+[data-section-category="balance"]{--c:var(--activity);--c-soft:var(--activity-soft)}
+[data-section-category="condition"]{--c:var(--wellbeing);--c-soft:var(--wellbeing-soft)}
+[data-section-category="care"],[data-section-category="resources"]{--c:var(--living);--c-soft:var(--living-soft)}
 .module-board-wrap{display:grid;gap:0.75rem}
 .module-card-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(14.75rem,1fr));gap:1rem}
 .care-board-card{display:flex;flex-direction:column;gap:0.25rem;padding:1.125rem 1.125rem 1rem;border:1px solid var(--line);border-radius:var(--r-panel);background:var(--surface)}
@@ -1036,6 +1037,8 @@ body.public-shell{background:var(--page)}
 .day-bar-fill{position:absolute;left:0;top:0;bottom:0;border-radius:99px;background:var(--line);transition:width 1.2s cubic-bezier(.4,0,.2,1)}
 .day-mark{position:absolute;top:-.1875rem;width:1.25rem;height:1.25rem;margin-left:-.625rem;border-radius:50%;box-sizing:border-box;border:2px solid var(--surface)}
 .day-mark.is-record{background:var(--nutrition)}
+.day-mark.is-record.is-group{z-index:1;display:grid;place-items:center;width:max-content;min-width:1.25rem;padding-inline:2px;margin-left:0;transform:translateX(-50%);border-radius:1rem;color:#fff;background:var(--ink-2);font-size:.6875rem;line-height:1;font-weight:700}
+.day-mark:hover{z-index:2}
 .day-mark.is-done{background:var(--select-icon)}
 .day-mark.is-todo{background:var(--surface);border-color:var(--line-strong)}
 .day-now{position:absolute;top:-.5rem;bottom:-.5rem;width:3px;border-radius:2px;margin-left:-1px;background:var(--ink);transition:left 1.2s cubic-bezier(.4,0,.2,1)}

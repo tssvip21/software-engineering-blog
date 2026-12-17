@@ -14,7 +14,7 @@ from care.reporting.statistics_data import integrated_module_details
 register = template.Library()
 
 TITLES = OrderedDict((
-    ('weight', '체중 변화'), ('balance', '식사·활동'),
+    ('weight', '체중 변화'), ('balance', '급여·활동'),
     ('pattern', '생활 패턴'), ('condition', '몸 상태'), ('care', '병원·관리 이력'),
 ))
 GROUP_NAMES = {key: value.name for key, value in MODULES.items()}
@@ -59,7 +59,7 @@ def _date_grid_body(rows, *, weight=False):
                     flags.append("is-empty")
                 elif weight and len(text) >= 6:
                     flags.append("weight-precise" if len(text) == 6 else "weight-precise-long")
-                yield " ".join(flags), text or "–"
+                yield " ".join(flags), text or "—"
         rendered.append((row["label"], format_html_join("", '<td class="{}">{}</td>', values())))
     return format_html_join("", '<tr><th scope="row">{}</th>{}</tr>', rendered)
 
@@ -77,7 +77,7 @@ def integrated_board(report):
                     unit=raw.get('unit') or '', state=raw.get('state') or 'insufficient',
                     summary=raw.get('summary') or '이 기간에 확인할 기록이 없어요.',
                     change=raw.get('change') or raw.get('comparison') or '')
-        evidence = sorted(card.get('evidence') or [], key=lambda item: str(item.get('date') or ''), reverse=True)
+        evidence = sorted(card.get('evidence') or [], key=lambda item: item.get('occurred_at') or item.get('date') or '', reverse=True)
         shown = evidence[:12]
         card['points'] = display_points(card, {item.get('id') for item in shown})
         chart = dict(card.get('chart') or {})

@@ -94,8 +94,8 @@ class StatisticsApiTests(RollingPeriods, CareCase):
 
     def test_disabled_and_private_do_not_contribute_to_overview(self):
         withheld = self.create("medication", self.end, {"medicine": "비공개", "result": "given", "unit": "dose"})
-        disabled = self.create("water", self.end, {"kind": "measured", "amount": 0, "unit": "ml"})
-        self.room.module_settings.filter(key="water").update(enabled=False)
+        disabled = self.create("drink", self.end, {"amount": 0, "unit": "ml"})
+        self.room.module_settings.filter(key="drink").update(enabled=False)
         self.client = self.client_for(self.guest)
         result = self.stats(end=self.end)
         self.assertEqual(result.status_code, 200)
@@ -105,9 +105,9 @@ class StatisticsApiTests(RollingPeriods, CareCase):
         self.assertEqual(self.stats("medication", end=self.end).status_code, 403)
         drilldown = "api_v1:statistics-metric-evidence"
         self.assertEqual(self.client.get(reverse(drilldown, args=[self.room.pk, "medication", "private"])).status_code, 403)
-        self.assertEqual(self.client.get(reverse(drilldown, args=[self.room.pk, "water", "water_measured"])).status_code, 404)
+        self.assertEqual(self.client.get(reverse(drilldown, args=[self.room.pk, "drink", "water_measured"])).status_code, 404)
         self.assertEqual(self.client.get(reverse("api_v1:statistics-card-evidence", args=[self.room.pk, "absent"])).status_code, 404)
-        detail = self.stats("water", end=self.end).json()["data"]
+        detail = self.stats("drink", end=self.end).json()["data"]
         self.assertFalse(detail["module"]["enabled"])
         self.assertEqual(detail["count"], 1)
         self.assertEqual(detail["comparisons"], [])
@@ -195,6 +195,55 @@ class StatisticsApiTests(RollingPeriods, CareCase):
         self.assertEqual(data["primary"]["value"], 45)
         self.assertEqual(data["comparisons"][0]["current"]["value"], 45)
         self.assertEqual(data["comparisons"][0]["current"]["evidence_ids"], [str(row.pk)])
+
+    def test_every_module_repeated_save_date_edit_and_cancel(self):
+        from care import services
+        from care.reporting.daily_grid import recent_days
+        from django.db import transaction
+
+        day, prior = self.end, self.end - timedelta(days=1)
+        grid_keys = {"meal": ("meal_g", "60", "120"), "treat": ("treat_g", "8", "16"),
+                     "drink": ("water_ml", "210", "420"), "weight": ("weight", "8.4", "8.4"),
+                     "sleep": ("rest_min", "40", "80"), "training": ("activity_min", "8", "16"),
+                     "walk": ("activity_min", "25", "50"), "play": ("activity_min", "15", "30")}
+        cards = {"balance": ("meal", "treat", "walk", "play", "training", "sleep"),
+                 "pattern": ("meal", "treat", "walk", "play", "training", "sleep"),
+                 "condition": ("drink", "toilet", "observation", "environment", "shedding"),
+                 "care": ("water", "medication", "veterinary", "cleaning", "hygiene", "grooming"),
+                 "weight": ("weight",)}
+
+        def verify(module, expected, moved=()):
+            for date_key, records in ((day, expected), (prior, moved)):
+                data = self.stats(module, start=date_key, end=date_key).json()["data"]
+                self.assertEqual(data["count"], len(records))
+                self.assertCountEqual([r["id"] for r in data["evidence"]], [str(r.pk) for r in records])
+            grid = recent_days(self.owner, day)["rows"]
+            if module in grid_keys:
+                key, single, double = grid_keys[module]
+                self.assertEqual(grid[key]["values"], {day: double if len(expected) == 2 else single,
+                                                        **({prior: single} if moved else {})})
+            if module in cards["pattern"]:
+                self.assertEqual(grid["count_" + module]["values"], {
+                    day: f"{len(expected)}회", **({prior: "1회"} if moved else {})})
+            report = build_report(self.owner, end=day, period_start=day)
+            self.assertEqual(report["record_count"], len(expected))
+            for card in report["integrated"]["cards"]:
+                if module in cards[card["key"]]:
+                    relevant = expected if card["key"] == "care" else (*expected, *moved)
+                    self.assertCountEqual(card["evidence_ids"], [str(r.pk) for r in relevant], card["key"])
+
+        for module in MODULES:
+            with self.subTest(module=module), transaction.atomic():
+                first = self.make(module, occurred_at=f"{day}T08:00")
+                second = self.make(module, occurred_at=f"{day}T10:00")
+                verify(module, (first, second))
+                form = self.form(module, instance=second, occurred_at=f"{prior}T10:00")
+                self.assertTrue(form.is_valid(), form.errors.as_json())
+                changed, _ = services.save_activity(self.owner, module, form, second.pk)
+                verify(module, (first,), (changed,))
+                services.cancel_activity(self.owner, changed.pk, changed.version, "중복")
+                verify(module, (first,))
+                transaction.set_rollback(True)
 
     def test_saved_records_all_modules_and_legacy_keys_are_readable(self):
         for module in MODULES:
@@ -306,9 +355,9 @@ class StatisticsApiTests(RollingPeriods, CareCase):
         data = self.stats("treat", start=self.end, end=self.end).json()["data"]
         offered = {m["label"]: m["value"] for m in data["metrics"] if m["label"].startswith("급여량 합계")}
         self.assertEqual(offered, {"급여량 합계 · 작은 간식": 2, "급여량 합계 · 큰 간식": 3})
-        self.create("water", self.end, {"kind": "measured", "amount": .5, "unit": "l"})
-        self.create("water", self.end, {"kind": "measured", "amount": 85})
-        water = self.stats("water", start=self.end, end=self.end).json()["data"]
+        self.create("drink", self.end, {"amount": .5, "unit": "l"})
+        self.create("drink", self.end, {"amount": 85})
+        water = self.stats("drink", start=self.end, end=self.end).json()["data"]
         self.assertEqual(water["primary"]["value"], 500)
         self.assertIsNone(water["comparisons"][0]["current"]["value"])
         self.assertEqual(water["comparisons"][0]["current"]["partial_days"], 1)

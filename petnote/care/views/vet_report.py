@@ -25,7 +25,7 @@ from care.services.record_visibility import prepare_routine_versions, shared_rec
 
 MAX_RECORDS = 500
 MAX_DAYS = 366
-DEFAULT_MODULES = ('weight', 'meal', 'treat', 'water', 'toilet', 'walk', 'play', 'sleep')
+DEFAULT_MODULES = ('weight', 'meal', 'treat', 'drink', 'toilet', 'walk', 'play', 'sleep')
 
 
 class ReportForm(forms.Form):
@@ -111,7 +111,7 @@ def report_rows(member, choices, now):
                 fields.append(('선택 기간 안의 시간', duration(seconds, '초').text))
                 fields.append(('실제 종료 시각', datetime.fromtimestamp(finish, zone).strftime('%Y.%m.%d %H:%M %z')))
         if row.module == 'walk' and inputs.get('distance') is not None and walk_distance_km(row) is None:
-            fields = [('일부 구간 거리 · 전체 거리 미확인' if label == '이동 거리' else label, value)
+            fields = [('일부 구간 거리 · 전체 거리 미확인' if label == '산책 거리' else label, value)
                       for label, value in fields]
         if row.module in ('meal', 'treat') and payload.get('consumed') in (None, ''):
             fields.append(('실제로 먹은 양', '미기록'))

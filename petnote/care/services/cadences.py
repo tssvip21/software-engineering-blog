@@ -33,7 +33,9 @@ def activity_options(keys):
         spec = MODULES[key]
         field = VARIANT_FIELDS.get(key, "")
         variants = next((f.choices for f in spec.fields if f.key == field), ())
-        if variants:
+        if key == "sleep":
+            options["sleep:kind:rest"] = (key, "kind", "rest", spec.name)
+        elif variants:
             for value, label in variants:
                 if key == "reproduction" and value in ("heat", "egg"):
                     continue
@@ -61,6 +63,10 @@ class CadenceForm(forms.Form):
         from care.modules import RETIRED_MODULES
         keys = [key for key in keys if key not in RETIRED_MODULES or (instance and key == instance.module)]
         self.options = activity_options(keys)
+        if instance and instance.module == "sleep" and "sleep:kind:rest" in self.options:
+            self.options.pop("sleep:kind:rest")
+            self.options[f"sleep:{instance.variant_field}:{instance.variant_value}"] = (
+                "sleep", instance.variant_field, instance.variant_value, MODULES["sleep"].name)
         initial = kwargs.setdefault("initial", {})
         initial.setdefault("first_due", services.local_date(member.room))
         if instance:
@@ -95,6 +101,8 @@ def matches(cadence, activity):
         return False
     if cadence.module == "medication" and activity.payload.get("result") != "given":
         return False
+    if cadence.module == "sleep":
+        return True
     return not cadence.variant_field or str(activity.payload.get(cadence.variant_field, "")) == cadence.variant_value
 
 
@@ -193,7 +201,9 @@ def save(member, form, cadence_id=None):
     current = CareCadence.objects.select_for_update().get(pk=cadence_id, room=member.room) if cadence_id else CareCadence(room=member.room)
     if cadence_id and current.version != data.get("version"):
         raise services.Conflict("다른 사람이 반복 알림을 바꿨어요. 새로고침한 뒤 다시 확인해 주세요.")
-    same = CareCadence.objects.filter(room=member.room, module=key, variant_field=field, variant_value=value)
+    same = CareCadence.objects.filter(room=member.room, module=key)
+    if key != "sleep":
+        same = same.filter(variant_field=field, variant_value=value)
     if cadence_id:
         same = same.exclude(pk=cadence_id)
     if same.exists():

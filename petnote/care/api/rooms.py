@@ -70,7 +70,7 @@ def modules(request, member):
             continue
         spec = MODULES[setting.key]
         rows.append({"key": spec.key, "name": spec.name, "description": spec.description,
-                     "category": organization.CATEGORY_OF[setting.key], "enabled": setting.enabled, "pinned": setting.pinned,
+                     "category": organization.MODULE_CATEGORY_OF[setting.key], "enabled": setting.enabled, "pinned": setting.pinned,
                      "statuses": spec.statuses})
     return ok({"version": member.room.settings_version, "modules": rows, "can_edit": member.can_manage,
                "categories": organization.categories_for(member, selectable_only=True)})
@@ -79,7 +79,7 @@ def modules(request, member):
 @room_endpoint("GET", "POST")
 def module_category(request, member, category):
     services.require_manager(member)
-    if category not in organization.CATEGORIES:
+    if category not in organization.CATEGORY_SCOPES:
         raise Http404()
     result = (configuration.apply_category(member, category, request.api_data) if request.method == "POST"
               else configuration.category_state(member.room, category))

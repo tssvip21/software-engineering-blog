@@ -140,7 +140,7 @@ def check_landing(page, passed):
         go(page, "/")
         check_start_actions(page)
         expect(page.locator(".win .main > .wgrid h4")).to_have_text(
-            ["체중 변화", "식사·활동", "생활 패턴", "몸 상태", "병원·관리 이력"]
+            ["체중 변화", "급여·활동", "생활 패턴", "몸 상태", "병원·관리 이력"]
         )
         expect(page.locator(".win .wnext h4")).to_have_text(["남은 일", "물품"])
         expect(page.locator(".guide-card")).to_have_count(3)
@@ -767,7 +767,7 @@ def check_summary(page, root, passed):
         expect(board).to_have_attribute("data-layout", "A")
         expect(board.get_by_role("link", name="체중 변화", exact=True)).to_be_visible()
         expect(board.locator("[data-focus]")).to_have_count(5)
-        for title in ("체중 변화", "식사·활동", "생활 패턴", "몸 상태", "병원·관리 이력"):
+        for title in ("체중 변화", "급여·활동", "생활 패턴", "몸 상태", "병원·관리 이력"):
             expect(board.get_by_role("heading", name=title, exact=True)).to_be_visible()
         passed(f"{days} 기간(주·달·90일) 통계 기간 선택")
     check_summary_viewport(page, root, passed)

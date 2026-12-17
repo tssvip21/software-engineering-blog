@@ -61,7 +61,7 @@ class RecordActionCase(CareCase):
 class TypedComparisonTests(RollingPeriods, RecordActionCase):
     def test_comparison_modules_expand_beyond_weight_and_walk(self):
         report=self.report();keys={x['key'] for x in report['module_cards']}
-        self.assertTrue({'weight','walk','meal','treat','water','play','training','sleep'}<=keys)
+        self.assertTrue({'weight','walk','meal','treat','drink','play','training','sleep'}<=keys)
         self.assertEqual([x['key'] for x in report['module_cards']].count('walk'),1)
         self.assertEqual({m['key'] for c in report['module_cards'] if c['key']=='walk' for m in c['metrics']},{'walk_minutes','walk_distance'})
 
@@ -119,7 +119,7 @@ class TypedComparisonTests(RollingPeriods, RecordActionCase):
         self.assertIsNone(self.metric('meal_provided_g')['recent']['value'])
 
     def test_replacement_water_is_not_measured_intake(self):
-        self.make_at('water',1,kind='replace',amount='9999');self.make_at('water',1,kind='measured',amount='.25',unit='l')
+        self.make_at('water',1,kind='replace',amount='9999');self.make_at('drink',1,amount='.25',unit='l')
         m=self.metric('water_measured');self.assertEqual(m['recent']['value'],250)
         c=next(c for c in self.report()['counts'] if c['module']=='water');self.assertEqual(c['recent'],1)
 
@@ -212,6 +212,35 @@ class TypedComparisonTests(RollingPeriods, RecordActionCase):
 
 
 class PresetAndActionTests(RecordActionCase):
+    def test_limit_is_shared_by_room_module_and_day_but_not_retries_or_edits(self):
+        self.preset("drink", title="한 컵", amount="50", unit="ml")
+        for _ in range(9):
+            self.action("drink")
+        last, request = self.action("drink")
+        self.assertTrue(record_actions.perform(self.owner, request)["replayed"])
+        with self.assertRaisesMessage(ValidationError, "하루 10회"):
+            self.action("drink")
+        with self.assertRaisesMessage(ValidationError, "하루 10회"):
+            self.make("drink", member=self.admin, amount="10", unit="ml")
+        response = self.client.post(reverse("record_action", args=[self.room.pk]),
+                                    {"operation":"quick", "module":"drink", "token":str(uuid.uuid4())},
+                                    content_type="application/json")
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("음수량 기록은 하루 10회", response.json()["message"])
+        self.action("water")
+        earlier = self.make_at("drink", 1, amount="20", unit="ml")
+        current = Activity.objects.get(pk=last["id"])
+        form = self.form("drink", instance=earlier, amount="20", unit="ml", occurred_at=current.occurred_at.isoformat())
+        self.assertTrue(form.is_valid(), form.errors)
+        with self.assertRaisesMessage(ValidationError, "하루 10회"):
+            services.save_activity(self.owner, "drink", form, earlier.pk)
+        form = self.form("drink", instance=current, amount="15", unit="ml", occurred_at=current.occurred_at.isoformat())
+        self.assertTrue(form.is_valid(), form.errors)
+        edited, _ = services.save_activity(self.owner, "drink", form, current.pk)
+        services.cancel_activity(self.owner, edited.pk, edited.version, "수정 후 취소")
+        self.action("drink")
+        self.assertEqual(Activity.objects.filter(module="drink", voided=False).count(), 11)
+
     def test_same_token_retries_create_one_record_revision_audit_and_receipt(self):
         self.preset();before=AuditEvent.objects.count()
         result,data=self.action('meal');repeat=record_actions.perform(self.owner,data)
@@ -252,7 +281,28 @@ class PresetAndActionTests(RecordActionCase):
         f=PresetForm({'title':'오류','active':'on','product':str(other.pk),'quantity':'1','unit':'g'},member=self.owner,module='meal')
         self.assertFalse(f.is_valid())
 
-    def test_presets_cannot_cache_measured_water(self):
+    def test_drink_preset_records_each_tap_once_and_keeps_previous_amount(self):
+        first=self.preset('drink',title='작은 컵',amount='125',unit='ml',container='컵')
+        result,request=self.action('drink')
+        self.assertEqual(record_actions.perform(self.owner,request)['id'],result['id'])
+        self.action('drink')
+        self.preset('drink',title='큰 컵',amount='0.25',unit='l')
+        latest,_=self.action('drink')
+        rows=Activity.objects.filter(module='drink')
+        self.assertEqual(rows.count(),3)
+        self.assertEqual(rows.filter(payload__amount='125',payload__container='컵',payload___preset__id=str(first.pk)).count(),2)
+        self.assertEqual(rows.get(pk=latest['id']).payload['unit'],'l')
+        self.assertFalse(Activity.objects.filter(module='water').exists())
+
+    def test_drink_requires_amount_or_explicit_preset(self):
+        form=PresetForm({'title':'컵','unit':'ml','active':'on'},member=self.owner,module='drink')
+        self.assertFalse(form.is_valid())
+        self.assertIn('amount',form.errors)
+        with self.assertRaises(ValidationError):
+            self.action('drink')
+        self.assertFalse(Activity.objects.exists())
+
+    def test_water_management_preset_cannot_record_drinking(self):
         f=PresetForm({'title':'매일 음수','kind':'measured','amount':'100','unit':'ml','active':'on'},member=self.owner,module='water')
         self.assertFalse(f.is_valid());self.assertIn('kind',f.errors)
 
@@ -410,7 +460,7 @@ class ScheduleAndScopeTests(RecordActionCase):
         self.assertFalse(schedule.notices(self.owner));self.assertTrue(schedule.notices(self.member));c.refresh_from_db();self.assertEqual(c.version,before)
 
     def test_old_grooming_notes_and_new_selection_count_preserved(self):
-        self.assertEqual(len(MODULES),20);self.assertEqual(len(SELECTABLE_MODULES),18)
+        self.assertEqual(len(MODULES),21);self.assertEqual(len(SELECTABLE_MODULES),19)
         a=self.make_at('grooming',1,task='brush');resp=self.client.get(reverse('module',args=[self.room.pk,'hygiene']))
         self.assertContains(resp,'빗질');a.refresh_from_db();self.assertEqual(a.module,'grooming')
         self.assertNotIn('reproduction',SELECTABLE_MODULES)

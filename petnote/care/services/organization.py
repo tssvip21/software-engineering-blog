@@ -12,12 +12,24 @@ from care.models import ModuleGroup, Room
 from care.modules import MODULES
 
 CATEGORIES = {
-    "nutrition": ("먹이·체중", ("meal", "treat", "water", "weight")),
+    "nutrition": ("급여·체중", ("meal", "treat", "water", "drink", "weight")),
     "activity": ("활동·휴식", ("walk", "play", "training", "sleep")),
     "wellbeing": ("상태·건강", ("toilet", "observation", "medication", "veterinary", "reproduction", "shedding")),
     "living": ("생활·환경", ("hygiene", "grooming", "cleaning", "environment", "inventory", "expense")),
 }
 CATEGORY_OF = {key: name for name, (_, keys) in CATEGORIES.items() for key in keys}
+
+
+# Board and picker share a single grouping. History links keep their original scopes.
+MODULE_CATEGORIES = {
+    slug: (label, tuple(k for k, spec in MODULES.items() if spec.group == label))
+    for slug, label in (
+        ("weight", "체중 변화"), ("balance", "급여·활동"), ("condition", "몸 상태"),
+        ("care", "병원·관리 이력"), ("resources", "물품·지출"),
+    )
+}
+MODULE_CATEGORY_OF = {key: slug for slug, (_, keys) in MODULE_CATEGORIES.items() for key in keys}
+CATEGORY_SCOPES = {**CATEGORIES, **MODULE_CATEGORIES}
 
 
 def groups_for(member):
@@ -122,7 +134,7 @@ def categories_for(member, *, selectable_only=False):
     if selectable_only:
         allowed.intersection_update(SELECTABLE_MODULES)
     return [{"key": category, "label": label, "keys": [key for key in keys if key in allowed]}
-            for category, (label, keys) in CATEGORIES.items()]
+            for category, (label, keys) in MODULE_CATEGORIES.items()]
 
 
 def browse_context(member):

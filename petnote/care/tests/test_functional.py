@@ -121,10 +121,10 @@ class ModuleCRUDTests(CareCase):
         self.assertFalse(form.is_valid())
         self.assertTrue(form.has_error("note", "max_length"))
 
-    def test_exactly_twenty_distinct_module_types(self):
-        self.assertEqual(len(MODULES), 20)
-        self.assertEqual(self.room.module_settings.count(), 20)
-        self.assertEqual(len({tuple((f.key, f.choices, f.label) for f in m.fields) for m in MODULES.values()}), 20)
+    def test_distinct_module_types(self):
+        self.assertEqual(len(MODULES), 21)
+        self.assertEqual(self.room.module_settings.count(), 21)
+        self.assertEqual(len({tuple((f.key, f.choices, f.label) for f in m.fields) for m in MODULES.values()}), 21)
 
 
 def create_module_test(module):
@@ -606,9 +606,10 @@ class CalculationTests(CareCase):
 
     def test_water_refill_never_becomes_drinking(self):
         self.make("water", kind="refill", amount="1000")
-        self.make("water", kind="measured", amount="0.2", unit="l")
-        stats = self.stats("water")
+        self.make("drink", amount="0.2", unit="l")
+        stats = self.stats("drink")
         self.assertEqual(stats["primary"], "200")
+        self.assertEqual(self.stats("water")["primary"], "1")
         self.assertEqual(stats["primary_unit"], "ml")
 
     def test_weight_is_last_measurement_not_sum(self):
@@ -628,7 +629,7 @@ class CalculationTests(CareCase):
     def test_training_weighted_success(self):
         self.make("training", attempts="10", successes="5")
         self.make("training", attempts="2", successes="2")
-        rate = next(m for m in self.stats("training")["metrics"] if m["label"] == "성공률")
+        rate = next(m for m in self.stats("training")["metrics"] if m["label"] == "훈련 성공률")
         self.assertEqual(rate["value"], "58.3")
 
     def test_inventory_normalization_and_cancellation_rollback(self):
@@ -676,7 +677,7 @@ class CalculationTests(CareCase):
         cases = [("meal",{"quantity":"-1"}),("meal",{"consumed":"80"}),("weight",{"weight":"0"}),
                  ("training",{"attempts":"2","successes":"3"}),("reproduction",{"eggs":"1.5"}),
                  ("environment",{"metric":"humidity","unit":"percent","value":"101"}),
-                 ("expense",{"amount":"2.5","currency":"KRW"}),("water",{"kind":"measured","amount":""}),
+                 ("expense",{"amount":"2.5","currency":"KRW"}),("drink",{"kind":"measured","amount":""}),
                  ("sleep",{"occurred_at":timezone.localtime().strftime("%Y-%m-%dT%H:%M"),"minutes":"60"})]
         for key, changes in cases:
             with self.subTest(key=key,changes=changes): self.assertFalse(self.form(key,**changes).is_valid())

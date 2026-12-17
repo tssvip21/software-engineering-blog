@@ -5,6 +5,7 @@ Only rewords and regroups values the report already computed; no new statistics.
 import re
 
 from care.reporting.overview_charts import day, number
+from care.reporting.display_values import measure, series_unit
 
 STATE_CHIPS = {
     'ready': '기록 충분', 'unchanged': '비슷해요',
@@ -16,12 +17,10 @@ DIRECTION_WORDS = {
 }
 # Ordered: longer phrases first so shorter ones do not split them.
 LABEL_WORDS = (
-    (' 첫 기록', ' 첫 기록 시각'),
     (' 증가', ' 늘어남'),
     (' 감소', ' 줄어듦'),
 )
 PENDING_WORDS = {
-    '하루에 두 번 이상 밥 준 시각을 남기면 볼 수 있어요.': '하루에 두 번 이상 밥 준 시각을 남기면 볼 수 있어요.',
 }
 SUMMARY_WORDS = (
     (' 첫 기록 시각', ' 시각'),
@@ -56,17 +55,11 @@ def particle(word):
 
 
 def amount(value, unit):
-    """Round for reading: kg keeps two decimals, everything else whole numbers."""
-    n = number(value)
-    if n is None:
+    if unit == 'kg':
+        return measure(value, unit, kind='weight').text
+    if value is None or value == '':
         return '—'
-    if unit == 'kg' or unit == 'pH':
-        text = f'{n:.2f}'.rstrip('0').rstrip('.')
-    elif abs(n) < 10 and n % 1:
-        text = f'{n:.1f}'.rstrip('0').rstrip('.')
-    else:
-        text = f'{n:,.0f}'
-    return with_unit(text, unit)
+    return measure(value, unit, fixed_unit=unit).text
 
 
 def with_unit(text, unit):
@@ -74,7 +67,7 @@ def with_unit(text, unit):
         return '—'
     if unit in ('', '시각', None):
         return str(text)
-    return f'{text} {unit}' if unit == 'pH' else f'{text}{unit}'
+    return f'{text} {unit}' if unit == 'pH' else f'{text}{"mL" if unit == "ml" else unit}'
 
 
 def span_days(start, end):
@@ -111,12 +104,24 @@ def sentence(text):
     return ' '.join(out)
 
 
-QUESTION_TITLES = {'weight': '체중 변화', 'balance': '식사·활동', 'pattern': '생활 패턴',
+QUESTION_TITLES = {'weight': '체중 변화', 'balance': '급여·활동', 'pattern': '생활 패턴',
                    'condition': '몸 상태', 'care': '병원·관리 이력'}
-BIG_LABELS = {'condition': '평소와 다른 날', 'care': '주요 이력'}
+BIG_LABELS = {'condition': '변화가 있었던 날', 'care': '관리 이력'}
 ROW_LIMIT = 5
 
 
+
+
+def activity_total_rows(totals):
+    play = {"label": "놀이"}
+    training = {"label": "훈련 (시도/성공)"}
+    for side in ("before", "recent"):
+        data = totals[side]
+        parts = [amount(data[k], unit) for k, unit in (("play_count", "회"), ("play_minutes", "분"))
+                 if data[k] is not None]
+        play[side] = " · ".join(parts) or "—"
+        training[side] = f"{data['attempts']}/{data['successes']}" if data['attempts'] is not None else "—"
+    return [row for row in (play, training) if row["before"] != "—" or row["recent"] != "—"]
 
 
 def evidence_view(card, report, shown, record_count):
@@ -152,9 +157,19 @@ def evidence_view(card, report, shown, record_count):
         if not item.get('comparable'):
             words = ('비교할 기록이 부족해요' if item.get('before') is None or item.get('recent') is None else
                      '기록한 날이 적어요' if item.get('reason') == '기록한 날이 적어요' else '기록 방식이 달라요')
-        rows.append({'label': plain_label(item.get('label')),
-                     'before': item.get('before_text') if unit == '시각' else amount(item.get('before'), unit),
-                     'recent': item.get('recent_text') if unit == '시각' else amount(item.get('recent'), unit),
+        label = plain_label(item.get('label'))
+        if unit == '시각':
+            before, recent = item['before_text'], item['recent_text']
+        else:
+            values = (item.get('before'), item.get('recent'))
+            kind = 'weight' if unit == 'kg' else ''
+            target = series_unit(values, unit, kind) if kind else unit
+            pair = [measure(v, unit, kind=kind, fixed_unit=target) for v in values]
+            before, recent = (v.value for v in pair)
+            suffix = next((v.unit for v in pair if v.unit), '')
+            if suffix and suffix != 'pH':
+                label += f' ({suffix})'
+        rows.append({'label': label, 'before': before, 'recent': recent,
                      'change': words, 'moved': direction not in (None, 'unchanged', 'insufficient')})
     if event and rows:
         view['period'] = f'{korean_date(event.get("date"))} 전후 비교'
@@ -163,7 +178,14 @@ def evidence_view(card, report, shown, record_count):
     raw = card.get('raw_value')
     view['big'] = (amount(raw, unit) if raw is not None and unit else with_unit(card.get('value'), unit)) if card.get('value') not in (None, '—') else ''
     view['big_label'] = BIG_LABELS.get(key) or ('' if key == 'weight' else plain_label(chart.get('label')))
+    if key == 'condition' and unit == '건':
+        view['big_label'] = '상태 관찰'
     view['say'] = sentence(plain_summary(card.get('summary')))
+    if key == 'pattern':
+        view['big'] = view['say'] = ''
+    elif key == 'condition' and card.get('changed_days'):
+        view['big_label'] = '평소와 다른 날 / 확인한 날'
+        view['say'] = ''
 
     if key == 'weight':
         view['big_label'] = ''
@@ -180,7 +202,7 @@ def evidence_view(card, report, shown, record_count):
         for item in card.get('breakdown') or []:
             label = str(item.get('label') or '')
             if item.get('state') == 'observed':
-                view['score'] = f'체형 점수(BCS) 9점 중 {item.get("value")}점 · {korean_date(str(item.get("change"))[:10])}'
+                view['score'] = f'체형 점수(BCS) {item.get("value")}/9점 · {korean_date(str(item.get("change"))[:10])}'
             elif label.startswith('지난 측정 이후 '):
                 name = plain_label(label.replace('지난 측정 이후 ', ''))
                 view['context'].append({'label': name, 'value': amount(item.get('value'), item.get('unit'))})
@@ -194,9 +216,11 @@ def evidence_view(card, report, shown, record_count):
             elif measured_days == 1:
                 view['tip'] = f'{current_name} 동안 체중을 하루만 쟀어요. 자주 잴수록 추이를 정확히 볼 수 있어요.'
             else:
-                view['median'] = f'{current_name} 체중 중앙값 {period.get("median_text")}kg'
+                view['median'] = f'{current_name} 체중 중앙값 {amount(period.get("median_text"), "kg")}'
     # Changed rows first, then the rest in their original order; long tables fold.
     rows.sort(key=lambda row: not row['moved'])
+    if card.get('activity_totals'):
+        view['activity_totals'] = activity_total_rows(card['activity_totals'])
     view['rows'], view['more_rows'] = rows[:ROW_LIMIT], rows[ROW_LIMIT:]
     from care.reporting.daily_grid import card_grid
     view['grid'] = card_grid(report.get('daily_grid'), key, report)
@@ -219,7 +243,8 @@ def evidence_view(card, report, shown, record_count):
             value = point.get('label') if unit == '시각' else amount(point.get('value'), unit)
             values.update(dict.fromkeys(ids, value))
     view['records'] = [{'date': korean_date(item.get('date')),
-                        'label': item.get('label'), 'value': values.get(item.get('id'), ''),
+                        'label': item.get('label'),
+                        'value': amount(item['water_ml'], 'ml') if 'water_ml' in item else values.get(item.get('id'), ''),
                         'automatic': item.get('source') == 'automatic', 'url': item.get('url')}
                        for item in shown]
     view['record_count'] = record_count

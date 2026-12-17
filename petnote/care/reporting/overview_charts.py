@@ -2,13 +2,16 @@
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
 from decimal import InvalidOperation
-from math import ceil, isfinite
+from math import ceil, exp, isfinite
+
+from care.modules import FOOD_NAMES, MODULES
+from .display_values import measure
 
 
-CLOCK_LABELS = {"meal": "급여", "treat": "간식", "walk": "산책", "play": "놀이", "training": "훈련", "sleep": "휴식"}
-EVENT_LABELS = {"medication": "투약", "veterinary": "진료", "hygiene": "위생·손질", "cleaning": "청소",
-                "food_change": "먹이 변경", "environment_change": "환경 변경", "care_change": "관리 변경", "growth": "성장"}
-STATES = {"usual": "평소 같음", "different": "평소와 다름", "conflict": "관찰이 서로 다름", "unknown": "확인 안 함"}
+CLOCK_LABELS = {key: MODULES[key].name for key in ("meal", "treat", "walk", "play", "training", "sleep")}
+EVENT_LABELS = {"water": "물 관리", "medication": "투약", "veterinary": "병원·예방접종", "hygiene": "위생·손질", "cleaning": "청소",
+                "food_change": "식단 변경", "environment_change": "환경 변경", "care_change": "관리 방식 변경", "growth": "성장·생활 단계"}
+STATES = {"usual": "평소와 같음", "different": "평소와 다름", "conflict": "관찰 결과 혼재", "unknown": "확인 불가"}
 
 
 def number(value):
@@ -56,8 +59,8 @@ def comparisons(card):
 
 def pair_text(row):
     if row["comparable"]:
-        return f'{display(row["before"])} → {display(row["recent"])} {row["unit"]}'
-    return f'{display(row["recent"])} {row["unit"]}' if row["recent"] is not None else "—"
+        return f'{display(row["before"])} → {display(row["recent"])}{row["unit"]}'
+    return f'{display(row["recent"])}{row["unit"]}' if row["recent"] is not None else "—"
 
 
 def weight_view(card, balance, report):
@@ -78,7 +81,7 @@ def weight_view(card, balance, report):
         prev, last_date = None, start
         for p in points:
             date, n = day(p["date"]), p["value"]
-            dot = {"x": px(date), "y": round(82 - (n-lo)/(hi-lo)*72, 2), "title": f'{stamp(date)} · {display(n, 2)} kg'}
+            dot = {"x": px(date), "y": round(82 - (n-lo)/(hi-lo)*72, 2), "title": f'{stamp(date)} · {measure(n, "kg", kind="weight").text}'}
             if prev:
                 graph["segments"].append({"a": prev, "b": dot, "gap": (date - last_date).days > 1})
             graph["dots"].append(dot)
@@ -91,9 +94,9 @@ def weight_view(card, balance, report):
     if len(points) > 1:
         delta = round(points[-1]["value"] - points[0]["value"], 3)
         first, last = stamp(points[0]["date"]), stamp(points[-1]["date"])
-        change_caption = f"그래프 첫 측정 대비 {delta:+g} kg ({first})" if delta else f"그래프 첫 측정 대비 변화 없음 ({first})"
+        change_caption = f"그래프 첫 측정 대비 {delta:+g}kg ({first})" if delta else f"그래프 첫 측정 대비 변화 없음 ({first})"
         if delta and day(points[0]["date"]) < report["start"] <= day(points[-1]["date"]):
-            observation = f'{first}–{last} 체중이 {display(abs(delta))} kg {"늘었어요" if delta > 0 else "줄었어요"}.'
+            observation = f'{first}–{last} 체중이 {display(abs(delta))}kg {"늘었어요" if delta > 0 else "줄었어요"}.'
     table = []
     related = []
     findings = {f["key"]: f for f in balance["findings"]}
@@ -101,8 +104,9 @@ def weight_view(card, balance, report):
     for series in balance.get("daily_context", []):
         daily = {day(p["date"]): p["value"] for p in series["points"] if start <= day(p["date"]) <= end}
         intake = series["unit"] == "g"
-        name = {"food_total_consumed_observed": "식사·간식 섭취", "meal_consumed_g_observed": "식사 섭취",
-                "treat_consumed_g_observed": "간식 섭취"}.get(series["key"], "활동 시간")
+        name = {"food_total_provided_observed": "총 급여량", "meal_provided_g_observed": "사료 급여량",
+                "treat_provided_g_observed": "간식 급여량", "food_total_consumed_observed": "총 섭취량", "meal_consumed_g_observed": "사료 섭취량",
+                "treat_consumed_g_observed": "간식 섭취량"}.get(series["key"], "총 활동 시간")
         row = cmp.get(series["key"])
         if row:
             table.append((name, pair_text(row)))
@@ -114,14 +118,14 @@ def weight_view(card, balance, report):
         peak = max(daily.values()) or 1
         width = min(6, 150 / span)
         bars = [{"x": round(px(date) + (-width if intake else 0), 2), "h": round(40*n/peak, 2),
-                 "y": round(148-40*n/peak, 2), "title": f'{stamp(date)} · {name} {display(n)} {series["unit"]}'}
+                 "y": round(148-40*n/peak, 2), "title": f'{stamp(date)} · {name} {display(n)}{series["unit"]}'}
                 for date, n in sorted(daily.items())]
         graph["tracks"].append({"key": "intake" if intake else "activity", "label": name, "width": width, "bars": bars})
     benchmarks = card.get("weight_benchmarks") or {}
     period = benchmarks.get("period")
     if period:
-        center = f"{period['median_text']} kg · {period['measurement_days']}일 측정" if period["measurement_days"] else "측정일 없음"
-        table.insert(0, ("내 기록 중앙값", center))
+        center = f"{measure(period['median_text'], 'kg', kind='weight').text} · {period['measurement_days']}일 측정" if period["measurement_days"] else "측정일 없음"
+        table.insert(0, ("체중 중앙값", center))
     bcs = benchmarks.get("bcs")
     if bcs:
         table.append(("체형 점수", f"{bcs['score']}/9 · {stamp(bcs['date'])} {bcs['assessor']}"))
@@ -146,7 +150,7 @@ def bar_group(title, members, unit, names=("이전", "최근")):
             if value is not None:
                 width = 100 * value / (maximum or 1)
                 parts.append({"index": index, "x": round(offset, 2), "width": round(width, 2),
-                              "title": f'{name} {display(value)} {unit}'})
+                              "title": f'{name} {display(value)}{unit}'})
                 offset += width
         periods.append({"label": caption, "parts": parts, "values": [r[side] for _, r in entries],
                         "numbers": " · ".join(display(r[side]) for _, r in entries)})
@@ -154,20 +158,22 @@ def bar_group(title, members, unit, names=("이전", "최근")):
             "unit": unit, "periods": periods}
 
 
-def balance_view(card, names=("이전", "최근")):
+def balance_view(card, names=("이전", "최근"), *, include_intake=False):
     cmp = comparisons(card)
     groups = []
-    for basis, title in (("consumed", "섭취량"), ("provided", "급여량")):
-        members = [(label, cmp.get(f"{module}_{basis}_g_observed")) for module, label in (("meal", "식사"), ("treat", "간식"))]
+    # The API retains consumption data. The overview panel only plots food offered.
+    measures = [("consumed", "섭취량")] if include_intake else []
+    measures.append(("provided", "급여량"))
+    for basis, title in measures:
+        members = [(label, cmp.get(f"{module}_{basis}_g_observed")) for module, label in FOOD_NAMES.items()]
         if any(row for _, row in members):
             groups.append(bar_group(title, members, "g", names))
-            break
     activity = cmp.get("activity_total")
     if activity or cmp.get("rest_time"):
-        groups.append(bar_group("시간", [("활동", activity), ("휴식", cmp.get("rest_time"))], "분", names))
+        groups.append(bar_group("시간", [("총 활동", activity), ("휴식", cmp.get("rest_time"))], "분", names))
     if not groups:
-        for row in cmp.values():
-            if row["recent"] is not None:
+        for key, row in cmp.items():
+            if (include_intake or "_consumed_" not in key) and row["recent"] is not None:
                 groups.append(bar_group(row["label"], [(row["label"], row)], row["unit"], names))
                 break
     if activity and activity["comparable"] and activity["before"] and activity["before"] > 0:
@@ -178,21 +184,58 @@ def balance_view(card, names=("이전", "최근")):
             "caption": card["chart"]["label"] + " · 기록일 평균" if card["has_data"] else "기록 없음"}
 
 
+_DAY = 1440
+
+
+def clock_density(minutes):
+    """Smooth local clock minutes on a circle. Tight schedules keep a narrow kernel."""
+    counts = Counter(minutes)
+    ordered = sorted(counts)
+    # Split only at quiet gaps. Midnight is adjacent to the preceding evening.
+    gaps = [(ordered[(i+1) % len(ordered)] - m) % _DAY for i, m in enumerate(ordered)]
+    cut = gaps.index(max(gaps)) + 1
+    sequence = ordered[cut:] + [m + _DAY for m in ordered[:cut]]
+    groups = []
+    for minute in sequence:
+        if not groups or minute - groups[-1][-1] > 90:
+            groups.append([])
+        groups[-1].append(minute)
+
+    curve = [0.0] * _DAY
+    for group in groups:
+        span = group[-1] - group[0]
+        # Sparse outliers get a soft trace. Repeated identical times collapse to a dot.
+        single = len(group) == 1 and counts[group[0] % _DAY] == 1
+        sigma = 26 if single and len(minutes) > 1 else min(42, max(7, span * .38))
+        radius = ceil(3 * sigma)
+        kernel = [exp(-.5 * (d / sigma) ** 2) for d in range(-radius, radius + 1)]
+        for minute in group:
+            weight = counts[minute % _DAY]
+            for i, value in enumerate(kernel, minute - radius):
+                curve[i % _DAY] += weight * value
+
+    peak = max(curve)
+    threshold = max(.30 * peak, 1.45 * sum(curve) / _DAY)
+    candidates = [m for m, v in enumerate(curve)
+                  if v >= threshold and v >= curve[m-1] and v > curve[(m+1) % _DAY]]
+    modes = []
+    for m in sorted(candidates, key=curve.__getitem__, reverse=True):
+        if curve[m] < 1.05 and len(minutes) > 1:
+            continue
+        if all(min(abs(m-p), _DAY-abs(m-p)) >= 100 for p in modes):
+            modes.append(m)
+    # One sample per five minutes is less than one SVG pixel. Peaks retain minute precision.
+    samples = [round(100 * v / peak) for v in curve[::5]]
+    return {"density": samples + samples[:1], "peaks": sorted(modes)}
+
+
 def pattern_view(card, start, end):
-    observed = defaultdict(Counter)
+    observed = defaultdict(list)
     for point in card["series"]:
         if start <= day(point["date"]) <= end:
-            observed[point["group"]][point["label"]] += 1
-    rows = []
-    for key, label in CLOCK_LABELS.items():
-        if key not in observed:
-            continue
-        dots = []
-        for clock, count in sorted(observed[key].items()):
-            hours, minutes = map(int, clock.split(":"))
-            dots.append({"x": round((hours*60 + minutes)/14.4, 2), "title": f"{clock} · {count}일"})
-        rows.append({"label": label, "dots": dots})
-    return rows
+            observed[point["group"]].append(int(point["value"]) % _DAY)
+    return [{"label": label, **clock_density(observed[key])}
+            for key, label in CLOCK_LABELS.items() if observed[key]]
 
 
 def condition_view(card, start, end):
@@ -247,9 +290,9 @@ def overview_fallback(integrated):
         if not card["coverage"]["observed_days"] or card["coverage"].get("stale"):
             continue
         changes = set(card.get("changes", ()))
-        if changes.difference({"unchanged", "insufficient", "observation"}):
+        if card["summary"] and changes.difference({"unchanged", "insufficient", "observation"}):
             return {"key": card["key"], "text": card["summary"]}
-        if stable is None and "unchanged" in changes and any(
+        if stable is None and card["summary"] and "unchanged" in changes and any(
             row["comparable"] for row in card["chart"]["comparisons"]
         ):
             stable = card
@@ -258,15 +301,15 @@ def overview_fallback(integrated):
     return {"text": "기록은 있지만 아직 변화를 비교하기 어려워요. 항목별 근거에서 측정일과 기록값을 확인해 보세요."}
 
 
-def overview_focus(report):
+def overview_focus(report, *, include_intake=False):
     cards = {c["key"]: c for c in report["integrated"]["cards"]}
     start, end = report["start"], report["end"]
     return {"cards": cards, "fallback": overview_fallback(report["integrated"]), "weight": weight_view(cards["weight"], cards["balance"], report),
-            "balance": balance_view(cards["balance"], (report.get("previous_name") or "이전", report.get("current_name") or "최근")), "pattern": pattern_view(cards["pattern"], start, end),
+            "balance": balance_view(cards["balance"], (report.get("previous_name") or "이전", report.get("current_name") or "최근"), include_intake=include_intake), "pattern": pattern_view(cards["pattern"], start, end),
             "condition": condition_view(cards["condition"], start, end), "care": care_view(cards["care"], start, end)}
 
 
-BALANCE_TITLES = {"섭취량": "하루 평균 먹은 양", "급여량": "하루 평균 준 양", "시간": "하루 평균 시간"}
+BALANCE_TITLES = {"섭취량": "기록일 평균 섭취량", "급여량": "기록일 평균 급여량", "시간": "기록일 평균 시간"}
 
 
 def pattern_rows(card):
@@ -307,5 +350,5 @@ def source_charts(view, report):
             'care':[[p['date'],p['kind']] for p in cards['care']['chart']['events']],
             'marker':event.get('date'),'window':event.get('window_days',0),
             'balance_meta':[{'title': BALANCE_TITLES.get(g['title'], g['title']), 'names': g['names']} for g in view['balance']['groups']],
-            'pattern_rows':pattern_rows(cards['pattern']),
+            'pattern_rows':pattern_rows(cards['pattern']), 'pattern_density':view['pattern'],
             'care_names':{p['kind']: EVENT_LABELS.get(p['kind'], p['kind']) for p in cards['care']['chart']['events']}}

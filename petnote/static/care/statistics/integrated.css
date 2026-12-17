@@ -456,11 +456,18 @@ body:has(.integrated-report) .demo-banner {padding-top:4px;padding-bottom:4px;fo
 .ev-table:has(tr>:nth-child(4)) :is(th,td):first-child {width:32%}
 .ev-table :is(th,td):nth-child(4) {width:28%}
 .ev-table :is(thead th,td):not(:first-child) {text-align:end}
-.ev-table :is(th,td):last-child {padding-inline-end:0}
+.ev-table :is(th,td):last-child {padding-inline-end:12px;text-align:right}
+.ev-table :is(th,td):first-child {padding-inline-start:12px}
 .ev-table thead th {font-size:13px;font-weight:500;color:var(--report-muted)}
 .ev-table tbody th {font-weight:500;color:var(--report-muted);white-space:normal}
 .ev-table td {font-weight:600}
 .ev-table td.ev-now {color:#1d7a49}
+.ev-totals {margin-block-start:12px}
+.ev-totals :is(th,td):first-child {width:34%}
+.ev-totals td {white-space:normal;word-break:keep-all}
+@media (max-width:400px) {
+  .ev-totals {font-size:12px}
+}
 .ev-table td.ev-change {font-weight:500;color:var(--report-muted);font-size:13px}
 .ev-context {container-type:inline-size;margin:12px 0 0;padding:9px 12px;background:#f4f6f4;border-radius:10px;font-size:14px}
 .ev-context-title {margin:0 0 4px;color:var(--report-muted)}
@@ -482,13 +489,15 @@ body:has(.integrated-report) .demo-banner {padding-top:4px;padding-bottom:4px;fo
 .ev-records,.ev-reference {margin-top:10px}
 .ev-records>summary,.ev-reference>summary {cursor:pointer;font-size:14px;color:var(--report-muted);padding:6px 0}
 .ev-records li a span {flex:1}
-.ev-records li a b {font-weight:600;font-variant-numeric:tabular-nums}
+.ev-records li a b {text-align:right;padding-inline-end:12px;font-weight:600;font-variant-numeric:tabular-nums}
 .ev-auto {margin-left:6px;font-size:11px;color:#9a6b2f;background:#f8efe2;border-radius:4px;padding:0 5px}
 .integrated-evidence-card .ev-reference {padding:0;border:0;display:block}
 .ev-reference>p,.ev-reference>a {font-size:13px;margin-top:4px;display:block}
 @media (max-width:700px) {
   .ev-big strong {font-size:20px}
   .ev-table :is(th,td):not(:last-child) {padding-inline-end:8px}
+  .ev-table :is(th,td):last-child {padding-inline-end:8px}
+  .ev-table :is(th,td):first-child {padding-inline-start:8px}
   .ev-table:has(tr>:nth-child(4)) :is(th,td):first-child {width:40%}
   .ev-table :is(th,td):nth-child(4) {width:23%}
 }
@@ -507,6 +516,15 @@ body:has(.integrated-report) .demo-banner {padding-top:4px;padding-bottom:4px;fo
   .ev-split:has(>.ev-grid) {grid-template-columns:minmax(300px,min(32%,420px)) minmax(0,1fr)}
 }
 .ev-main,.ev-grid,.ev-side {min-width:0}
+.k-pattern [data-source-chart="pattern"] {margin-block:auto}
+.ev-pattern-mobile {display:none}
+@media (max-width:700px) {
+  .ev-pattern-mobile:has(svg) {display:block;margin-block:12px 20px}
+  .ev-pattern-mobile svg {width:100%;height:auto;display:block}
+  .ev-pattern-mobile .grid {stroke:#e6e9ed}
+  .ev-pattern-mobile text {font-size:13px;font-weight:600;fill:#28372e}
+  .ev-pattern-mobile .tick {fill:#68756c;font-size:12px;font-weight:400}
+}
 .ev-grid {margin-top:6px;container:stats-date / inline-size}
 .ev-grid-title {margin:0 0 6px;font-size:13px;font-weight:600;color:var(--report-ink)}
 .ev-days {width:100%;border-collapse:collapse;table-layout:fixed;font-size:12px;font-variant-numeric:tabular-nums}
@@ -527,7 +545,12 @@ body:has(.integrated-report) .demo-banner {padding-top:4px;padding-bottom:4px;fo
 .ev-grid-key i.recent {background:#e7f3ec;border:1px solid #cfe5d8}
 .ev-grid-short {display:none}
 @media (min-width:701px) {
-  .ev-days {min-width:692px}
+  .integrated-dialog:has(.ev-grid) {width:min(780px,calc(100vw - 32px))}
+  .ev-days {min-width:min(692px,100%)}
+  @container stats-date (max-width:692px) {
+    .ev-days thead th:not(:first-child) {padding-inline:0;font-size:11px}
+    .ev-days td {padding-inline:0;font-size:10.5px}
+  }
   [data-analysis-detail="weight"] .ev-days td {padding-inline:0;font-size:11px}
   @container stats-date (max-width:760px) {
     .ev-days tbody th,.ev-days thead th:first-child {width:68px}
@@ -547,7 +570,9 @@ body:has(.integrated-report) .demo-banner {padding-top:4px;padding-bottom:4px;fo
   .ev-days td.weight-precise {padding-inline:0;font-size:clamp(8.9px,calc(3vw - .7px),11px)}
   .ev-days td.weight-precise-long {padding-inline:0;font-size:clamp(8.9px,calc(2.7vw - .9px),11px)}
   .ev-days tbody th {overflow-wrap:anywhere}
-  .ev-days thead th:not(:first-child) {font-size:11px;white-space:normal;text-overflow:clip}
+  .ev-days thead th:not(:first-child) {padding-inline:0;font-size:clamp(10px,3vw,11px);white-space:nowrap;text-overflow:clip}
+  [data-analysis-detail="pattern"] .ev-days td {padding-inline:0;font-size:clamp(9px,calc(3vw - .6px),11px);white-space:nowrap}
+  .ev-days tbody th {word-break:keep-all}
   .ev-grid-title {font-size:0}
   .ev-grid-title .ev-grid-short {display:inline;font-size:13px}
 }

@@ -127,7 +127,7 @@ def main():
             page.goto(BASE+path+'records/',wait_until='networkidle')
             expect(page.locator('[data-category-first]')).to_be_visible();expect(page.locator('.record-collection')).to_have_count(4)
             assert page.locator('.history-date').count()==0
-            page.locator('.record-kind-links a').filter(has_text='식사').first.click()
+            page.locator('.record-kind-links a').filter(has_text='사료 급여').first.click()
             assert parse_qs(urlparse(page.url).query)['module']==['meal']
             expect(page.locator('.category-history')).to_be_visible()
             page.locator('#record-query').fill('비교용');page.locator('.record-search button').first.click();page.wait_for_load_state('networkidle')
@@ -138,7 +138,7 @@ def main():
             page.locator('button[type="submit"]').filter(has_text='기록 저장').click();page.wait_for_load_state('networkidle')
             page.locator('[data-record-back]').click();page.wait_for_load_state('networkidle');assert page.url==back
             checkpoint('category-first-history-search-pagination-edit-return-keeps-context')
-            RESULT['tasks'].append({'task':'식사 기록 검색 후 수정하고 같은 목록으로 복귀','starting_structure':'분류별 기록 모음','category':'nutrition','module':'meal','context_preserved':['query','category','module','page'],'success':True})
+            RESULT['tasks'].append({'task':'사료 급여 기록 검색 후 수정하고 같은 목록으로 복귀','starting_structure':'분류별 기록 모음','category':'nutrition','module':'meal','context_preserved':['query','category','module','page'],'success':True})
             page.goto(BASE+path+'overview/',wait_until='networkidle')
             expect(page.locator('#overall-title')).to_contain_text('같은 시기')
             initial=page.locator('#main').inner_text()

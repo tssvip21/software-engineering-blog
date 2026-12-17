@@ -33,8 +33,6 @@ def assess(records, as_of, timezone_name="Asia/Seoul", threshold_scale=1.0):
                 day = row.occurred_at.astimezone(tz).date()
                 if row.module not in metric["modules"] or not result["baseline_start"] <= day <= as_of:
                     continue
-                if metric["family"] == "water" and row.payload.get("kind") != "measured":
-                    continue
                 (recent if day >= start else old).append(row)
             def shape(entries):
                 counts = Counter(r.occurred_at.astimezone(tz).date() for r in entries)

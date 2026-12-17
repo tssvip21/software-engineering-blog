@@ -72,7 +72,7 @@ def navigation(request, room_id):
 def modules(request,room_id):
     room,member=services.get_room(request,room_id);cards,records=board_data(member,enabled_only=True)
     enabled=[x for x in cards if x['enabled']]
-    sections=[{'key':key,'name':label,'rows':[x for x in enabled if x['category']==key]} for key,(label,_) in organization.CATEGORIES.items()]
+    sections=[{'key':key,'name':label,'rows':[x for x in enabled if x['category']==key]} for key,(label,_) in organization.MODULE_CATEGORIES.items()]
     allowed=set(services.visible_modules(member))
     history=[{'spec':MODULES[s.key]} for s in services.read_module_settings(room) if s.key in allowed and (not s.enabled or s.key in RETIRED_MODULES)]
     return render(request,'care/dashboard/modules.html',{'title':'기록 항목','active_tab':'modules','sections':sections,'enabled_modules':enabled,
@@ -98,7 +98,7 @@ def overview(request,room_id):
         except (ValueError, TypeError):
             return render(request,'care/components/error.html',{'title':'기간을 확인해 주세요','detail':'종료일은 오늘까지의 날짜를 연-월-일 형식으로 입력해 주세요.'},status=400)
     json_output = request.GET.get('format') == 'json'
-    report=module_reports.build_report(member,request.GET.get('days',7),end=end,integrated_only=json_output,include_schedule=False)
+    report=module_reports.build_report(member,request.GET.get('days',7),end=end,integrated_only=json_output,include_schedule=False,screen=not json_output)
     if json_output:
         return JsonResponse({'integrated':report['integrated'],'period':{'start':report['start'],'end':report['end']},
                              'revision':report['integrated']['coverage']['room_revision']})
@@ -118,7 +118,7 @@ def module_page(request,room_id,module):
     room,member=services.get_room(request,room_id);services.require_module(member,module)
     cards,records=board_data(member,module=module);canonical=schedule.logical_module(module)
     card=next((c for c in cards if c['spec'].key==canonical),None)
-    report=module_reports.build_report(member,request.GET.get('days',7),end=services.local_date(room),module=canonical,card_only=True)
+    report=module_reports.build_report(member,request.GET.get('days',7),end=services.local_date(room),module=canonical,card_only=True,screen=True)
     current=next((c for c in report['module_cards'] if c['key']==canonical),None)
     from django.core.paginator import Paginator
     query=Activity.objects.filter(room=room,module__in=[k for k in services.visible_modules(member) if schedule.logical_module(k)==canonical]).select_related('author','performer').order_by('-occurred_at','-created_at','-id')
@@ -144,13 +144,13 @@ def statistics(request,room_id,module):
     initial={'start':choices[0].start,'end':end}
     submitted={'start':request.GET.get('start'),'end':request.GET.get('end')} if 'start' in request.GET or 'end' in request.GET else None
     form=StatsFilterForm(submitted,initial=initial);chosen=initial if submitted is None else form.cleaned_data if form.is_valid() else {}
-    stats=get_statistics(room,module,chosen['start'],chosen['end'],member=member) if chosen else None
+    stats=get_statistics(room,module,chosen['start'],chosen['end'],member=member,screen=True) if chosen else None
     candidates = [calendar_periods.period(n, chosen['end'], today_date) for n, _ in calendar_periods.CHOICES] if chosen and chosen['end'] <= today_date else []
     matching = [p.mode for p in candidates if chosen['start'] == p.start and chosen['end'] == p.end]
     asked = {"7": 7, "30": 30, "90": 90}.get(request.GET.get('mode'))
     # Historical links retain their chosen calendar range and comparison mode.
     mode = asked if asked in matching else (matching[0] if matching else None)
-    report=module_reports.build_report(member,mode,end=chosen.get('end'),module=module,card_only=True) if mode else None
+    report=module_reports.build_report(member,mode,end=chosen.get('end'),module=module,card_only=True,screen=True) if mode else None
     card=next((c for c in report['module_cards'] if c['key']==schedule.logical_module(module)),None) if report else None
     custom_weight = None
     if chosen and module == 'weight' and report is None:

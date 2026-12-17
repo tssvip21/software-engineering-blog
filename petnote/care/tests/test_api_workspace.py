@@ -134,7 +134,8 @@ class WorkspaceApiTests(CareCase):
             self.assertEqual(guest.get(url(name, *args)).status_code, 403)
 
     def test_dashboard_returns_typed_values_presets_actions_and_matching_schedule(self):
-        self.make("water", kind="measured", amount="240", unit="ml")
+        self.make("water", kind="replace")
+        self.make("drink", amount="240", unit="ml")
         self.make("training", skill="기다리기", attempts="4", successes="3", minutes="10")
         RecordPreset.objects.create(room=self.room, module="water", title="아침 물", is_default=True)
         self.routine(("water",))
@@ -142,7 +143,8 @@ class WorkspaceApiTests(CareCase):
         initial = self.client.get(route).json()["data"]
         water = next(t for t in initial["modules"] if t["module"] == "water")
         self.assertTrue(water["value"]["display_value"])
-        self.assertEqual(water["value"]["numeric_value"], 240)
+        drink = next(t for t in initial["modules"] if t["module"] == "drink")
+        self.assertEqual(drink["value"]["numeric_value"], 240)
         training = self.client.get(url("module-board-detail", self.room.pk, "training")).json()["data"]["modules"][0]
         ratio = next(item for item in training["secondary"] if item["ratio"])
         self.assertEqual(ratio["ratio"], {"numerator": 3, "denominator": 4})

@@ -21,7 +21,7 @@ from care.services import records as record_service
 from care.services.record_actions import hash_request
 from care.services.record_visibility import prepare_routine_versions, shared_record_text
 from care.services.record_browsing import category_counts, category_previews, search_records
-from care.services.organization import CATEGORIES
+from care.services.organization import CATEGORY_SCOPES
 
 from . import record_schema
 from .common import ApiProblem, form_data, invalid_form, ok, room_endpoint
@@ -120,9 +120,9 @@ def filtered_records(request, member, *, navigation=False):
     selected = modules or permitted
     category = params.get('category')
     if category:
-        if category not in CATEGORIES:
+        if category not in CATEGORY_SCOPES:
             raise ApiProblem(400, 'invalid_query', '기록 분류를 확인해 주세요.')
-        selected = selected.intersection(CATEGORIES[category][1])
+        selected = selected.intersection(CATEGORY_SCOPES[category][1])
     allowed = permitted if navigation else selected
     query = Activity.objects.filter(room_id=member.room_id, module__in=allowed)
     state = params.get('status')
@@ -210,7 +210,7 @@ def list_data(request, member):
 def categories(request, member):
     base, selected, hidden, _ = filtered_records(request, member, navigation=True)
     permitted = set(services.visible_modules(member))
-    groups = category_counts(base, permitted)
+    groups = category_counts(base, permitted, category=request.GET.get('category'))
     matches = base.filter(module__in=selected) if selected != permitted else base
     for group in groups:
         group['match_count'] = sum(item['count'] for item in group['modules'] if item['key'] in selected)

@@ -54,7 +54,7 @@ class IntegratedStatisticsTests(CareCase):
     def test_contract_has_five_cards_and_only_serializable_evidenced_points(self):
         a = self.record("weight", END, weight="8.1", unit="kg")
         result = self.result()
-        self.assertEqual([c["title"] for c in result["cards"]], ["체중 변화", "식사·활동", "생활 패턴", "몸 상태", "병원·관리 이력"])
+        self.assertEqual([c["title"] for c in result["cards"]], ["체중 변화", "급여·활동", "생활 패턴", "몸 상태", "병원·관리 이력"])
         json.dumps(result, ensure_ascii=False)
         p = result["cards"][0]["series"][0]
         self.assertEqual((p["value"], p["unit"], p["ids"]), (8.1, "kg", [str(a.pk)]))
@@ -213,7 +213,7 @@ class IntegratedStatisticsTests(CareCase):
             self.record("meal", END-timedelta(days=i), hour=8, quantity=100, unit="g")
         card = self.card("pattern")
         self.assertEqual(card["coverage"]["meal_interval_days"], 0)
-        self.assertEqual(next(b for b in card["breakdown"] if b["label"] == "식사 간격")["value"], "보류")
+        self.assertEqual(next(b for b in card["breakdown"] if b["label"] == "사료 급여 간격")["value"], "보류")
         self.assertTrue(card["series"])
 
     def test_midnight_circular_time_is_small_shift_not_noon(self):
@@ -314,7 +314,7 @@ class IntegratedStatisticsTests(CareCase):
                              nutrition={"kcal": "160", "basis": "consumed"})
         stats = get_statistics(self.room, "meal", END, END, member=self.owner)
         self.assertEqual(stats["count"], 1)
-        self.assertEqual(stats["_primary_value"], 160)
+        self.assertEqual((stats["_primary_value"], stats["primary_unit"]), (50, "g"))
         self.assertEqual(stats["automatic_count"], 1)
         self.assertEqual(sum(p.get("_raw_value", 0) for c in stats["charts"] for p in c["points"]), 160)
 
@@ -346,28 +346,84 @@ class IntegratedStatisticsTests(CareCase):
         self.assertEqual({f["value"] for f in facts}, {"2", "50"})
         self.assertTrue(all("간식" in f["label"] for f in facts))
 
-    def test_play_interest_is_response_not_explicit_abnormal_body_observation(self):
+    def test_play_sessions_and_minutes_belong_to_activity_only(self):
         for day in OLD_DAYS:
             self.record("play", day, kind="ball", minutes=10, reaction="engaged")
         for day in NEW_DAYS:
             self.record("play", day, kind="ball", minutes=10, reaction="little")
         card = self.card("condition")
-        self.assertEqual(card["value"], "반응 변화")
+        self.assertFalse(card["evidence_ids"])
+        activity = self.card("balance")
+        self.assertEqual(len(activity["evidence_ids"]), 8)
+        for period in activity["activity_totals"].values():
+            self.assertEqual((period["play_count"], period["play_minutes"]), (4, 40))
         self.assertEqual(card["coverage"]["observed_days"], 0)
         self.assertFalse(card["series"])
-        self.assertIn("response", card["changes"])
+        self.assertNotIn("response", card["changes"])
         self.assertNotIn("review_observation", [a["key"] for a in self.result()["advice"]])
 
-    def test_training_same_skill_ratio_uses_sum_of_attempts(self):
+    def test_training_counts_across_skills_without_duration(self):
         for day in (date(2026, 11, 6), date(2026, 11, 7)):
             self.record("training", day, skill="기다려", attempts=10, successes=5)
         self.record("training", date(2026, 11, 16), skill="기다려", attempts=1, successes=1)
         self.record("training", date(2026, 11, 17), skill="기다려", attempts=9, successes=1)
         self.record("training", date(2026, 11, 17), hour=18, skill="새 과제", attempts=10, successes=10)
-        pairs = {p["key"]: p for p in self.card("condition")["chart"]["comparisons"]}
-        self.assertEqual(pairs["training:기다려"]["before"], 50)
-        self.assertEqual(pairs["training:기다려"]["recent"], 20)
-        self.assertFalse(pairs["training:새 과제"]["comparable"])
+        self.assertFalse(self.card("condition")["evidence_ids"])
+        activity = self.card("balance")
+        self.assertEqual(len(activity["evidence_ids"]), 5)
+        before, recent = (activity["activity_totals"][k] for k in ("before", "recent"))
+        self.assertEqual((before["attempts"], before["successes"]), (20, 10))
+        self.assertEqual((recent["attempts"], recent["successes"]), (20, 12))
+
+    def test_missing_duration_preserves_measured_minutes_and_sources(self):
+        from care.reporting.daily_grid import recent_days
+        for module in ("play", "walk"):
+            self.record(module, END, hour=9, minutes=15)
+            self.record(module, END, hour=11, minutes=None)
+        balance = self.card("balance")
+        self.assertEqual(len(balance["evidence_ids"]), 4)
+        self.assertEqual(balance["activity_totals"]["recent"]["play_minutes"], 15)
+        self.assertEqual(balance["activity_totals"]["recent"]["play_count"], 2)
+        self.assertEqual(recent_days(self.owner, END)["rows"]["activity_min"]["values"][END], "15")
+        self.assertFalse(next(f for f in balance["findings"] if f["key"] == "activity_total")["comparable"])
+
+    def test_pattern_density_uses_only_completed_events_in_period(self):
+        from care.reporting.overview_charts import pattern_view
+        for hour in (0, 7, 7, 9, 23):
+            self.record("meal", END, hour=hour, minute=59, quantity=20, unit="g")
+        self.record("meal", OLD_DAYS[0], hour=7, quantity=10, unit="g")
+        self.record("meal", END, hour=10, status="planned")
+        rows = pattern_view(self.card("pattern"), END, END)
+        from care.reporting.overview_charts import clock_density
+        self.assertEqual(rows, [{"label":"사료 급여", **clock_density([59, 479, 479, 599, 1439])}])
+
+    def test_clock_density_three_meals_midnight_and_irregular_activity(self):
+        from care.reporting.overview_charts import clock_density
+        meals = [457, 739, 1132]
+        fixed = clock_density(meals * 7)
+        spread = clock_density([m+d for m in meals for d in (-40,-25,-15,0,15,25,40)])
+        self.assertEqual(fixed["peaks"], meals)
+        self.assertEqual(spread["peaks"], meals)
+        self.assertGreater(sum(spread["density"]), sum(fixed["density"]))
+        midnight = clock_density([1435, 5, 0])
+        self.assertEqual(midnight["peaks"], [0])
+        self.assertEqual(midnight["density"][0], midnight["density"][-1])
+        self.assertEqual(clock_density([419])["peaks"], [419])
+        self.assertEqual(clock_density(list(range(0,1440,30)))["peaks"], [])
+
+    def test_same_minute_repeats_and_zero_success(self):
+        from care.reporting.daily_grid import recent_days
+        for module in ("meal", "treat", "play", "training", "sleep", "walk"):
+            for _ in range(2):
+                self.record(module, END, minutes=10, attempts=5, successes=0, unit="g", quantity=12)
+        self.record("training", END, minutes=10)
+        rows = recent_days(self.owner, END)["rows"]
+        for module in ("meal", "treat", "play", "training", "sleep", "walk"):
+            self.assertEqual(rows["count_" + module]["values"][END], "3회" if module == "training" else "2회")
+        self.assertEqual(len(self.card("pattern")["evidence_ids"]), 13)
+        totals = self.card("balance")["activity_totals"]["recent"]
+        self.assertEqual((totals["play_count"], totals["play_minutes"]), (2, 10))
+        self.assertEqual((totals["attempts"], totals["successes"]), (10, 0))
 
     def test_environment_locations_units_and_ph_latest_stay_separate(self):
         self.record("environment", date(2026, 11, 6), metric="temperature", location="케이지", value=68, unit="F")
@@ -413,7 +469,7 @@ class IntegratedStatisticsTests(CareCase):
         self.record("walk", END, hour=8, minute=50, minutes=30)
         self.record("training", END, hour=9, minutes=30, skill="기다려")
         self.record("play", END, hour=9, minute=50, minutes=30, reaction="unknown")
-        row = next(b for b in self.card("weight")["breakdown"] if "지난 측정 이후 활동 시간" in b["label"])
+        row = next(b for b in self.card("weight")["breakdown"] if "지난 측정 이후 총 활동 시간" in b["label"])
         self.assertEqual(row["value"], "40")
 
     def test_pattern_variability_can_change_with_same_representative_time(self):
@@ -430,7 +486,7 @@ class IntegratedStatisticsTests(CareCase):
             self.record("meal", day, hour=second, quantity=50, unit="g")
         card = self.card("pattern")
         self.assertEqual(card["value"], "08:00")
-        self.assertEqual(card["change"], "식사 간격 변화")
+        self.assertEqual(card["change"], "사료 급여 간격 변화")
         gap = next(c for c in card["chart"]["comparisons"] if c["key"] == "meal_gaps")
         self.assertEqual((gap["before"], gap["recent"]), (240, 600))
 

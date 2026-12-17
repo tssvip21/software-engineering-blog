@@ -27,7 +27,7 @@ from care.services.records import replay_change_notice
 CORE_FIELDS = {
     "meal": ("product", "food_name", "quantity", "unit"),
     "treat": ("product", "food_name", "quantity", "unit"),
-    "water": ("kind", "amount", "unit"), "toilet": ("kind", "condition"),
+    "water": ("kind", "amount", "unit"), "drink": ("amount", "unit"), "toilet": ("kind", "condition"),
     "walk": (), "play": ("kind", "minutes"), "training": ("skill", "minutes"),
     "weight": ("weight", "unit"), "hygiene": ("task",), "grooming": ("task",),
     "cleaning": ("target",), "medication": ("medicine", "dose", "unit", "result", "status"),

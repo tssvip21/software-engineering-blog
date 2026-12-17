@@ -134,35 +134,26 @@ def today_tiles(member, cards, records, day=None):
         if stats['has_data']:
             tile.update(value=stats['primary'],_raw_value=stats.get('_primary_value',stats['primary']),unit='건' if stats['primary_unit']=='회' and key not in ('medication',) else stats['primary_unit'],caption='오늘 · '+stats['primary_label'],empty=False)
         if key == 'weight' and stats.get('measurement_date'):
-            measured=stats['measurement_date'];tile['caption']='오늘 마지막 측정' if measured==day else measured.strftime('%m.%d 마지막 측정')
-        if key in ('meal','treat') and rows:
-            basis=stats.get('nutrition_basis')
-            if basis=='mixed':
-                tile.update(value='기준별 표시',_raw_value='기준별 표시',unit='',caption='먹은 양과 준 양 열량은 따로 보여요')
-                for metric in stats['metrics']:
-                    if metric['label'] in ('섭취량 기준 열량','급여량 기준 예상 열량') and metric['value']!='미기록':
-                        tile['secondary'].append({'label':'섭취량' if metric['label'].startswith('섭취량') else '급여량 예상','value':metric['value'],'_raw_value':metric.get('_raw_value',metric['value']),'unit':metric['unit']})
-            missing=sum(a.nutrition.get('kcal') is None for a in rows)
-            if missing and basis and basis!='mixed':tile['caption']+=f' · 열량 모름 {missing}건'
-        elif key in ('walk','play','training'):
+            measured=stats['measurement_date'];tile['caption']='오늘 최근 체중' if measured==day else measured.strftime('%m.%d 마지막 측정')
+        if key in ('walk','play','training'):
             missing=sum(a.payload.get('minutes') is None for a in rows)
             if rows and stats['primary_unit']!='분':tile.update(value=str(len(rows)),_raw_value=len(rows),unit='건',caption='오늘 활동 기록 · 시간 없음',empty=False)
             elif missing:tile['caption']+=f' · 시간 없음 {missing}건'
             if key=='walk':
                 measured=[a for a in rows if a.payload.get('distance') is not None and a.payload.get('distance_unit') in ('m','km')]
                 value=sum((decimal(a.payload['distance'])/(1000 if a.payload['distance_unit']=='m' else 1) for a in measured),decimal(0)) if measured else None
-                tile['secondary'].append({'label':'걸은 거리' if len(measured)==len(rows) else '입력한 거리만','value':compact(value) if value is not None else '—','_raw_value':value,'unit':'km','note':f'거리 없음 {len(rows)-len(measured)}건' if rows and len(measured)!=len(rows) else '거리 없음' if not measured else ''})
+                tile['secondary'].append({'label':'산책 거리' if len(measured)==len(rows) else '산책 거리(입력분)','value':compact(value) if value is not None else '—','_raw_value':value,'unit':'km','note':f'거리 없음 {len(rows)-len(measured)}건' if rows and len(measured)!=len(rows) else '거리 없음' if not measured else ''})
             elif key=='training' and rows:
                 tracked=[a for a in rows if a.payload.get('attempts') is not None and a.payload.get('successes') is not None]
                 skills={a.payload.get('skill','') for a in tracked}
-                if len(skills)==1:
+                if tracked:
                     attempted=sum(decimal(a.payload['attempts']) for a in tracked);success=sum(decimal(a.payload['successes']) for a in tracked)
-                    tile['secondary'].append({'label':next(iter(skills))+' · 성공/시도','value':compact(success)+'/'+compact(attempted),
+                    tile['secondary'].append({'label':(next(iter(skills))+' · ' if len(skills)==1 else '')+'시도/성공','value':compact(attempted)+'/'+compact(success),
                                               'unit':'회', 'ratio':{'numerator':success, 'denominator':attempted}})
         elif key=='water' and rows and stats['primary_unit']!='ml':
             tile['caption']='오늘 물 교체·보충'
         elif key=='medication' and rows:
-            skipped=sum(a.payload.get('result')=='skipped' for a in rows);tile['caption']=f'오늘 투약 · 못 한 기록 {skipped}건'
+            skipped=sum(a.payload.get('result')=='skipped' for a in rows);tile['caption']=f'오늘 투약 · 미투약 {skipped}건'
         elif key=='observation' and rows:
             different=sum(a.payload.get('condition')=='different' for a in rows);tile['caption']=f'오늘 관찰 · 평소와 다름 {different}건'
         elif key=='environment' and rows:
@@ -232,7 +223,7 @@ def board_data(member, *, module=None, enabled_only=False, pinned_only=False):
     settings_rows = [
         {
             'spec': MODULES[setting.key], 'enabled': setting.enabled, 'pinned': setting.pinned,
-            'category': organization.CATEGORY_OF[setting.key],
+            'category': organization.MODULE_CATEGORY_OF[setting.key],
         }
         for setting in all_settings
         if setting.key in allowed and setting.key in SELECTABLE_MODULES
@@ -328,6 +319,9 @@ def today_context(member):
     overdue = [notice for notice in agenda['notices'] if notice['stage'] == 'overdue']
     upcoming = [notice for notice in agenda['notices'] if notice['stage'] != 'overdue' and notice['resource_type'] != 'routine']
     latest = next((record for record in records if record.status == 'done'), None)
+    # The day bar covers all visible entries today. Only the feed is capped at six.
+    day_records = [record for record in records
+                   if record.status in ('done', 'active') and timezone.localdate(record.occurred_at) == day]
     return {
         **agenda,
         'overdue_notices': overdue, 'upcoming_notices': upcoming,
@@ -336,7 +330,8 @@ def today_context(member):
         'title': room.name + '의 오늘', 'active_tab': 'today', 'day': day,
         'cards': chosen, 'ongoing': ongoing, 'live_page': True,
         'recent': record_cards(records[:6], member),
-        'today_count': sum(record.status == 'done' and timezone.localdate(record.occurred_at) == day for record in records),
+        'day_records': day_records,
+        'today_count': sum(record.status == 'done' for record in day_records),
         'routine_total': total, 'routine_done': done,
         'routine_progress': round(done / total * 100, 2) if total else 0,
     }

@@ -245,7 +245,7 @@ class RecordForm(forms.Form):
                 initial["product"] = instance.payload["product_id"]
         else:
             initial.setdefault("performer", member.pk)
-            defaults = {"unit": "kg" if module == "weight" else "g" if module in ("meal", "treat") else "ml" if module == "water" else "C" if module == "environment" else "piece" if module == "inventory" else "mg", "distance_unit": "km", "currency": "KRW", "condition": "unknown", "reaction": "unknown", "result": "given"}
+            defaults = {"unit": "kg" if module == "weight" else "g" if module in ("meal", "treat") else "ml" if module in ("water", "drink") else "C" if module == "environment" else "piece" if module == "inventory" else "mg", "distance_unit": "km", "currency": "KRW", "condition": "unknown", "reaction": "unknown", "result": "given"}
             for k, v in defaults.items():
                 initial.setdefault(k, v)
         super().__init__(*args, **kwargs)
@@ -315,7 +315,6 @@ class RecordForm(forms.Form):
                 self.fields["minutes"].required = False
                 self.fields["minutes"].label = "직접 확인한 시간 (분, 선택)"
                 self.fields["minutes"].help_text = "알림만 확인했다면 비워 두세요."
-                self.initial.setdefault("kind", "rest")
                 self.fields["routine_title"] = forms.CharField(label="알림 이름 (선택)", max_length=100, required=False)
             elif module == "observation":
                 self.fields["detail"].required = False
@@ -332,11 +331,15 @@ class RecordForm(forms.Form):
                 self.fields["ended_at"].widget = forms.HiddenInput()
         if module == "medication":
             planned = (self.data.get("status") if self.is_bound else initial.get("status")) == "planned"
-            outcomes = [("given", "투약 예정" if planned else "투약함"), ("skipped", "투약하지 못함")]
+            outcomes = [("given", "투약 예정" if planned else "투약 완료"), ("skipped", "미투약")]
             if instance is None:
                 self.initial["result"] = ""
                 outcomes.insert(0, ("", "투약 여부 선택"))
             self.fields["result"].choices = outcomes
+        if module == "sleep":
+            self.initial.setdefault("kind", "rest")
+            self.fields["kind"].widget = forms.HiddenInput()
+            self.fields["kind"].required = False
         if module == "reproduction":
             self.fields["kind"].initial = "growth"
             if not instance or instance.payload.get("kind") != "egg":
@@ -380,6 +383,8 @@ class RecordForm(forms.Form):
 
     def clean(self):
         data = super().clean()
+        if self.spec.key == "sleep" and not data.get("kind"):
+            data["kind"] = self.initial.get("kind") or "rest"
         if data.get("input_timezone") and data["input_timezone"] != self.room.timezone:
             raise ValidationError(self.timezone_conflict)
         status = data.get("status")
@@ -388,7 +393,7 @@ class RecordForm(forms.Form):
             occurred = (occurred.astimezone(utc_timezone.utc) - timedelta(minutes=float(data["minutes"]))).astimezone(occurred.tzinfo)
             data["occurred_at"] = occurred
             if occurred.astimezone(ZoneInfo(self.room.timezone)).year < 1970:
-                self.add_error("minutes", "수면·휴식 시작이 1970년 이전이에요. 기록 시각과 시간을 확인해 주세요.")
+                self.add_error("minutes", "휴식 시작이 1970년 이전이에요. 기록 시각과 시간을 확인해 주세요.")
         ended = data.get("ended_at")
         now = timezone.now()
         if occurred:
@@ -438,17 +443,13 @@ class RecordForm(forms.Form):
                 if status != "done":
                     self.add_error("status", "관찰 기록은 완료 상태로 남겨 주세요. 이전 진행 기록은 기존 상세에서 종료할 수 있어요.")
                 data["ended_at"] = None
-        if key == "water" and data.get("kind") == "measured" and data.get("amount") is None:
-            self.add_error("amount", "마신 물의 양을 입력해 주세요.")
-        if key == 'water' and data.get('kind') == 'measured' and 'confirm_performed' in self.fields and not data.get('confirm_performed'):
-            self.add_error('confirm_performed', '마신 물의 양을 남기려면 직접 확인 체크와 시각도 함께 입력해 주세요.')
         if key == "sleep" and occurred and data.get("minutes"):
             if occurred.astimezone(utc_timezone.utc) + timedelta(minutes=float(data["minutes"])) > now + timedelta(minutes=1):
-                self.add_error("minutes", "입력한 대로면 아직 끝나지 않은 수면·휴식이에요. 시작 시각과 시간을 확인해 주세요.")
+                self.add_error("minutes", "입력한 대로면 아직 끝나지 않은 휴식이에요. 시작 시각과 시간을 확인해 주세요.")
         if key == "training":
             attempts, successes = data.get("attempts"), data.get("successes")
             if (attempts is None) != (successes is None):
-                self.add_error("attempts", "성공률을 기록하려면 시도·성공 횟수를 함께 입력해 주세요.")
+                self.add_error("attempts", "시도 횟수와 성공 횟수를 함께 입력해 주세요.")
             if attempts is not None and successes is not None and successes > attempts:
                 self.add_error("successes", "성공 횟수는 시도 횟수를 넘을 수 없어요.")
             for k in ("attempts", "successes"):

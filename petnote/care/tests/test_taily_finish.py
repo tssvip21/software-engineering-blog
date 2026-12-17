@@ -37,7 +37,7 @@ class OverviewDisclosureTests(TailyCase):
             self.assertEqual(self.client.get(item["url"]).status_code, 200)
         cards = response.context["report"]["integrated"]["cards"]
         self.assertEqual([card["key"] for card in cards], ["weight", "balance", "pattern", "condition", "care"])
-        for title in ("체중 변화", "식사·활동", "생활 패턴", "몸 상태", "병원·관리 이력"):
+        for title in ("체중 변화", "급여·활동", "생활 패턴", "몸 상태", "병원·관리 이력"):
             self.assertContains(response, title)
         self.assertContains(response, "항목별 상세")
         self.assertContains(response, "항목별 상세 근거")

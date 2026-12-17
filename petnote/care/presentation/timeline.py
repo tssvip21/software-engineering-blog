@@ -54,7 +54,7 @@ def day_entries(member, day, person=None):
     if person is not None:
         query = query.filter(Q(author=person) | Q(performer=person))
     items = []
-    for activity in record_cards(query.order_by("occurred_at", "created_at", "id"), member):
+    for activity in record_cards(query.order_by("-occurred_at", "-created_at", "-id"), member):
         who = activity.performer or activity.author
         items.append({
             "kind": "record", "record_id": activity.pk, "module_key": activity.module,
@@ -64,34 +64,37 @@ def day_entries(member, day, person=None):
             "active": activity.status == "active",
         })
     open_routines = 0
+    todos = []
     if person is None:
         for row in schedule.opportunities(member, day, day, now=now):
             if row["done"] or row["paused"] or row["active"]:
                 continue
             open_routines += not row["skipped"]
-            items.append({
+            todos.append({
                 "kind": "todo", "at": row["at"].astimezone(tz), "title": row["name"], "module": row["spec"].name,
                 "row": row, "module_key": row["module"], "skipped": row["skipped"], "late": row["due"] and not row["skipped"] and not row["automatic"],
             })
-    items.sort(key=lambda item: (item["at"].timestamp(), item["kind"] == "todo"))
+    # Recent work comes first. Outstanding routines keep their schedule order.
+    items.extend(sorted(todos, key=lambda item: item["at"].timestamp()))
 
     groups = []
     for item in items:
         label = item["at"].strftime("%H:%M")
-        if groups and groups[-1]["label"] == label and groups[-1]["at"].utcoffset() == item["at"].utcoffset():
+        if (groups and groups[-1]["items"][0]["kind"] == item["kind"]
+                and groups[-1]["label"] == label and groups[-1]["at"].utcoffset() == item["at"].utcoffset()):
             groups[-1]["items"].append(item)
         else:
             groups.append({"label": label, "at": item["at"], "items": [item]})
     now_local = now.astimezone(tz)
-    now_index = None
-    if day == today:
-        now_index = next((i for i, g in enumerate(groups) if g["at"].timestamp() > now_local.timestamp()), len(groups))
-    for index, group in enumerate(groups):
-        group["future"] = now_index is not None and index >= now_index
-        group["now_before"] = index == now_index
+    for group in groups:
+        group["future"] = day == today and group["at"].timestamp() > now_local.timestamp()
+        group["now_before"] = False
+    first_future = next((g for g in groups if g["future"] and g["items"][0]["kind"] == "todo"), None)
+    if first_future:
+        first_future["now_before"] = True
 
     return {"groups": groups, "record_count": sum(item["kind"] == "record" for item in items),
-            "open_routines": open_routines, "show_now_at_end": day == today and now_index == len(groups),
+            "open_routines": open_routines, "show_now_at_end": day == today and bool(todos) and first_future is None,
             "now_text": now_local.strftime("%H:%M")}
 
 

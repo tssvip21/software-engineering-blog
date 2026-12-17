@@ -9,7 +9,7 @@ from django.utils import timezone
 from care.models import Activity
 from care.modules import MODULES
 from care.record_fields import JSONTextValue
-from care.services.organization import CATEGORIES
+from care.services.organization import CATEGORIES, MODULE_CATEGORIES
 from care.services.record_visibility import SHARED_TITLE, prepare_routine_versions, shared_record_text
 
 
@@ -56,13 +56,14 @@ def search_records(member, query, term, modules):
     return candidates.exclude(pk__in=hidden) if hidden else candidates
 
 
-def category_counts(query, allowed):
+def category_counts(query, allowed, *, category=None):
+    categories = MODULE_CATEGORIES if category in MODULE_CATEGORIES else CATEGORIES
     counts = dict(query.order_by().values_list('module').annotate(n=Count('id')))
     return [
         {'key': key, 'label': label, 'count': sum(counts.get(module, 0) for module in modules if module in allowed),
          'modules': [{'key': module, 'label': MODULES[module].name, 'count': counts.get(module, 0)}
                      for module in modules if module in allowed]}
-        for key, (label, modules) in CATEGORIES.items()
+        for key, (label, modules) in categories.items()
     ]
 
 

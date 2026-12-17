@@ -1,11 +1,14 @@
 (() => {
   'use strict';
   let activeTrigger = null;
+  let currentDialog = null;
   const initialize = () => {
     const report = document.querySelector('[data-integrated-report]');
     if (!report || report.dataset.integratedBound) return;
     report.dataset.integratedBound = 'true';
+    const previous = currentDialog?.open && !currentDialog.isConnected ? currentDialog : null;
     const dialog = document.getElementById('integrated-dialog');
+    currentDialog = dialog;
     const body = dialog?.querySelector('[data-integrated-dialog-body]');
     report.addEventListener('click', event => {
       const trigger = event.target.closest('[data-analysis-open]');
@@ -50,6 +53,20 @@
       const button = report.querySelector('[data-modules-toggle]');
       if (button) button.textContent = [...report.querySelectorAll('[data-module-detail]')].some(item => !item.open) ? '모두 펼치기' : '모두 접기';
     }, true);
+    if (previous && activeTrigger && dialog) {
+      const key = activeTrigger.dataset.analysisOpen;
+      const trigger = report.querySelector('[data-analysis-open="' + CSS.escape(key) + '"]');
+      if (trigger) {
+        trigger.click();
+        for (const old of previous.querySelectorAll('details[open]')) {
+          const selector = [...old.classList].map(name => '.' + CSS.escape(name)).join('');
+          const next = selector && body.querySelector('details' + selector);
+          if (next) next.open = true;
+        }
+        body.scrollTop = previous.querySelector('[data-integrated-dialog-body]').scrollTop;
+        dialog.scrollTop = previous.scrollTop;
+      }
+    }
     if (location.hash.startsWith('#analysis-')) {
       const section = report.querySelector('#integrated-evidence');
       if (section) section.open = true;
@@ -57,6 +74,7 @@
   };
   initialize();
   document.addEventListener('DOMContentLoaded', initialize, {once:true});
+  document.addEventListener('taily:refresh', initialize);
   document.addEventListener('petnote:navigated', initialize);
   document.addEventListener('pn:navigated', initialize);
 })();

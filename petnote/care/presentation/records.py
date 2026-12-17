@@ -89,7 +89,7 @@ def day_groups(items, matching, room):
     from datetime import datetime, time, timedelta
     from zoneinfo import ZoneInfo
 
-    from care.modules import stat_text
+    from care.reporting.display_values import display_kind, measure
     from care.reporting.module_reports import mass_amount, weight_kg
     from care.reporting.observations import measured_water_ml
 
@@ -114,7 +114,7 @@ def day_groups(items, matching, room):
         amount, unit = None, ""
         if row.module in ("meal", "treat"):
             amount, unit = mass_amount(row), "g"
-        elif row.module == "water":
+        elif row.module == "drink":
             amount, unit = measured_water_ml(row), "ml"
         elif row.module in ("walk", "play", "training"):
             amount, unit = row.payload.get("minutes"), "분"
@@ -136,11 +136,11 @@ def day_groups(items, matching, room):
         for module, entry in (totals.get(day) or {}).items():
             name = MODULES[module].name if module in MODULES else module
             if entry.get("last"):
-                parts.append(f"{name} {stat_text(entry['amount'])}kg")
+                parts.append(f"{name} {measure(entry['amount'], 'kg', kind='weight').text}")
                 continue
             text = f"{name} {entry['count']}회"
             if entry["amount"] is not None:
-                text += f" {stat_text(entry['amount'])}{entry['unit']}"
+                text += f" {measure(entry['amount'], entry['unit'], kind=display_kind(module)).text}"
             parts.append(text)
         result.append({"date": day, "label": f"{day.month}월 {day.day}일 ({WEEKDAYS[day.weekday()]})",
                        "summary": " · ".join(parts), "items": activities})

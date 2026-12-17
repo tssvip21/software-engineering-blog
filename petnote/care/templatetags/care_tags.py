@@ -2,7 +2,7 @@ from django import template
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 
-from care.modules import compact
+from care.modules import MODULES, compact
 
 register = template.Library()
 
@@ -141,13 +141,15 @@ def day_marks(records, pending, completed, day):
         dt = timezone.localtime(dt) if getattr(dt, "tzinfo", None) else dt
         return min(95, dt.hour * 4 + dt.minute // 15)
     marks = []
-    for a in records or []:
-        at = getattr(a, "occurred_at", None)
-        if at and timezone.localtime(at).date() == day:
-            s = slot(at)
-            if s is not None:
-                name = getattr(getattr(a, "spec", None), "name", "기록")
-                marks.append({"slot": s, "kind": "record", "label": f"{timezone.localtime(at):%H:%M} {name}"})
+    by_slot = {}
+    for record in records:
+        at = timezone.localtime(record.occurred_at)
+        if at.date() == day:
+            spec = MODULES.get(record.module)
+            label = f"{at:%H:%M} {spec.name if spec else '기록'}"
+            by_slot.setdefault(at.hour * 4 + at.minute // 15, []).append(label)
+    for position, labels in by_slot.items():
+        marks.append({"slot": position, "kind": "record", "count": len(labels), "label": "\n".join(labels)})
     for kind, rows in (("todo", pending or []), ("done", completed or [])):
         for row in rows:
             at = row.get("at") if isinstance(row, dict) else getattr(row, "at", None)

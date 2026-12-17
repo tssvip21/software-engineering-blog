@@ -25,32 +25,32 @@ class PeriodRuleTests(SimpleTestCase):
 
     def test_week_in_progress_is_cut_to_the_same_weekday(self):
         p = self.check(7, date(2026, 12, 7), date(2026, 12, 8),
-                       (date(2026, 12, 7), date(2026, 12, 7), date(2026, 11, 30), date(2026, 11, 30), "이번 주", "지난 주"))
-        self.assertEqual(p.note, "지난 주도 월요일까지만 비교해요.")
+                       (date(2026, 12, 7), date(2026, 12, 7), date(2026, 11, 30), date(2026, 11, 30), "이번 주", "지난주"))
+        self.assertEqual(p.note, "지난주도 월요일까지만 비교해요.")
 
     def test_on_monday_the_finished_week_is_shown_whole(self):
         p = self.check(7, date(2026, 12, 6), date(2026, 12, 7),
-                       (date(2026, 11, 30), date(2026, 12, 6), date(2026, 11, 23), date(2026, 11, 29), "지난 주", "2주 전"))
+                       (date(2026, 11, 30), date(2026, 12, 6), date(2026, 11, 23), date(2026, 11, 29), "지난주", "2주 전"))
         self.assertEqual(p.note, "")
 
     def test_month_in_progress_is_cut_to_the_same_day(self):
         p = self.check(30, date(2026, 12, 7), date(2026, 12, 8),
-                       (date(2026, 12, 1), date(2026, 12, 7), date(2026, 11, 1), date(2026, 11, 7), "이번 달", "지난 달"))
-        self.assertEqual(p.note, "지난 달도 7일까지만 비교해요.")
+                       (date(2026, 12, 1), date(2026, 12, 7), date(2026, 11, 1), date(2026, 11, 7), "이번 달", "지난달"))
+        self.assertEqual(p.note, "지난달도 7일까지만 비교해요.")
 
     def test_month_after_a_shorter_month_says_the_lengths_differ(self):
         p = self.check(30, date(2027, 3, 31), date(2027, 4, 1),
-                       (date(2027, 3, 1), date(2027, 3, 31), date(2027, 2, 1), date(2027, 2, 28), "지난 달", "2달 전"))
+                       (date(2027, 3, 1), date(2027, 3, 31), date(2027, 2, 1), date(2027, 2, 28), "지난달", "2달 전"))
         self.assertIn("28일·31일", p.note)
 
     def test_finished_short_month_still_says_the_previous_month_was_cut(self):
         p = self.check(30, date(2027, 2, 28), date(2027, 3, 1),
-                       (date(2027, 2, 1), date(2027, 2, 28), date(2027, 1, 1), date(2027, 1, 28), "지난 달", "2달 전"))
+                       (date(2027, 2, 1), date(2027, 2, 28), date(2027, 1, 1), date(2027, 1, 28), "지난달", "2달 전"))
         self.assertEqual(p.note, "2달 전도 28일까지만 비교해요.")
 
     def test_month_crosses_the_year(self):
         self.check(30, date(2027, 1, 4), date(2027, 1, 5),
-                   (date(2027, 1, 1), date(2027, 1, 4), date(2026, 12, 1), date(2026, 12, 4), "이번 달", "지난 달"))
+                   (date(2027, 1, 1), date(2027, 1, 4), date(2026, 12, 1), date(2026, 12, 4), "이번 달", "지난달"))
 
     def test_ninety_days_stay_rolling(self):
         self.check(90, date(2026, 12, 7), date(2026, 12, 8),
@@ -64,8 +64,8 @@ class PeriodRuleTests(SimpleTestCase):
             self.assertIs(periods.enough_days(recorded, length), expected, (recorded, length))
 
     def test_particles(self):
-        self.assertEqual([periods.with_and(n) for n in ("지난 주", "지난 달", "그 전 90일", "2주 전")],
-                         ["지난 주와", "지난 달과", "그 전 90일과", "2주 전과"])
+        self.assertEqual([periods.with_and(n) for n in ("지난주", "지난달", "그 전 90일", "2주 전")],
+                         ["지난주와", "지난달과", "그 전 90일과", "2주 전과"])
 
 
 class CalendarReportTests(CareCase):
@@ -90,7 +90,7 @@ class CalendarReportTests(CareCase):
         report = build_report(self.owner, 7, end=self.END)
         self.assertEqual((report["previous_start"], report["previous_end"], report["start"]),
                          (date(2026, 11, 9), date(2026, 11, 11), date(2026, 11, 16)))
-        self.assertEqual((report["current_name"], report["previous_name"]), ("이번 주", "지난 주"))
+        self.assertEqual((report["current_name"], report["previous_name"]), ("이번 주", "지난주"))
         meal = next(m for m in report["measurements"] if m["key"] == "meal_provided_g")
         self.assertEqual(meal["before"]["ids"], [str(before.pk)])
         self.assertEqual(meal["recent"]["ids"], [str(recent.pk)])
@@ -147,17 +147,56 @@ class CalendarReportTests(CareCase):
         self.client.force_login(self.owner_user)
         response = self.client.get(reverse("overview", args=[self.room.pk]), {"days": 7, "end": self.END})
         self.assertContains(response, 'aria-current="page">이번 주</a>', count=1)
-        self.assertContains(response, "지난 주와 비교")
+        self.assertContains(response, "지난주와 비교")
 
 
 class LiveOverviewTests(CareCase):
+    def test_condition_evidence_tracks_measured_water_only(self):
+        from care.reporting.daily_grid import card_grid
+        with patch("django.utils.timezone.now", return_value=datetime(2026, 12, 17, 19, tzinfo=TZ)):
+            self.make("water", occurred_at="2026-12-17T16:30", kind="refill", amount="800", unit="ml")
+            self.make("water", occurred_at="2026-12-17T16:40", kind="replace", amount="5000", unit="ml")
+            measured = self.make("drink", occurred_at="2026-12-17T17:00", amount="0.25", unit="l")
+            second = self.make("drink", occurred_at="2026-12-17T17:05", amount="50", unit="ml")
+            response = self.client.get(reverse("overview", args=[self.room.pk]))
+        report = response.context["report"]
+        card = next(c for c in report["integrated"]["cards"] if c["key"] == "condition")
+        self.assertCountEqual(card["evidence_ids"], [str(measured.pk), str(second.pk)])
+        self.assertIn("drink", card["coverage"]["modules"])
+        self.assertEqual(card["signals"][0]["recent"], 300)
+        self.assertEqual(card_grid(report["daily_grid"], "condition", report)["rows"][0]["cells"][-1]["text"], "300")
+        self.assertContains(response, "<span>음수량</span><b>250mL</b>")
+        self.assertContains(response, "<span>음수량</span><b>50mL</b>")
+
+    def test_same_day_meal_and_treat_totals_and_counts(self):
+        with patch("django.utils.timezone.now", return_value=datetime(2026, 12, 17, 19, tzinfo=TZ)):
+            day = date(2026, 12, 17)
+            self.make("meal", occurred_at="2026-12-17T08:10", quantity="50", consumed="40")
+            self.make("treat", occurred_at="2026-12-17T15:30", quantity="10", consumed="0")
+            self.make("treat", occurred_at="2026-12-17T11:05", quantity="5", consumed="3")
+            rows = self.client.get(reverse("overview", args=[self.room.pk])).context["report"]["daily_grid"]["rows"]
+        self.assertNotIn("meal_eaten", rows)
+        self.assertNotIn("treat_eaten", rows)
+        for key, expected in {"meal_g": "50", "treat_g": "15", "count_treat": "2회", "count_meal": "1회"}.items():
+            self.assertEqual(rows[key]["values"][day], expected)
+
+    def test_day_shows_recent_activities_first(self):
+        from care.presentation.timeline import day_entries
+        with patch("django.utils.timezone.now", return_value=datetime(2026, 12, 17, 19, tzinfo=TZ)):
+            latest = self.make("meal", occurred_at="2026-12-17T18:40", quantity="25")
+            earlier = self.make("meal", occurred_at="2026-12-17T07:10", quantity="30")
+            result = day_entries(self.owner, date(2026, 12, 17))
+        entries = [item for group in result["groups"] for item in group["items"]]
+        self.assertEqual([entry["record_id"] for entry in entries[:2]], [latest.pk, earlier.pk])
+        self.assertEqual(result["record_count"], 2)
+
     def test_edit_today_is_visible_once_to_both_members(self):
         today = date(2026, 12, 17)
         with patch("django.utils.timezone.now", return_value=datetime.combine(today, time(12), TZ)):
             row = self.make("meal", occurred_at=f"{today}T08:00", quantity="50")
             url = reverse("overview", args=[self.room.pk])
             original = self.client.get(url).context["report"]
-            self.assertEqual(original["daily_grid"]["rows"]["first_meal"]["values"][today], "08:00")
+            self.assertEqual(original["daily_grid"]["rows"]["count_meal"]["values"][today], "1회")
             data = record_data("meal", occurred_at=f"{today}T10:00", quantity="50",
                                version=row.version, client_key=str(row.client_key))
             result = self.client.post(reverse("record_edit", args=[self.room.pk, row.pk]), data)
@@ -166,7 +205,7 @@ class LiveOverviewTests(CareCase):
                 self.client.force_login(user)
                 report = self.client.get(url).context["report"]
                 grid = report["daily_grid"]["rows"]
-                self.assertEqual(grid["first_meal"]["values"][today], "10:00")
+                self.assertEqual(grid["count_meal"]["values"][today], "1회")
                 self.assertEqual(grid["meal_g"]["values"][today], "50")
                 self.assertEqual(report["record_count"], 1)
                 self.assertEqual(report["integrated"]["evidence_ids"], [str(row.pk)])
@@ -222,8 +261,8 @@ class RecordDayGroupTests(CareCase):
         for hour, grams in ((8, 60), (18, 65)):
             Activity.objects.create(room=self.room, author=self.owner, module="meal", status="done",
                                     occurred_at=datetime.combine(day, time(hour), tz), payload={"quantity": grams, "unit": "g"})
-        Activity.objects.create(room=self.room, author=self.owner, module="water", status="done",
-                                occurred_at=datetime.combine(day, time(9), tz), payload={"kind": "measured", "amount": 250, "unit": "ml"})
+        Activity.objects.create(room=self.room, author=self.owner, module="drink", status="done",
+                                occurred_at=datetime.combine(day, time(9), tz), payload={ "amount": 250, "unit": "ml"})
         Activity.objects.create(room=self.room, author=self.owner, module="meal", status="done",
                                 occurred_at=datetime.combine(day - timedelta(days=1), time(8), tz), payload={"quantity": 70, "unit": "g"})
         self.client.force_login(self.owner_user)
@@ -231,8 +270,8 @@ class RecordDayGroupTests(CareCase):
         days = response.context["record_days"]
         self.assertEqual([g["date"] for g in days], [day, day - timedelta(days=1)])
         self.assertEqual(days[0]["label"], "12월 3일 (목)")
-        self.assertIn("먹이·급여 2회 125g", days[0]["summary"])
-        self.assertIn("물 관리 1회 250ml", days[0]["summary"])
+        self.assertIn("사료 급여 2회 125g", days[0]["summary"])
+        self.assertIn("음수량 1회 250mL", days[0]["summary"])
         self.assertContains(response, "12월 3일 (목)")
         self.assertNotContains(response, 'class="record-table-head"')
 
@@ -251,7 +290,7 @@ class DailyGridTests(CareCase):
         self.assertEqual(len(grid["dates"]), 14)
         report = {"previous_start": date(2026, 11, 30), "previous_end": date(2026, 11, 30), "start": end, "end": end}
         balance = card_grid(grid, "balance", report)
-        meal = next(r for r in balance["rows"] if r["label"] == "급여량 (g)")
+        meal = next(r for r in balance["rows"] if r["label"] == "사료 급여량 (g)")
         by_day = dict(zip([d["date"] for d in balance["days"]], meal["cells"]))
         self.assertEqual((by_day[end]["text"], by_day[end]["side"]), ("125", "recent"))
         self.assertEqual((by_day[date(2026, 11, 30)]["text"], by_day[date(2026, 11, 30)]["side"]), ("70", "before"))
@@ -259,7 +298,7 @@ class DailyGridTests(CareCase):
         weight = card_grid(grid, "weight", report)["rows"][0]["cells"][-1]["text"]
         self.assertEqual(weight, "8.36")
         pattern = card_grid(grid, "pattern", report)
-        self.assertEqual(pattern["rows"][0]["cells"][-1]["text"], "08:00")
+        self.assertEqual(pattern["rows"][0]["cells"][-1]["text"], "2회")
         self.assertIsNone(card_grid(grid, "care", report))
 
     def test_long_activity_and_rest_enter_first_day_after_short_civil_day(self):
@@ -301,7 +340,7 @@ class DailyGridTests(CareCase):
             grid = recent_days(self.owner, end)
         self.assertEqual(grid["rows"]["rest_min"]["values"], {before: "30", end: "120"})
 
-    def test_first_record_excludes_scheduled_time(self):
+    def test_daily_count_excludes_scheduled_time(self):
         from care.reporting.daily_grid import recent_days
         end = date(2026, 12, 7)
         with patch("django.utils.timezone.now", return_value=datetime(2026, 12, 8, 12, tzinfo=TZ)):
@@ -310,7 +349,7 @@ class DailyGridTests(CareCase):
                     occurred_at=datetime.combine(end, time(hour), TZ),
                     payload={"quantity": 30, "unit": "g", "_provenance": {"source": "observed", "time_basis": basis}})
             grid = recent_days(self.owner, end)
-        self.assertEqual(grid["rows"]["first_meal"]["values"][end], "10:00")
+        self.assertEqual(grid["rows"]["count_meal"]["values"][end], "1회")
 
     def test_grid_includes_interval_crossing_first_day_and_merges_activity(self):
         from care.reporting.daily_grid import recent_days

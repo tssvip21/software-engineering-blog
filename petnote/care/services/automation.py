@@ -38,7 +38,7 @@ from care.services.products import (
     product_snapshot,
     validate_inventory,
 )
-from care.services.records import activity_snapshot
+from care.services.records import activity_snapshot, check_daily_limit
 
 AUTOMATIC_FIELDS = {
     "meal": ("product", "food_name", "quantity", "unit"),
@@ -226,6 +226,7 @@ def _generate(rule, member, day, due, version, now):
     payload["_schedule"] = {"routine_item": str(rule.item_id), "date": day.isoformat(), "scheduled_at": due.isoformat()}
     if snap["module"] in ("meal", "treat"):
         payload["consumed"] = None
+    check_daily_limit(member.room, snap["module"], due)
     activity = Activity.objects.create(
         room=member.room, module=snap["module"], author=member, performer=None,
         occurred_at=due, status="done", payload=payload, nutrition=deepcopy(snap.get("nutrition", {})),

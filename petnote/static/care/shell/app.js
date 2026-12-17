@@ -217,7 +217,32 @@
   document.addEventListener("dragend", endDrag);
 
   const endpoint = document.body.dataset.roomState;
-  let pollTimer, checking = false;
+  let pollTimer, checking = false, checkAgain = false;
+  // Share only the revision. Fetch the authorized page again in each tab.
+  if (endpoint && 'BroadcastChannel' in window) {
+    let channel, announced;
+    const announce = () => {
+      const revision = document.body.dataset.revision;
+      if (channel && revision && revision !== announced) {
+        announced = revision;
+        channel.postMessage(revision);
+      }
+    };
+    const connect = () => {
+      if (channel) return;
+      try { channel = new BroadcastChannel('petnote:' + endpoint); } catch { return; }
+      channel.onmessage = ({data}) => {
+        if (Number(data) <= Number(document.body.dataset.revision) || document.hidden) return;
+        if (checking) checkAgain = true;
+        else scheduleCheck(0);
+      };
+      announce();
+    };
+    window.addEventListener("pageshow", connect);
+    window.addEventListener("pagehide", () => { channel?.close(); channel = null; });
+    document.addEventListener("taily:refresh", announce);
+    connect();
+  }
   const scheduleCheck = delay => {
     clearTimeout(pollTimer);
     if (endpoint && !document.hidden) pollTimer = setTimeout(refreshCheck, delay);
@@ -230,9 +255,12 @@
   }
   function canRefreshDashboard() {
     const roomPath = endpoint.slice(0, -"state/".length);
-    return [roomPath, roomPath + "routines/"].includes(location.pathname) &&
-      !document.hidden && !hasUnsavedChanges() && document.activeElement === document.body &&
-      !document.querySelector('dialog[open], [data-navigation-pending], [data-submitting="1"], [data-saving="1"], [aria-busy="true"]');
+    const overview = location.pathname === roomPath + "overview/";
+    const idle = document.activeElement === document.body ||
+      (overview && document.activeElement?.matches('#integrated-dialog *, [data-analysis-open], #integrated-evidence summary'));
+    return (overview || [roomPath, roomPath + "routines/"].includes(location.pathname)) &&
+      !document.hidden && !hasUnsavedChanges() && idle &&
+      !document.querySelector('dialog[open]:not(#integrated-dialog), [data-navigation-pending], [data-submitting="1"], [data-saving="1"], [aria-busy="true"]');
   }
   document.addEventListener("taily:refresh", () => initialize());
   async function refreshCheck() {
@@ -274,7 +302,8 @@
     } finally {
       checking = false;
       clearTimeout(timeout);
-      scheduleCheck(30000);
+      scheduleCheck(checkAgain ? 0 : 30000);
+      checkAgain = false;
     }
   }
   document.addEventListener("visibilitychange", () => scheduleCheck(0));

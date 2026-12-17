@@ -50,19 +50,19 @@ class DisplayContractTests(SimpleTestCase):
     def test_missing_nonfinite_and_zero_are_distinct(self):
         self.assertEqual(measure(None,'ml').text,'—')
         self.assertTrue(measure(None,'ml').missing)
-        self.assertEqual(measure(0,'ml').text,'0 ml')
-        self.assertNotEqual(measure('NaN','ml').text,'0 ml')
+        self.assertEqual(measure(0,'ml').text,'0mL')
+        self.assertNotEqual(measure('NaN','ml').text,'0mL')
         self.assertEqual(measure('미기록','분').text,'미기록')
 
     def test_toothpaste_is_55g_not_fraction_of_a_package(self):
-        self.assertEqual(measure('.055','kg').text,'55 g')
-        self.assertEqual(measure('55','g').text,'55 g')
+        self.assertEqual(measure('.055','kg').text,'55g')
+        self.assertEqual(measure('55','g').text,'55g')
         self.assertNotIn('개',measure('.055','kg').text)
 
     def test_counts_are_counts_and_unknown_package_mass_is_not_invented(self):
-        self.assertEqual(measure(38,'piece').text,'38 개')
-        self.assertEqual(measure('1.5','회').text,'1.5 회')
-        self.assertEqual(measure('0.005','piece').text,'0.01 개')
+        self.assertEqual(measure(38,'piece').text,'38개')
+        self.assertEqual(measure('1.5','회').text,'1.5회')
+        self.assertEqual(measure('0.005','piece').text,'0.01개')
 
     def test_computed_numbers_show_one_decimal_but_never_zero(self):
         from care.modules import stat_text
@@ -74,7 +74,7 @@ class DisplayContractTests(SimpleTestCase):
         self.assertEqual(stat_text(60),'60')
 
     def test_mass_and_volume_use_appropriate_magnitude(self):
-        cases=[('1000','g','1 kg'),('55','g','55 g'),('.0005','g','0.5 mg'),('0.055','l','55 ml'),('2500','ml','2.5 L')]
+        cases=[('1000','g','1kg'),('55','g','55g'),('.0005','g','0.5mg'),('0.055','l','55mL'),('2500','ml','2.5L')]
         for value,unit,expected in cases:
             with self.subTest(value=value,unit=unit):self.assertEqual(measure(value,unit).text,expected)
 
@@ -91,38 +91,39 @@ class DisplayContractTests(SimpleTestCase):
 
     def test_distance_uses_one_shared_comparison_unit(self):
         target=common_unit(['.9','1.2'],'km');self.assertEqual(target,'km')
-        self.assertEqual(measure('.9','km',fixed_unit=target).text,'0.9 km')
-        self.assertEqual(measure('1.2','km',fixed_unit=target).text,'1.2 km')
-        self.assertEqual(measure('.042','km').text,'42 m')
+        self.assertEqual(measure('.9','km',fixed_unit=target).text,'0.9km')
+        self.assertEqual(measure('1.2','km',fixed_unit=target).text,'1.2km')
+        self.assertEqual(measure('.042','km').text,'42m')
 
     def test_money_currency_precision_and_no_exchange(self):
-        self.assertEqual(measure('123456','KRW').text,'123,456 원')
-        self.assertEqual(measure('123.456','USD').text,'123.46 USD')
-        self.assertEqual(measure('2000','JPY').text,'2,000 엔')
+        self.assertEqual(measure('123456','KRW').text,'123,456원')
+        self.assertEqual(measure('123.456','USD').text,'123.46USD')
+        self.assertEqual(measure('2000','JPY').text,'2,000엔')
 
     def test_percentage_points_absolute_temperature_and_ph(self):
-        self.assertEqual(measure('1.2345','%p',signed=True).text,'+1.2 %p')
-        self.assertEqual(measure('-2.555','C').text,'−2.6 °C')
-        self.assertEqual(measure('7.12345','ph').text,'7.12 pH')
+        self.assertEqual(measure('1.2345','%p',signed=True).text,'+1.2%p')
+        self.assertEqual(measure('-2.555','C').text,'−2.6°C')
+        self.assertEqual(measure('7.12345','ph').text,'7.12pH')
 
-    def test_weight_display_is_unchanged(self):
-        for value,unit in [('6.3123','kg'),('72.000','g'),('0.000001','kg'),('15.123456','lb')]:
+    def test_weight_display_shares_units_across_detail_and_summary(self):
+        for value,unit in [('6.3123','kg'),('72.000','g'),('15.123456','lb')]:
             with self.subTest(value=value):
                 self.assertEqual(measure(value,unit,kind='weight').value,compact(value))
                 self.assertEqual(measure(value,unit,kind='weight').unit,unit)
-        self.assertEqual(payload_display('weight',{'weight':'6.3123','unit':'kg'}),[('체중','6.3123'),('단위','kg')])
-        self.assertIn('6.312 kg',record_summary('weight',{'weight':'6.3123','unit':'kg'}))
+        self.assertEqual(payload_display('weight',{'weight':'6.3123','unit':'kg'}),[('체중','6.312kg')])
+        self.assertEqual(measure('0.000001','kg',kind='weight').text,'0.001g')
+        self.assertIn('6.312kg',record_summary('weight',{'weight':'6.3123','unit':'kg'}))
 
     def test_dose_is_not_changed_into_generic_rounded_count(self):
         self.assertEqual(measure('.125','tablet',kind='dose').value,'0.125')
-        self.assertEqual(measure('.001','mg',kind='dose').text,'0.001 mg')
+        self.assertEqual(measure('.001','mg',kind='dose').text,'0.001mg')
 
     def test_raw_detail_disclosure_and_summary_are_consistent(self):
         data={'minutes':'1.2345','distance':'1.45678','distance_unit':'km'}
         original=deepcopy(data)
         shown=payload_display('walk',data)
         self.assertIn(('산책 시간','1분 14초'),shown)
-        self.assertIn(('이동 거리','1.5 km'),shown)
+        self.assertIn(('산책 거리','1.457km'),shown)
         self.assertIn('1분 14초',record_summary('walk',data))
         self.assertTrue(rounded_originals('walk',data));self.assertEqual(data,original)
 
@@ -135,7 +136,7 @@ class DisplayContractTests(SimpleTestCase):
         self.assertEqual(raw['segments'],before['segments'])
         self.assertEqual(raw['points'][0]['y'],before['points'][0]['y'])
         self.assertEqual(raw['points'][0]['_raw_value'],D('1.234567'))
-        self.assertEqual(raw['points'][0]['display'].text,'1분 14초')
+        self.assertEqual(raw['points'][0]['display'].text,'1.2분')
 
 
 class DisplayIntegrationTests(RollingPeriods, CareCase):
@@ -185,7 +186,7 @@ class DisplayIntegrationTests(RollingPeriods, CareCase):
     def test_money_record_list_and_detail_have_same_currency(self):
         a=self.make('expense',item='소모품',amount='123456',currency='KRW')
         for url in [reverse('records',args=[self.room.pk])+'?module=expense',reverse('record_detail',args=[self.room.pk,a.pk])]:
-            response=self.client.get(url);self.assertContains(response,'123,456 원')
+            response=self.client.get(url);self.assertContains(response,'123,456원')
 
     def test_readable_stylesheet_and_original_input_precision(self):
         a=self.make('walk',minutes='1.234',distance='1.457')
@@ -346,21 +347,21 @@ class RawValuePresentationTests(CareCase):
         cards,_=board_data(self.owner)
         tile=next(c['tile'] for c in cards if c['spec'].key=='walk')
         shown=tile['secondary'][0]['display']
-        self.assertEqual(shown.text,'0.001 m')
+        self.assertEqual(shown.text,'0.001m')
         a.refresh_from_db();self.assertEqual(a.payload['distance'],'0.001')
 
     def test_tiny_stock_is_not_zero_in_module_statistics_or_card(self):
         self.make('inventory',item='미량 물품',movement='set',quantity='.001',unit='g',minimum='')
         from care.views.dashboard import board_data
         stats=self.stats('inventory')
-        self.assertEqual(stats['breakdown'][0]['display'].text,'1 mg')
+        self.assertEqual(stats['breakdown'][0]['display'].text,'1mg')
         cards,_=board_data(self.owner);tile=next(c['tile'] for c in cards if c['spec'].key=='inventory')
-        self.assertEqual(tile['display'].text,'1 mg')
+        self.assertEqual(tile['display'].text,'1mg')
 
     def test_environment_compound_breakdown_keeps_precision_at_display_boundary(self):
         self.make('environment',metric='temperature',value='23.567',unit='C',location='방')
         s=self.stats('environment');item=s['breakdown'][0]
-        self.assertIn('23.6 °C',item['display'].text)
+        self.assertIn('23.6°C',item['display'].text)
         self.assertEqual(item['_parts'][0][1],D('23.567'))
 
     def test_relationships_use_raw_values_not_the_old_rounded_strings(self):

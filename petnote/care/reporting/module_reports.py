@@ -24,13 +24,13 @@ from . import periods
 from .change import direction
 from ..breeds import reference_for
 from ..models import Activity
-from ..modules import MODULES, SELECTABLE_MODULES, compact, signed_stat_text as signed, stat_text
+from ..modules import FOOD_NAMES, MODULES, SELECTABLE_MODULES, compact, signed_stat_text as signed, stat_text
 from .comparisons import reference_geometry
 from .stats import bounds, union_seconds
 from .observations import completed_interval, measured_water_ml, value, walk_distance_km
 
 ZERO = Decimal(0)
-COMPARISON_MODULES = ('weight', 'walk', 'meal', 'treat', 'water', 'play', 'training', 'sleep', 'environment')
+COMPARISON_MODULES = ('weight', 'walk', 'meal', 'treat', 'drink', 'play', 'training', 'sleep', 'environment')
 MASS = {'g':Decimal(1),'kg':Decimal(1000),'oz':Decimal('28.349523125')}
 WEIGHT = {**MASS,'lb':Decimal('0.45359237')*1000}
 
@@ -194,7 +194,7 @@ def food_energy(row,*,consumed=False):
     return value(services.nutrition_values({**p,'consumed':None},snapshot).get('kcal'))
 
 
-def build_measurements(room,rows,enabled,p,now):
+def build_measurements(room,rows,enabled,p,now, *, screen=False):
     tz=ZoneInfo(room.timezone);lower,upper=bounds(room,p.previous_start,p.end)
     root=reverse('records',args=[room.pk]);result=[]
     # The activity detail and its evidence are keyed by start date. A finished
@@ -209,7 +209,7 @@ def build_measurements(room,rows,enabled,p,now):
     def add(defn,data):
         if defn.module in enabled:result.append(metric(defn,data,p,root))
     if 'weight' in enabled:
-        add(Definition('weight','weight','측정일 평균 체중','kg',description='하루에 여러 번 쟀다면 마지막 값만 써요.'),daily_numeric(by_module['weight'],weight_kg,tz,reducer='last'))
+        add(Definition('weight','weight','평균 체중','kg',description='하루에 여러 번 쟀다면 마지막 값만 써요.'),daily_numeric(by_module['weight'],weight_kg,tz,reducer='last'))
     if 'walk' in enabled:
         walk=by_module['walk']
         add(Definition('walk_minutes','walk','산책 시간','분',description='시간을 적은 날의 산책 합계예요.'),daily_numeric(walk,lambda a:value(a.payload.get('minutes')),tz))
@@ -219,18 +219,20 @@ def build_measurements(room,rows,enabled,p,now):
         data=by_module[module]
         for key,name,unit,extract in [
             ('provided_g','급여량','g',lambda a:mass_amount(a)),('consumed_g','섭취량','g',lambda a:mass_amount(a,consumed=True)),
-            ('provided_kcal','급여량 기준 예상 열량','kcal',lambda a:food_energy(a)),('consumed_kcal','섭취량 기준 열량','kcal',lambda a:food_energy(a,consumed=True))]:
+            ('provided_kcal','급여 기준 예상 열량','kcal',lambda a:food_energy(a)),('consumed_kcal','섭취 열량','kcal',lambda a:food_energy(a,consumed=True))]:
+            if screen and key != 'provided_g':
+                continue
             series=daily_numeric(data,extract,tz)
             if series['points'] or key=='provided_g':
-                add(Definition(module+'_'+key,module,name,unit,description='같은 단위, 같은 기준의 기록만 써요.'),series)
-    if 'water' in enabled:
-        measured=[a for a in by_module['water'] if a.payload.get('kind')=='measured']
-        add(Definition('water_measured','water','마신 물','ml',description='직접 잰 기록만 비교해요. 물 교체·보충은 빠져요.'),daily_numeric(measured,measured_water_ml,tz))
+                add(Definition(module+'_'+key,module,FOOD_NAMES[module]+' '+name,unit,description='같은 단위, 같은 기준의 기록만 써요.'),series)
+    if 'drink' in enabled:
+        measured=by_module['drink']
+        add(Definition('water_measured','drink','음수량','ml',description='직접 잰 기록만 비교해요. 물 교체·보충은 빠져요.'),daily_numeric(measured,measured_water_ml,tz))
     for module in ('play','training'):
         if module not in enabled:continue
-        add(Definition(module+'_minutes',module,'활동 시간','분',description='활동 종류가 바뀌면 시간만으로 비교하기 어려워요.'),daily_numeric(by_module[module],lambda a:value(a.payload.get('minutes')),tz))
+        add(Definition(module+'_minutes',module,MODULES[module].name+' 시간','분',description='활동 종류가 바뀌면 시간만으로 비교하기 어려워요.'),daily_numeric(by_module[module],lambda a:value(a.payload.get('minutes')),tz))
     if 'sleep' in enabled:
-        add(Definition('sleep_observed','sleep','수면·휴식 시간','분',description='겹친 시간은 한 번만 세고, 자정을 넘기면 날짜별로 나눠요.'),sleep_series([a for a in rows if a.module=='sleep'],tz,lower,upper,now))
+        add(Definition('sleep_observed','sleep','휴식 시간','분',description='겹친 시간은 한 번만 세고, 자정을 넘기면 날짜별로 나눠요.'),sleep_series([a for a in rows if a.module=='sleep'],tz,lower,upper,now))
     if 'environment' in enabled:
         grouped=defaultdict(list)
         for a in by_module['environment']:grouped[(a.payload.get('metric'),a.payload.get('location') or '기본 공간')].append(a)
@@ -279,8 +281,8 @@ def counted_modules(room,rows,enabled,p):
         key=logical_module(a.module)
         if key in enabled and previous_start<=row_date(a,tz)<=end:groups[key].append(a)
     out=[]
-    names={'water':'교체·보충','toilet':'배변 관찰','shedding':'탈피·털갈이 관찰','hygiene':'관리 완료','cleaning':'청소 완료',
-           'medication':'알림·투약 기록','veterinary':'방문·접종 완료','observation':'특이사항 메모','sleep':'수면·휴식 알림 확인'}
+    names={'water':'교체·보충','toilet':'배변','shedding':'탈피·털갈이 관찰','hygiene':'관리 완료','cleaning':'청소 완료',
+           'medication':'알림·투약 기록','veterinary':'진료·접종 완료','observation':'특이사항 메모','sleep':'휴식 알림 확인'}
     for key,label in names.items():
         if key not in enabled:continue
         items=groups[key]
@@ -289,7 +291,7 @@ def counted_modules(room,rows,enabled,p):
         before=[a for a in items if row_date(a,tz)<=p.previous_end];recent=[a for a in items if row_date(a,tz)>=start]
         last_items=before+recent
         selector={'water':'kind','toilet':'kind','shedding':'kind','hygiene':'task','cleaning':'target','medication':'result','veterinary':'kind','observation':'category','sleep':'kind'}[key]
-        categories=Counter(str(a.payload.get(selector) or '구분 없음') for a in recent)
+        categories=Counter('rest' if key=='sleep' else str(a.payload.get(selector) or '구분 없음') for a in recent)
         choices={f.key:dict(f.choices) for f in MODULES[key].fields}
         breakdown=[{'label':choices.get(selector,{}).get(name,name),'count':n} for name,n in categories.most_common()]
         out.append({'module':key,'name':label,'before':len(before),'recent':len(recent),'delta':len(recent)-len(before),
@@ -516,8 +518,8 @@ def relationships(metrics,enabled,notes,inventory,weight):
     if rest and activity:
         result.append({'key':'activity-rest','title':'활동과 관찰한 휴식','available':bool(ready(rest) and any(ready(m) for m in activity)),
                        'facts':[fact(m) for m in activity+([rest] if rest['change']['available'] else [])],
-                       'message':'직접 확인한 수면·휴식만 보여 드려요.',
-                       'action':'관찰한 시간대가 다르면 수면량을 그대로 비교하기 어려워요.'})
+                       'message':'직접 확인한 휴식만 보여 드려요.',
+                       'action':'관찰한 시간대가 다르면 휴식 시간을 그대로 비교하기 어려워요.'})
     water=lookup.get('water_measured');env=[m for m in metrics if m['module']=='environment' and m['has_any']]
     if water and env:
         candidates=[m for m in [water]+env[:2] if m['change']['available']]
@@ -544,7 +546,7 @@ def period_fields(p):
             'previous_with':periods.with_and(p.previous_name)}
 
 
-def build_report(member,days=7,*,end=None,records=None,module=None,card_only=False,integrated_only=False,weight_start=None,period_start=None,module_index_only=False,include_schedule=True,now=None):
+def build_report(member,days=7,*,end=None,records=None,module=None,card_only=False,integrated_only=False,weight_start=None,period_start=None,module_index_only=False,include_schedule=True,now=None,screen=False):
     # A detail page renders one comparison card. Weight keeps the full context
     # because its card includes previous measurements and intervening activity.
     weight_detail = module == 'weight' and card_only
@@ -617,7 +619,7 @@ def build_report(member,days=7,*,end=None,records=None,module=None,card_only=Fal
     displayed = enabled & {'weight'} if weight_detail else enabled
     cutoff = periods.previous_cutoff(p, now.astimezone(ZoneInfo(room.timezone)))
     compared = periods.comparison_rows(observed_rows, cutoff)
-    metrics,grouped=build_measurements(room,compared,displayed,p,now)
+    metrics,grouped=build_measurements(room,compared,displayed,p,now,screen=screen)
     module_cards=[]
     for key in COMPARISON_MODULES:
         if key not in enabled:continue
@@ -654,6 +656,6 @@ def build_report(member,days=7,*,end=None,records=None,module=None,card_only=Fal
     if not module_index_only:
         if include_schedule:
             result['schedule'] = completion_summary(member, start, end, now=now)
-        result['integrated'] = _integrate_visible_rows(member, result, rows, now, weight_benchmarks=result.get('weight_benchmarks'))
+        result['integrated'] = _integrate_visible_rows(member, result, rows, now, weight_benchmarks=result.get('weight_benchmarks'), screen=screen)
     from .display_values import decorate_report
     return decorate_report(result)

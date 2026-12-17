@@ -42,7 +42,7 @@ def completed_interval(row, now):
     return (begin, finish) if begin < finish <= now.timestamp() else None
 
 def measured_water_ml(row):
-    if row.payload.get("kind") != "measured":
+    if row.module != "drink":
         return None
     amount, unit = value(row.payload.get("amount")), row.payload.get("unit")
     if amount is None or unit not in ("l", "ml"):

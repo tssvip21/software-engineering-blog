@@ -17,6 +17,40 @@ from .test_patterns import END, record, scenario
 
 
 class CategoryConfigurationTests(CareCase):
+    def test_board_filter_keys_work_in_record_links_and_api(self):
+        self.make("meal")
+        self.make("sleep")
+        self.make("water")
+        query = {"category": "balance", "layout": "desktop"}
+        page = self.client.get(reverse("records", args=[self.room.pk]), query)
+        self.assertEqual(page.context["category_label"], "급여·활동")
+        self.assertEqual(page.context["page_obj"].paginator.count, 2)
+        data = self.client.get(reverse("api_v1:record-categories", args=[self.room.pk]), query).json()["data"]
+        self.assertEqual(data["count"], 2)
+        self.assertEqual([g["key"] for g in data["categories"] if g["match_count"]], ["balance"])
+
+    def test_board_and_picker_share_statistics_categories(self):
+        from care.modules import SELECTABLE_MODULES
+        expected = {
+            "체중 변화": {"weight"},
+            "급여·활동": {"meal", "treat", "walk", "play", "training", "sleep"},
+            "몸 상태": {"drink", "toilet", "observation", "environment", "shedding"},
+            "병원·관리 이력": {"water", "medication", "veterinary", "hygiene", "cleaning"},
+            "물품·지출": {"inventory", "expense"},
+        }
+        board = self.client.get(reverse("modules", args=[self.room.pk]))
+        picker = self.client.get(reverse("module_settings", args=[self.room.pk]))
+        self.assertEqual(board.context["module_categories"], picker.context["module_categories"])
+        shown = []
+        for section in board.context["sections"]:
+            keys = [row["spec"].key for row in section["rows"]]
+            self.assertEqual(set(keys), expected[section["name"]])
+            shown.extend(keys)
+            config = self.client.get(self.url(section["key"])).json()
+            self.assertEqual(config["title"], section["name"])
+            self.assertCountEqual([item["key"] for item in config["items"]], keys)
+        self.assertCountEqual(shown, list(SELECTABLE_MODULES))
+
     def url(self, category="living"):
         return reverse("category_config", args=[self.room.pk, category])
 

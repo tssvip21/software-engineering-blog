@@ -14,7 +14,8 @@ from care.models import RecordPreset
 from care.modules import SELECTABLE_MODULES
 
 PRESET_FIELDS = {'meal':('product','food_name','quantity','unit'), 'treat':('product','food_name','quantity','unit','reason'),
-                'water':('kind','container','amount','unit'), 'play':('kind',),'training':('skill',),
+                'water':('kind','container','amount','unit'), 'drink':('amount','unit','container'),
+                'play':('kind',),'training':('skill',),
                 'hygiene':('product','task','used_quantity','used_unit'),'cleaning':('product','target','task','used_quantity','used_unit'),'medication':('product','used_quantity','used_unit'),
                 'veterinary':('kind','clinic','detail'),'sleep':('kind',)}
 PRESET_MODULES = set(PRESET_FIELDS)
@@ -48,6 +49,11 @@ class PresetForm(forms.Form):
             if key=='product' and module in ('meal','treat') and instance and instance.product_id:
                 from care.models import Product
                 self.fields[key].queryset=Product.objects.filter(room=member.room,category__in=(module,'both')).filter(Q(active=True)|Q(pk=instance.product_id))
+        if module=='drink':
+            if instance is None:
+                self.fields['is_default'].initial=not RecordPreset.objects.filter(room=member.room,module=module,active=True,is_default=True).exists()
+            self.fields['title'].help_text='예: 작은 컵 50mL'
+            self.fields['amount'].help_text='한 번 누를 때 기록할 양이에요.'
         if module in ('meal','treat'):
             self.fields['quantity'].required=True
             self.fields['quantity'].help_text='기본으로 줄 양이에요.'
@@ -57,8 +63,10 @@ class PresetForm(forms.Form):
         data=super().clean()
         if self.module in ('meal','treat') and not data.get('product') and not (data.get('food_name') or '').strip():
             self.add_error('food_name','등록한 제품을 고르거나 먹이 이름을 입력해 주세요.')
+        if self.module=='sleep' and not data.get('kind'):
+            data['kind']='rest'
         if self.module=='water' and data.get('kind')=='measured':
-            self.add_error('kind','마신 물의 양은 매번 재서 기록해 주세요. 프리셋은 물 교체·보충에 쓸 수 있어요.')
+            self.add_error('kind','마신 물의 양은 음수량 항목에서 프리셋을 설정해 주세요.')
         if data.get('is_default') and not data.get('active'):
             self.add_error('is_default','사용 중인 프리셋만 기본으로 정할 수 있어요.')
         return data
