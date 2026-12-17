@@ -176,19 +176,27 @@ def entry(request,room_id,module):
     initial={'client_key':str(uuid.uuid4()),'occurred_at':timezone.localtime(),'status':'done'}
     preset=None
     reuse_note = ""
-    if request.method == "GET" and request.GET.get("reuse") and module in ("meal", "treat"):
+    source = None
+    if request.method == "GET" and request.GET.get("reuse") and module in ("meal", "treat") and not request.GET.get("preset"):
         from care.inventory.supplies import require_record_access, visible_products
         from care.reporting.stats import is_automatic
-        try:
-            source_id = uuid.UUID(request.GET["reuse"])
-        except ValueError:
-            raise Http404()
-        source = get_object_or_404(Activity, room=room, module=module, pk=source_id, status="done", voided=False)
+        records = Activity.objects.filter(room=room, module=module, status="done", voided=False)
+        if request.GET["reuse"] == "latest":
+            recent = records.filter(occurred_at__lte=timezone.now()).order_by("-occurred_at", "-created_at", "-pk")
+            source = next((row for row in recent.iterator(chunk_size=10)
+                           if row.payload.get("quantity") and not is_automatic(row)), None)
+        else:
+            try:
+                source_id = uuid.UUID(request.GET["reuse"])
+            except ValueError:
+                raise Http404()
+            source = get_object_or_404(records, pk=source_id)
+    if source is not None:
         require_record_access(member, source)
         if is_automatic(source):
             raise Http404()
         initial.update({key: source.payload.get(key) for key in ("food_name", "quantity", "unit")})
-        reuse_note = "지난번에 준 먹이와 양을 가져왔어요. 이번에 준 양을 확인해 주세요."
+        reuse_note = "지난 급여량을 불러왔어요. 필요하면 수정해 주세요."
         product_id = source.payload.get("product_id")
         if product_id:
             try:

@@ -84,6 +84,23 @@ class QuickEntryTests(TailyCase):
         self.assertIn('name="weight"', response.json()["html"])
         self.assertFalse(Activity.objects.filter(room=self.room).exists())
 
+    def test_dashboard_feeding_prefills_latest_amount_without_saving(self):
+        for module, amount in (("meal", "32"), ("treat", "9")):
+            url = reverse("record_entry", args=[self.room.pk, module]) + "?reuse=latest"
+            for layout in ("desktop", "mobile"):
+                board = self.client.get(reverse("today", args=[self.room.pk]), {"layout": layout})
+                self.assertContains(board, f'href="{url}">기록하기</a>')
+            self.assertIsNone(self.client.get(url).context["form"]["quantity"].value())
+            row = self.make(module, quantity=amount, consumed="3")
+            response = self.client.get(url, HTTP_X_TAILY_DIALOG="1")
+            self.assertContains(response, f'value="{amount}"')
+            form = self.client.get(url).context["form"]
+            self.assertEqual(str(form["quantity"].value()), amount)
+            self.assertIsNone(form["consumed"].value())
+            self.assertEqual(Activity.objects.filter(room=self.room, module=module).count(), 1)
+            services.cancel_activity(self.owner, row.pk, row.version)
+            self.assertIsNone(self.client.get(url).context["form"]["quantity"].value())
+
     def test_recent_quantity_is_not_silently_reused(self):
         existing = self.make("meal", quantity="77", consumed="66")
         url = reverse("quick_record", args=[self.room.pk, "meal"])
