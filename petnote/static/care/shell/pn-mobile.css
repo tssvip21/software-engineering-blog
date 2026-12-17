@@ -204,7 +204,6 @@ a.pn-check::before {border-color: var(--line)}
 .schedule-rail .schedule-panel-content {padding-inline: min(1.125rem, 4vw)}
 .schedule-rail .workspace-schedule > summary {padding-inline: min(1.125rem, 5vw); column-gap: min(.5625rem, 2vw)}
 .schedule-rail .schedule-label {gap: min(.5625rem, 2vw)}
-.board-card-heading {flex-wrap: wrap}
 .schedule-rail .compact-schedule-row>details{grid-column:1;grid-row:1;min-width:0}
 /* Account menu under the header avatar. */
 .pn-account {position: relative; margin-left: auto}

@@ -13,5 +13,5 @@
 <input id="backup" name="backup" type="file" accept=".json,application/json" required></div>
 {% if proof %}<div class="field"><label><input type="checkbox" name="confirm" value="yes" required> 이 자료를 내 계정의 새 공간으로 복원해요.</label></div>{% endif %}
 <button class="button primary" type="submit">{% if proof %}새 공간으로 복원{% else %}복원 미리보기{% endif %}</button><p role="status" aria-live="polite"></p></form></section>
-{% if not proof %}<script defer src="{% static 'care/backup-preview.js' %}"></script>{% endif %}
+{% if not proof %}<script defer src="{% static 'care/portability/backup-preview.js' %}"></script>{% endif %}
 {% endblock %}

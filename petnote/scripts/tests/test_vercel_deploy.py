@@ -45,12 +45,12 @@ def sources(root):
         "care/models.py": b"# model\n",
         "care/data/breeds.json": b"{}",
         "config/settings.py": b"# settings\n",
-        "templates/care/cover.html": HOME,
+        "templates/care/public/cover.html": HOME,
         "static/care/app.css": CSS,
-        "static/care/overview-board.css": CSS,
-        "static/care/overview-a-source.js": JS,
-        "static/care/integrated.js": JS,
-        "static/care/workspace.js": JS,
+        "static/care/statistics/overview-board.css": CSS,
+        "static/care/statistics/overview-a-source.js": JS,
+        "static/care/statistics/integrated.js": JS,
+        "static/care/workspace/workspace.js": JS,
         "static/care/api-client.mjs": JS,
         "static/care/fonts/Manrope-OFL.txt": b"license",
     }
@@ -360,7 +360,7 @@ class ProbeTests(unittest.TestCase):
             root = Path(folder)
             sources(root)
             (root / "static/care/figure.svg").write_bytes(b"<svg/>")
-            home = HOME + (b'<script src="/static/care/integrated.js"></script>'
+            home = HOME + (b'<script src="/static/care/statistics/integrated.js"></script>'
                 b'<svg><use href="/static/care/figure.svg?v=2#chart1"></use>'
                 b'</svg><img src="/static/care/figure.svg?v=2#chart2">')
 
@@ -373,7 +373,7 @@ class ProbeTests(unittest.TestCase):
 
             checked = [row["path"] for row in deploy_vercel.smoke(fetch, root)]
             self.assertEqual(checked.count("/static/care/figure.svg?v=2"), 1)
-            self.assertEqual(checked.count("/static/care/integrated.js"), 1)
+            self.assertEqual(checked.count("/static/care/statistics/integrated.js"), 1)
             (root / "static/care/figure.svg").write_bytes(b"stale")
             with self.assertRaises(deploy_vercel.DeploymentError):
                 deploy_vercel.smoke(fetch, root)
@@ -394,9 +394,9 @@ class ProbeTests(unittest.TestCase):
                 ("/", (200, {**HEADERS, "x-frame-options": "SAMEORIGIN"}, HOME)),
                 ("/", (200, {**HEADERS, "cache-control": "public"}, HOME)),
                 ("/static/care/app.css", (200, {"content-type": "text/css"}, b"stale CSS")),
-                ("/static/care/overview-board.css", (404, {}, b"")),
-                ("/static/care/overview-a-source.js", (200, {"content-type": "text/javascript"}, b"stale JS")),
-                ("/static/care/integrated.js", (200, {"content-type": "text/html"}, JS)),
+                ("/static/care/statistics/overview-board.css", (404, {}, b"")),
+                ("/static/care/statistics/overview-a-source.js", (200, {"content-type": "text/javascript"}, b"stale JS")),
+                ("/static/care/statistics/integrated.js", (200, {"content-type": "text/html"}, JS)),
                 ("/internal/automatic-records/", (200, {"allow": "POST"}, b"")),
                 ("/internal/automatic-records/", (405, {}, b"")),
             ):

@@ -24,7 +24,7 @@ class VetReportTests(CareCase):
         state = reverse('room_state', args=[self.room.pk])
         self.assertContains(result, f'data-room-state="{state}"')
         self.assertContains(result, f'data-navigation-context="{self.member.navigation_context}"')
-        self.assertContains(result, 'care/app.js')
+        self.assertContains(result, 'care/shell/app.js')
         self.assertContains(result, 'data-report-status')
         self.assertContains(result, 'data-report-print')
         self.assertEqual(self.client.get(state).headers['X-Petnote-Access'], self.member.navigation_context)

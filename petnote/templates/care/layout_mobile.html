@@ -2,10 +2,10 @@
 {% block viewport %}width=device-width,initial-scale=1,viewport-fit=cover{% endblock %}
 {% block layout_attributes %} data-layout="mobile"{% endblock %}
 {% block stylesheets %}{{ block.super }}
-  <link rel="stylesheet" href="{% static 'care/mobile.css' %}">
-  <link rel="stylesheet" href="{% static 'care/navigation.css' %}?v=20261202">
-  <link rel="stylesheet" href="{% static 'care/pn-mobile.css' %}?v=ad3f1f5d4ae8">
-  <script src="{% static 'care/mobile-menu.js' %}?v=20261216-account" defer></script>
+  <link rel="stylesheet" href="{% static 'care/shell/mobile.css' %}">
+  <link rel="stylesheet" href="{% static 'care/shell/navigation.css' %}?v=20261202">
+  <link rel="stylesheet" href="{% static 'care/shell/pn-mobile.css' %}?v=ff5d571a6cd7">
+  <script src="{% static 'care/shell/mobile-menu.js' %}?v=20261216-account" defer></script>
 {% endblock %}
 {% block navigation %}
   {% navigation as navigation %}
@@ -16,7 +16,7 @@
       </a>
       <details class="pn-account" data-account-menu>
         <summary class="pn-carers" aria-label="내 계정 메뉴 · 함께 돌보는 사람 {{ sidebar_people_count }}명">{% for person in sidebar_people|slice:':3' %}<span class="{% if person == member %}is-me{% endif %}">{{ person.display_name|slice:':1' }}</span>{% endfor %}{% if sidebar_people_count > 3 %}<span class="is-more">+{{ sidebar_people_count|add:'-3' }}</span>{% endif %}</summary>
-        {% include 'care/_account_menu.html' %}
+        {% include 'care/layout/_account_menu.html' %}
       </details>
     {% else %}
     <a class="brand" href="{% url 'home' %}"><img src="{% static 'care/brand/logo.svg' %}" width="28" height="28" alt=""><span>펫노트</span></a>
@@ -24,7 +24,7 @@
     {% if room %}{% elif user.is_authenticated %}
       <details class="pn-account" data-account-menu>
         <summary class="pn-carers" aria-label="내 계정 메뉴"><span class="is-me">{{ user.first_name|default:'나'|slice:':1' }}</span></summary>
-        {% include 'care/_account_menu.html' %}
+        {% include 'care/layout/_account_menu.html' %}
       </details>
     {% else %}
       <a class="quiet-link" href="{% url 'join' %}">초대로 참여</a>
@@ -54,10 +54,10 @@
       {% endfor %}
       <footer>
         <a class="quiet-link" href="{% url 'home' %}">전체 반려동물</a>
-        {% include 'care/_sign_out.html' with button_class='text-button' %}
+        {% include 'care/layout/_sign_out.html' with button_class='text-button' %}
       </footer>
     </dialog>
   {% endif %}
 {% endblock %}
 
-{% block mobile_dock %}{% if room %}{% navigation as navigation %}{% include "care/_mobile_dock.html" %}{% endif %}{% endblock %}
+{% block mobile_dock %}{% if room %}{% navigation as navigation %}{% include "care/layout/_mobile_dock.html" %}{% endif %}{% endblock %}

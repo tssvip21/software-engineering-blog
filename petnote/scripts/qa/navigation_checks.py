@@ -157,7 +157,7 @@ def desktop_groups(page, root, flows, passed):
     expect(page.locator(".sidebar-members")).to_be_visible()
     expect(page.locator(".sidebar-settings")).to_be_visible()
     expect(page.locator(".sidebar-nav-group")).to_have_count(0)
-    expect(page.locator('link[href*="/care/navigation.css"]')).to_have_count(0)
+    expect(page.locator('link[href*="/care/shell/navigation.css"]')).to_have_count(0)
     expect(page.locator('script[src*="mobile-menu.js"]')).to_have_count(0)
     passed("PC 기존 사이드바 순서와 구성원·설정 영역 보존")
     for suffix, current in (("modules/", "기록 항목"), ("overview/", "최근 통계"), ("records/", "전체 기록")):

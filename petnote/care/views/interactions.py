@@ -104,7 +104,7 @@ def quick_record(request, room_id, module=None, activity_id=None):
     try:
         services.require_module(member, module, adding=activity is None)
     except ValidationError as exc:
-        return fail_json(exc, 409) if wants_fragment(request) else render(request, "care/error.html", {"title": "사용하지 않는 기능이에요", "detail": " ".join(exc.messages)}, status=409)
+        return fail_json(exc, 409) if wants_fragment(request) else render(request, "care/components/error.html", {"title": "사용하지 않는 기능이에요", "detail": " ".join(exc.messages)}, status=409)
     initial = {}
     selected_cadence = None
     reuse = None
@@ -136,7 +136,7 @@ def quick_record(request, room_id, module=None, activity_id=None):
                     if module == "walk":
                         initial["status"] = "done"
             except (ValueError, ValidationError) as exc:
-                return fail_json("루틴 날짜와 활동을 확인해 주세요.", 400) if wants_fragment(request) else render(request, "care/error.html", {"title": "루틴 확인", "detail": str(exc)}, status=400)
+                return fail_json("루틴 날짜와 활동을 확인해 주세요.", 400) if wants_fragment(request) else render(request, "care/components/error.html", {"title": "루틴 확인", "detail": str(exc)}, status=400)
         # Explicit selection only: never prefill a quantity from history without the user's action.
         if request.GET.get("reuse") and module in REUSABLE:
             try:
@@ -211,8 +211,8 @@ def quick_record(request, room_id, module=None, activity_id=None):
                "quick_base": reverse("quick_record", args=[room.pk, module]),
                "reuse_query": urlencode({k: v for k, v in request.GET.items() if k != "reuse"})}
     if wants_fragment(request) and request.method == "POST":
-        return JsonResponse({"ok": False, "html": render_to_string("care/_quick_form.html", context, request=request)}, status=status)
-    return render(request, "care/_quick_form.html" if wants_fragment(request) else "care/quick.html", context, status=status)
+        return JsonResponse({"ok": False, "html": render_to_string("care/records/_quick_form.html", context, request=request)}, status=status)
+    return render(request, "care/records/_quick_form.html" if wants_fragment(request) else "care/records/quick.html", context, status=status)
 
 
 @require_POST
@@ -264,14 +264,14 @@ def cadence_edit(request, room_id, cadence_id=None):
         except OperationalError:
             form.add_error(None, "지금은 저장할 수 없어요. 다시 저장해 주세요.")
             status = 503
-    return render(request, "care/form.html", {"title": "반복 알림 수정" if instance else "반복 알림 추가", "intro": "양치와 목욕처럼 같은 기능 안의 활동도 각각 간격을 정할 수 있어요.",
+    return render(request, "care/components/form.html", {"title": "반복 알림 수정" if instance else "반복 알림 추가", "intro": "양치와 목욕처럼 같은 기능 안의 활동도 각각 간격을 정할 수 있어요.",
                   "form": form, "submit_label": "알림 저장", "back_url": reverse("cadence_list", args=[room.pk]), "active_tab": "routines"}, status=status)
 
 
 @require_http_methods(["GET"])
 def cadence_list(request, room_id):
     room, member = services.get_room(request, room_id)
-    return render(request, "care/cadences.html", {"title": "반복 알림", "cadences": cadences.schedule(member, include_paused=True), "active_tab": "routines", "live_page": True})
+    return render(request, "care/routines/cadences.html", {"title": "반복 알림", "cadences": cadences.schedule(member, include_paused=True), "active_tab": "routines", "live_page": True})
 
 
 @require_POST

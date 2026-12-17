@@ -47,7 +47,7 @@ def routine_edit(request, room_id, routine_id=None):
             status = 409 if isinstance(exc, services.Conflict) else 400
     elif request.method == "POST":
         status = 422
-    return ui_forms.render_input(request, "care/form.html", {"title": "루틴 수정" if instance else "새 루틴", "intro": "같은 시간에 할 활동을 묶어 주세요. 기록을 남기면 완료로 표시돼요.",
+    return ui_forms.render_input(request, "care/components/form.html", {"title": "루틴 수정" if instance else "새 루틴", "intro": "같은 시간에 할 활동을 묶어 주세요. 기록을 남기면 완료로 표시돼요.",
                   "form": form, "submit_label": "루틴 저장", "back_url": reverse("routines", args=[room.pk]), "active_tab": "routines", "routine_form": True}, status=status)
 
 
@@ -72,4 +72,4 @@ def routine_link(request, room_id, item_id):
         except (ValueError, ValidationError) as exc:
             problem = " ".join(exc.messages) if isinstance(exc, ValidationError) else "연결할 기록을 선택해 주세요."
     candidates = link_candidates(member, item, day)
-    return render(request, "care/routine_link.html", {"title": "기존 기록 연결", "item": item, "day": day, "candidates": record_cards(candidates, member), "problem": problem, "active_tab": "routines"})
+    return render(request, "care/routines/routine_link.html", {"title": "기존 기록 연결", "item": item, "day": day, "candidates": record_cards(candidates, member), "problem": problem, "active_tab": "routines"})

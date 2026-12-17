@@ -37,14 +37,14 @@ class TodayRecordListTests(CareCase):
         for key in keys:
             self.assertIn(f'aria-controls="today-log-{key}"', html)
             self.assertIn(f'id="today-log-{key}" data-today-log-panel="{key}"', html)
-        self.assertContains(response, "care/today-records.js")
+        self.assertContains(response, "care/workspace/today-records.js")
 
     def test_merged_cards_include_historical_keys_for_todays_list(self):
         page = self.client.get(reverse("modules", args=[self.room.pk]), MOBILE)
         self.assertContains(page, 'data-today-log="hygiene" data-today-aliases="grooming"')
         self.assertContains(page, 'data-today-log="observation" data-today-aliases="reproduction"')
         self.assertNotContains(page, 'data-today-log="meal" data-today-aliases')
-        script = (STATIC / "today-records.js").read_text(encoding="utf-8")
+        script = (STATIC / "workspace" / "today-records.js").read_text(encoding="utf-8")
         self.assertIn("query.append('module', alias)", script)
 
     def test_list_query_returns_only_this_cards_records_of_today(self):
@@ -94,7 +94,7 @@ class TodayRecordListTests(CareCase):
                 self.assertEqual(listed, {str(key): value for key, value in expected.items()})
 
     def test_list_script_only_offers_delete_for_editable_records(self):
-        script = (STATIC / "today-records.js").read_text(encoding="utf-8")
+        script = (STATIC / "workspace" / "today-records.js").read_text(encoding="utf-8")
         self.assertIn("if (record.can_edit)", script)
         self.assertIn("+ 'cancel/'", script)
         self.assertIn("confirm(", script)
@@ -155,6 +155,6 @@ class LibrarySheetFocusTests(CareCase):
         response = self.client.get(reverse("module_settings", args=[self.room.pk]), MOBILE)
         self.assertContains(response, '<h2 id="library-title" tabindex="-1">')
         self.assertNotContains(response, "autofocus")
-        script = (STATIC / "studio.js").read_text(encoding="utf-8")
+        script = (STATIC / "workspace" / "studio.js").read_text(encoding="utf-8")
         self.assertNotIn("$('#catalog-search', library)?.focus", script)
         self.assertIn("$('#library-title', library)?.focus", script)

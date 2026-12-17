@@ -6,21 +6,21 @@
       <details class="guide-card guide-record" name="care-guide">
         <summary>
           <span class="guide-label">하루의 기록을 남겨요</span>
-          <svg class="guide-art" aria-hidden="true"><use href="{% static 'care/space-illustrations.svg' %}#cat"/></svg>
+          <svg class="guide-art" aria-hidden="true"><use href="{% static 'care/public/space-illustrations.svg' %}#cat"/></svg>
         </summary>
         <p>밥을 얼마나 먹었는지, 산책은 얼마나 했는지 남겨요. 기록이 쌓이면 최근 통계에서 체중과 생활이 어떻게 달라졌는지 함께 볼 수 있어요.</p>
       </details>
       <details class="guide-card guide-pets" name="care-guide">
         <summary>
           <span class="guide-label">여러 마리도 따로 봐요</span>
-          <svg class="guide-art" aria-hidden="true"><use href="{% static 'care/space-illustrations.svg' %}#dog"/></svg>
+          <svg class="guide-art" aria-hidden="true"><use href="{% static 'care/public/space-illustrations.svg' %}#dog"/></svg>
         </summary>
         <p>반려동물마다 공간이 따로 있어요. 한 계정에서 아이를 골라 일정과 지난 기록을 볼 수 있어요.</p>
       </details>
       <details class="guide-card guide-invite" name="care-guide">
         <summary>
           <span class="guide-label">초대로 함께 돌봐요</span>
-          <svg class="guide-art" aria-hidden="true"><use href="{% static 'care/space-illustrations.svg' %}#mail"/></svg>
+          <svg class="guide-art" aria-hidden="true"><use href="{% static 'care/public/space-illustrations.svg' %}#mail"/></svg>
         </summary>
         <p>가족이 보낸 초대 코드로 같은 공간에 들어와요. 누가 밥을 줬는지, 남은 일이 무엇인지 함께 볼 수 있어요.</p>
       </details>
@@ -38,7 +38,7 @@
         {% if user.is_authenticated %}
           {% if memberships %}<a href="{% url 'crosspet_today' %}">전체 오늘 일정</a>{% endif %}
           {% if not public_demo %}<a class="space-add" href="{% url 'room_new' %}">반려동물 등록</a>{% endif %}
-          <script src="{% static 'care/session-requests.js' %}" defer></script>{% if trial_account %}<form data-trial-end data-sign-out method="post" action="{% url 'trial_end' %}">{% csrf_token %}<button>체험 종료</button></form>{% else %}<form data-sign-out method="post" action="{% url 'logout' %}">{% csrf_token %}<button>로그아웃</button></form>{% endif %}
+          <script src="{% static 'care/shell/session-requests.js' %}" defer></script>{% if trial_account %}<form data-trial-end data-sign-out method="post" action="{% url 'trial_end' %}">{% csrf_token %}<button>체험 종료</button></form>{% else %}<form data-sign-out method="post" action="{% url 'logout' %}">{% csrf_token %}<button>로그아웃</button></form>{% endif %}
         {% endif %}
       </div>
     </div>
@@ -47,7 +47,7 @@
       <div class="space-list">
         {% for member in memberships %}
           <a class="pet-space" href="{% url 'today' member.room_id %}">
-            <span class="pet-art" aria-hidden="true">{% if member.room.species and member.room.species != 'other' %}<svg><use href="{% static 'care/space-illustrations.svg' %}?v=species#{{ member.room.species }}"/></svg>{% else %}<span>{{ member.room.name|slice:':1' }}</span>{% endif %}</span>
+            <span class="pet-art" aria-hidden="true">{% if member.room.species and member.room.species != 'other' %}<svg><use href="{% static 'care/public/space-illustrations.svg' %}?v=species#{{ member.room.species }}"/></svg>{% else %}<span>{{ member.room.name|slice:':1' }}</span>{% endif %}</span>
             <span class="pet-caption"><span><strong>{{ member.room.name }}</strong><small>{{ member.role_label }}</small></span><span aria-hidden="true">→</span></span>
           </a>
         {% endfor %}

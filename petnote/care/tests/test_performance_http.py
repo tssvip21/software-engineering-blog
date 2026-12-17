@@ -71,7 +71,7 @@ class RedirectPerformanceTests(SimpleTestCase):
     def test_static_responses_do_not_install_a_database_probe(self):
         with patch("care.middleware.connection.execute_wrapper") as probe:
             response = ServerTimingMiddleware(lambda request: HttpResponse("asset"))(
-                self.factory.get("/static/care/petnote.css"))
+                self.factory.get("/static/care/shell/petnote.css"))
         probe.assert_not_called()
         self.assertNotIn("Server-Timing", response)
 

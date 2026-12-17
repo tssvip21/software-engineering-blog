@@ -25,7 +25,7 @@ def members(request, room_id):
     room, member = services.get_room(request, room_id)
     flash = request.session.pop("created_invitation", None)
     link = flash["url"] if flash and flash.get("room_id") == str(room.pk) and member.role == "owner" else None
-    return render(request, "care/members.html", members_context(room, member, invite_url=link))
+    return render(request, "care/space/members.html", members_context(room, member, invite_url=link))
 
 
 @require_POST
@@ -39,7 +39,7 @@ def invitation_create(request, room_id):
         _, token = services.create_invitation(member, form.cleaned_data["hours"], form.cleaned_data["max_uses"])
         request.session["created_invitation"] = {"room_id": str(room.pk), "url": settings.APP_ORIGIN + reverse("join") + "#" + token}
         return redirect("members", room_id=room.pk)
-    return render(request, "care/members.html", members_context(room, member, form=form), status=400)
+    return render(request, "care/space/members.html", members_context(room, member, form=form), status=400)
 
 
 @require_POST
@@ -57,7 +57,7 @@ def join_entry(request):
     # Share an unprivileged session before either tab submits a preview.
     # A late preview response must not replace an already confirmed session.
     prepare_guest_join(request)
-    return render(request, "care/join_entry.html", {"title": "공간 참여", "autofocus_join": True})
+    return render(request, "care/public/join_entry.html", {"title": "공간 참여", "autofocus_join": True})
 
 
 @require_POST
@@ -73,7 +73,7 @@ def join_preview(request):
         return error(request, "초대를 확인하지 못했어요", " ".join(exc.messages), 410)
     prepare_guest_join(request)
     form = JoinForm(initial={"token": token, "display_name": request.user.first_name[:40] if request.user.is_authenticated else ""})
-    return render(request, "care/join.html", {"title": "공간 참여", "invited_room": invite.room, "form": form, "expires_at": invite.expires_at})
+    return render(request, "care/public/join.html", {"title": "공간 참여", "invited_room": invite.room, "form": form, "expires_at": invite.expires_at})
 
 
 @require_POST
@@ -92,7 +92,7 @@ def join_confirm(request):
         invite = services.get_invitation(request.POST.get("token", ""), preview_for=request)
     except ValidationError as exc:
         return error(request, "초대를 확인하지 못했어요", " ".join(exc.messages), 410)
-    return render(request, "care/join.html", {"title": "공간 참여", "invited_room": invite.room, "form": form, "expires_at": invite.expires_at}, status=400)
+    return render(request, "care/public/join.html", {"title": "공간 참여", "invited_room": invite.room, "form": form, "expires_at": invite.expires_at}, status=400)
 
 
 @require_POST

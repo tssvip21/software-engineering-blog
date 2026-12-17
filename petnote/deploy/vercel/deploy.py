@@ -36,8 +36,8 @@ LOCAL_ONLY_FILES = (
     "care/management/commands/seed_references.py",
     "care/management/commands/tick_autorecords.py",
 )
-RELEASE_ASSETS = ("/static/care/overview-board.css", "/static/care/overview-a-source.js",
-                   "/static/care/integrated.js", "/static/care/workspace.js", "/static/care/api-client.mjs")
+RELEASE_ASSETS = ("/static/care/statistics/overview-board.css", "/static/care/statistics/overview-a-source.js",
+                   "/static/care/statistics/integrated.js", "/static/care/workspace/workspace.js", "/static/care/api-client.mjs")
 
 
 class DeploymentError(RuntimeError):

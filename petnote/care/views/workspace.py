@@ -134,7 +134,7 @@ def analysis_method(request,room_id):
 def group_page(request,room_id):
     room,member=services.get_room(request,room_id)
     services.require_manager(member)
-    return render(request,"care/groups.html",{"title":"내 그룹","active_tab":"modules","group_state":organization.state(room),"group_modules":[{"key":m.key,"name":m.name,"category":organization.CATEGORY_OF[m.key]} for m in MODULES.values()],**organization.browse_context(member)})
+    return render(request,"care/modules/groups.html",{"title":"내 그룹","active_tab":"modules","group_state":organization.state(room),"group_modules":[{"key":m.key,"name":m.name,"category":organization.CATEGORY_OF[m.key]} for m in MODULES.values()],**organization.browse_context(member)})
 
 
 @require_http_methods(["GET","POST"])

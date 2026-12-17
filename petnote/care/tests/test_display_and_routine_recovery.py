@@ -191,7 +191,7 @@ class DisplayIntegrationTests(RollingPeriods, CareCase):
         a=self.make('walk',minutes='1.234',distance='1.457')
         response=self.client.get(reverse('record_edit',args=[self.room.pk,a.pk]),HTTP_X_TAILY_DIALOG='1')
         self.assertContains(response,'1.234');self.assertContains(response,'1.457')
-        self.assertContains(self.client.get(reverse('today',args=[self.room.pk])),'care/petnote.css')
+        self.assertContains(self.client.get(reverse('today',args=[self.room.pk])),'care/shell/petnote.css')
 
 
 class RoutineRecoveryTests(CareCase):

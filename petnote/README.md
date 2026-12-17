@@ -41,7 +41,7 @@ Python 3.13 개발 환경과 브라우저 설치 방법은 [개발·실행·백�
 | `care/inventory/`, `care/reporting/`, `care/presentation/` | 물품·재고, 통계, 화면에 전달할 데이터 |
 | `care/portability/` | 기록 CSV 내보내기, 공간 백업·복원, 취소한 기록 복구 |
 | `care/models.py`, `care/migrations/`, `care/tests/`, `config/` | DB 구조·서버 테스트·Django 설정 |
-| `templates/`, `static/` | 화면과 브라우저 동작 |
+| `templates/care/`, `static/care/` | 기능별 화면과 브라우저 동작. [폴더 안내](docs/README.md) |
 | `deploy/docker/`, `deploy/vercel/`, `deploy/backup/`, `compose*.yaml` | 실행 환경별 배포와 백업·복원 |
 | `scripts/`, `scripts/qa/`, `scripts/tests/` | 실행·백업·자동 검사와 도구 회귀 테스트 |
 | `docs/`, `docs/history/` | 현재 사용 안내와 과거 설계 기록 |

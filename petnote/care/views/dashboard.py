@@ -63,7 +63,7 @@ def navigation(request, room_id):
     from care.context import layout_template
     if layout_template(request) != "care/layout_mobile.html":
         return redirect("today", room_id=room_id)
-    return render(request, "care/navigation.html", {
+    return render(request, "care/layout/navigation.html", {
         "title": "전체 메뉴", "active_tab": "navigation",
     })
 
@@ -95,7 +95,7 @@ def overview(request,room_id):
             if end.year < 1970 or end > services.local_date(room):
                 raise ValueError()
         except (ValueError, TypeError):
-            return render(request,'care/error.html',{'title':'기간을 확인해 주세요','detail':'종료일은 오늘까지의 날짜를 연-월-일 형식으로 입력해 주세요.'},status=400)
+            return render(request,'care/components/error.html',{'title':'기간을 확인해 주세요','detail':'종료일은 오늘까지의 날짜를 연-월-일 형식으로 입력해 주세요.'},status=400)
     json_output = request.GET.get('format') == 'json'
     report=module_reports.build_report(member,request.GET.get('days',7),end=end,integrated_only=json_output,include_schedule=False)
     if json_output:
@@ -169,7 +169,7 @@ def entry(request,room_id,module):
         services.require_module(member, module, adding=True)
     except ValidationError as exc:
         if request.method != "POST" or not request.POST or module in RETIRED_MODULES:
-            return render(request,'care/error.html',{'title':'사용하지 않는 기능이에요','detail':' '.join(exc.messages)},status=409)
+            return render(request,'care/components/error.html',{'title':'사용하지 않는 기능이에요','detail':' '.join(exc.messages)},status=409)
         disabled = " ".join(exc.messages)
     if module in RETIRED_MODULES:return redirect('record_entry',room_id=room.pk,module=RETIRED_MODULES[module])
     initial={'client_key':str(uuid.uuid4()),'occurred_at':timezone.localtime(),'status':'done'}
@@ -350,7 +350,7 @@ def evidence(request,room_id):
         if until and (until.year<1970 or until>services.local_date(room)):
             raise ValueError()
     except ValueError:
-        return render(request,'care/error.html',{'title':'날짜 확인','detail':'올바른 비교 기준일을 선택해 주세요.'},status=400)
+        return render(request,'care/components/error.html',{'title':'날짜 확인','detail':'올바른 비교 기준일을 선택해 주세요.'},status=400)
     metric_key = request.GET.get('metric', '')
     module = metric_key.partition('_')[0]
     if module not in SELECTABLE_MODULES:

@@ -42,7 +42,7 @@ def automation_settings(request, room_id, item_id=None):
             status = 409 if isinstance(exc, services.Conflict) else 400
     elif request.method == "POST":
         status = 422
-    return render(request, "care/form.html", {"title": item.routine.name + " · " + MODULES[item.module].name,
+    return render(request, "care/components/form.html", {"title": item.routine.name + " · " + MODULES[item.module].name,
         "intro": "자동 기록은 저장한 양으로 남아요. 실제로 했는지는 나중에 확인할 수 있어요.",
         "form": form, "submit_label": "자동 기록 설정 저장", "back_url": reverse("automation_settings", args=[room.pk]), "active_tab": "routines"}, status=status)
 
@@ -106,5 +106,5 @@ def automation_confirm(request, room_id, occurrence_id):
             status = 409 if isinstance(exc, services.Conflict) else 400
     elif request.method == "POST":
         status = 422
-    return render(request, "care/form.html", {"title": "실제로 했는지 확인", "intro": "자동으로 남긴 내용과 실제로 한 시각을 확인해 주세요.",
+    return render(request, "care/components/form.html", {"title": "실제로 했는지 확인", "intro": "자동으로 남긴 내용과 실제로 한 시각을 확인해 주세요.",
         "form": form, "submit_label": "실제로 했어요", "back_url": reverse("records", args=[room.pk]), "active_tab": "records"}, status=status)

@@ -97,7 +97,7 @@ def end(request):
         return _no_store(redirect("home"))
     if request.method != "POST" or request.POST.get("confirm") != "1":
         # Without script the confirmation is a page instead of a dialog.
-        return _no_store(render(request, "care/trial_end.html", {"title": "체험 종료", "trial_account": trial}))
+        return _no_store(render(request, "care/public/trial_end.html", {"title": "체험 종료", "trial_account": trial}))
     logout(request)
     if lifecycle.finish(trial):
         messages.info(request, "체험을 종료하고 체험 데이터를 삭제했어요.")

@@ -31,8 +31,8 @@ PC의 사이드바는 유지보수 완료 시점의 메뉴 순서·구성원·�
 | `care/presentation/navigation.py` | 메뉴 정의와 현재 영역 판정 |
 | `care/templatetags/care_tags.py` | 화면 문맥에 맞는 공통 메뉴 구성 |
 | `templates/care/`의 탐색 부분 템플릿 | 기존 PC 레이아웃 유지, 모바일 하단바·대화상자와 전체 메뉴 |
-| `static/care/navigation.css` | 모바일 메뉴·플로팅 하단바·화면 크기별 배치 |
-| `static/care/mobile-menu.js` | 메뉴 대화상자의 초점·닫기·기본 링크 동작 |
+| `static/care/shell/navigation.css` | 모바일 메뉴·플로팅 하단바·화면 크기별 배치 |
+| `static/care/shell/mobile-menu.js` | 메뉴 대화상자의 초점·닫기·기본 링크 동작 |
 | `care/tests/test_navigation.py` | 메뉴·하위 화면·권한·레이아웃 서버 회귀 검사 |
 | `scripts/qa/navigation_checks.py` | 실제 브라우저의 이동·뒤로 가기·반응형·기본 동작 검사 |
 
@@ -74,9 +74,9 @@ PC 사이드바, 상단 메뉴와 공통 입력 대화상자의 인스턴스는 
 
 ### 구현과 검사
 
-- `static/care/page-navigation.js`, `page-navigation.css`: 이동·이력·즉시 반응·응답 경계 검사.
-- `static/care/app.js`: 독립 입력의 변경 추적과 기본 제출 동작.
-- `static/care/record-actions.js`, `taily.js`, `module-editor.js`: 저장 후 갱신의 탐색 순번 확인.
+- `static/care/shell/page-navigation.js`, `static/care/shell/page-navigation.css`: 이동·이력·즉시 반응·응답 경계 검사.
+- `static/care/shell/app.js`: 독립 입력의 변경 추적과 기본 제출 동작.
+- `static/care/workspace/record-actions.js`, `static/care/workspace/taily.js`, `static/care/workspace/module-editor.js`: 저장 후 갱신의 탐색 순번 확인.
 - `scripts/qa/navigation_checks.py`: 즉시 반응, 공통 메뉴 보존, 이력·스크롤, 응답 역전,
   기본 이동 복구, 입력·계정·쿠키 경계 검사. 기존 Chromium·Firefox 검사에 포함한다.
 - `scripts/qa/navigation_latency.py`: 분리된 로컬 시연에서 클릭부터 다음 본문 표시까지 측정.

@@ -162,8 +162,8 @@ class NavigationTests(CareCase):
                 self.assertTrue(markup.select(class_name="sidebar-members", parent=sidebar))
                 self.assertTrue(markup.select(class_name="sidebar-settings", parent=sidebar))
                 self.assertFalse(markup.select(class_name="sidebar-nav-group"))
-                self.assertNotContains(response, "care/navigation.css")
-                self.assertNotContains(response, "care/mobile-menu.js")
+                self.assertNotContains(response, "care/shell/navigation.css")
+                self.assertNotContains(response, "care/shell/mobile-menu.js")
                 dock = markup.select(tag="nav", class_name="mobile-dock")[0]
                 self.assertNotIn("data-nav-scope", dock["attrs"])
                 self.assertEqual(

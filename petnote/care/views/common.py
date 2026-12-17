@@ -4,7 +4,7 @@ from django.shortcuts import render
 
 
 def error(request, title, detail, status=400):
-    return render(request, "care/error.html", {"title": title, "detail": detail}, status=status)
+    return render(request, "care/components/error.html", {"title": title, "detail": detail}, status=status)
 
 
 def add_form_error(form, exc):

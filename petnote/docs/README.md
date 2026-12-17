@@ -23,7 +23,10 @@
 | `care/portability/` | 기록 CSV, 공간 백업의 서명·검증·복원, 취소 기록 복구 |
 | `care/models.py`, `care/migrations/`, `care/tests/` | DB 모델·변경 이력·서버 테스트 |
 | `config/` | Django 설정·주소·로그 필터 |
-| `templates/`, `static/` | 화면·스타일·브라우저 동작·사용 중인 이미지와 글꼴 |
+| `templates/care/` | 공통 레이아웃과 기능별 화면. 공개 진입은 `public/`, 폼과 공통 요소는 `components/`, 나머지는 화면이 속한 기능별 폴더 |
+| `static/care/shell/` | 앱 공통 스타일, PC·모바일 탐색과 세션 |
+| `static/care/public/`, `workspace/`, `statistics/`, `portability/` | 공개 진입, 작업 화면, 통계, 데이터 이동에만 쓰는 스타일과 동작 |
+| `static/care/api-client.mjs`, `brand/`, `fonts/` | 화면 연결용 공개 모듈·공용 이미지·글꼴. 기존 경로 유지 |
 | `deploy/docker/`, `compose*.yaml`, `Dockerfile` | Caddy·컨테이너 실행·상태 검사·서버 초기 설정 |
 | `deploy/vercel/` | Vercel 소스 패키징·빌드 검사·단계 배포·공개 전환 |
 | `deploy/backup/` | PostgreSQL 백업·복원 검사·정기 실행 설정 |

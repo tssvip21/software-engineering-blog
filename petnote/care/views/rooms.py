@@ -31,7 +31,7 @@ from care.services.configuration import config_state
 def home(request):
     memberships = services.request_memberships(request)
     token = entry_token(request)
-    response = render(request, "care/cover.html", {"memberships": memberships, "trial_start_token": token})
+    response = render(request, "care/public/cover.html", {"memberships": memberships, "trial_start_token": token})
     return remember_entry(request, response, token)
 
 
@@ -83,7 +83,7 @@ def module_settings(request, room_id):
     settings_rows = list(room.module_settings.all())
     from care.modules import SELECTABLE_MODULES
     rows = [{"spec": MODULES[s.key], "enabled": s.enabled, "pinned": s.pinned} for s in settings_rows if s.key in SELECTABLE_MODULES]
-    return render(request, "care/module_settings.html", {"title": "항목 설정", "rows": rows, "config_state": config_state(room), "chosen": [r for r in rows if r["enabled"]], "order_json": json.dumps([s.key for s in settings_rows]),
+    return render(request, "care/modules/module_settings.html", {"title": "항목 설정", "rows": rows, "config_state": config_state(room), "chosen": [r for r in rows if r["enabled"]], "order_json": json.dumps([s.key for s in settings_rows]),
                   "problem": problem, "active_tab": "modules", **browse_context(member)}, status=status)
 
 

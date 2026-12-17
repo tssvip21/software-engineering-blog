@@ -1,4 +1,4 @@
-@font-face{font-family:Manrope;src:local("Manrope"),url("fonts/ManropeLatin.woff2") format("woff2");font-weight:200 800;font-display:swap}
+@font-face{font-family:Manrope;src:local("Manrope"),url("../fonts/ManropeLatin.woff2") format("woff2");font-weight:200 800;font-display:swap}
 @scope (.focus-board) {
 
 /* 종합 통계 다섯 카드. 카드마다 옅은 색 면과 그 색의 짙은 잉크를 쓴다. 밝은 화면 하나로 고정 */

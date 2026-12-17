@@ -1,9 +1,9 @@
 {% load static %}
 <!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>펫노트 진료 참고 기록 {{ start|date:'Y-m-d' }}_{{ end|date:'Y-m-d' }}</title>
-<link rel="stylesheet" href="{% static 'care/fonts/pretendard.css' %}"><link rel="stylesheet" href="{% static 'care/vet-report.css' %}">
-<script src="{% static 'care/app.js' %}?v=9903adb76327" defer></script>
-<script src="{% static 'care/vet-report.js' %}?v=c1e07647415f" defer></script></head>
+<link rel="stylesheet" href="{% static 'care/fonts/pretendard.css' %}"><link rel="stylesheet" href="{% static 'care/statistics/vet-report.css' %}">
+<script src="{% static 'care/shell/app.js' %}?v=9903adb76327" defer></script>
+<script src="{% static 'care/statistics/vet-report.js' %}?v=c1e07647415f" defer></script></head>
 <body data-room-state="{% url 'room_state' room.pk %}" data-navigation-context="{{ member.navigation_context }}" data-revision="{{ room.revision }}"><main>
 <nav aria-label="보고서 도구"><a href="{% url 'vet_report' room.pk %}?{{ request.GET.urlencode }}&amp;edit=1">항목 다시 선택</a><button type="button" data-report-print>인쇄 또는 PDF 저장</button><span role="status" data-report-status></span></nav>
 <h1>진료 참고 기록</h1><p>보호자가 펫노트에 남긴 기록을 선택한 기간의 시각순으로 정리했습니다.</p>

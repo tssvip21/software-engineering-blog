@@ -88,7 +88,7 @@ def record_form_view(request, room, member, module, activity=None):
         except OperationalError:
             form.add_error(None, "지금은 기록을 저장할 수 없어요. 잠시 후 다시 저장해 주세요.")
             status = 503
-    return ui_forms.render_input(request, "care/record_form.html", {"title": MODULES[module].name + (" 기록 수정" if activity else " 기록"), "form": form,
+    return ui_forms.render_input(request, "care/records/record_form.html", {"title": MODULES[module].name + (" 기록 수정" if activity else " 기록"), "form": form,
                   "spec": MODULES[module], "activity": activity, "active_tab": "modules", "return_to": record_return(request, room), "back_url": with_return(reverse("record_detail", args=[room.pk, activity.pk]), record_return(request, room)) if activity else reverse("module", args=[room.pk, module])}, status=status)
 
 
@@ -111,7 +111,7 @@ def record_detail(request, room_id, activity_id):
         revision.before_values = payload_display(activity.module, shared_record_text(member, activity.module, revision.before.get("payload", {}), revision.before.get("note"), recorded_at=activity.created_at)[0]) if revision.before else []
     run = routine_reference(activity, member)
     automatic = getattr(activity, 'automatic_occurrence', None) if activity.origin_label else None
-    return render(request, "care/record_detail.html", {"title": activity.spec.name + " 기록", "activity": activity, "details": payload_display(activity.module, activity.shared_payload, status=activity.status),
+    return render(request, "care/records/record_detail.html", {"title": activity.spec.name + " 기록", "activity": activity, "details": payload_display(activity.module, activity.shared_payload, status=activity.status),
                   "automatic": automatic, "revisions": revisions, "run": run, "return_to": record_return(request, room), "edit_url": with_return(reverse("record_edit", args=[room.pk, activity.pk]) + ("?finish=1" if activity.status == "active" else ""), record_return(request, room)), "cancel_form": CancelForm(initial={"version": activity.version}), "active_tab": "records"})
 
 
@@ -130,5 +130,5 @@ def record_cancel(request, room_id, activity_id):
         except ValidationError as exc:
             add_form_error(form, exc)
             status = 409 if isinstance(exc, services.Conflict) else 400
-    return render(request, "care/form.html", {"title": "기록 취소", "intro": "입력값을 확인한 뒤 다시 시도해 주세요.", "form": form,
+    return render(request, "care/components/form.html", {"title": "기록 취소", "intro": "입력값을 확인한 뒤 다시 시도해 주세요.", "form": form,
                   "submit_label": "기록 취소", "danger": True, "back_url": reverse("record_detail", args=[room.pk, activity.pk]), "active_tab": "records"}, status=status)

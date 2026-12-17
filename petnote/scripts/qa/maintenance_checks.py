@@ -457,7 +457,7 @@ def gps_gaps(browser, passed):
           };
           window.gpsError = (watch, code) => watches[watch].err({code});
         }""")
-        page.add_script_tag(path=str(Path(__file__).resolve().parents[2] / "static/care/record-actions.js"))
+        page.add_script_tag(path=str(Path(__file__).resolve().parents[2] / "static/care/workspace/record-actions.js"))
         scope = page.locator('[data-timer-id="gps"]')
         button, value = scope.locator("[data-gps-start7]"), scope.locator("[data-distance7]")
         button.click()
@@ -561,7 +561,7 @@ def gps_controls(browser, root, cookie, flows, passed):
 
 def dirty_form_redirects(browser, passed):
     """Verify the real form enhancer with isolated HTTP responses and no account."""
-    app_js = (Path(__file__).resolve().parents[2] / "static/care/app.js").read_text(encoding="utf-8")
+    app_js = (Path(__file__).resolve().parents[2] / "static/care/shell/app.js").read_text(encoding="utf-8")
     origin = "http://petnote.test"
     initial = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>저장 확인</title>
       <script defer src="/app.js"></script></head><body><main id="main">

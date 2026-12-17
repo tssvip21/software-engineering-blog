@@ -164,7 +164,7 @@ body:has(.integrated-report) .demo-banner {padding-top:4px;padding-bottom:4px;fo
 .integrated-evidence-section>summary>.icon {width:13px;height:13px;margin-left:auto;color:#9aa4a7}
 .integrated-evidence-section[open]>summary>.icon {transform:rotate(180deg)}
 .integrated-evidence-list {display:grid;gap:13px;padding:0 0 18px}
-.integrated-evidence-card {padding:20px;background:#fff;border:1px solid var(--report-border);border-radius:13px;scroll-margin-top:80px}
+.integrated-evidence-card {padding:20px;background:#fff;border:1px solid var(--report-border);border-radius:13px;scroll-margin-top:80px;container:stats-evidence / inline-size}
 .integrated-evidence-heading {display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px}
 .integrated-evidence-heading h3 {font-size:16px}
 .integrated-evidence-heading>span {font-size:11px;color:var(--report-muted)}
@@ -450,8 +450,13 @@ body:has(.integrated-report) .demo-banner {padding-top:4px;padding-bottom:4px;fo
 .ev-big span,.ev-say {font-size:15px;line-height:1.55}
 .ev-say {margin:8px 0 12px}
 .ev-period {font-size:13px;color:var(--report-muted);margin:-4px 0 10px}
-.ev-table {border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums;min-width:min(100%,360px)}
-.ev-table th,.ev-table td {padding:8px 16px 8px 0;border-bottom:1px solid #edf0ed;text-align:left;white-space:nowrap}
+.ev-table {width:100%;table-layout:fixed;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+.ev-table th,.ev-table td {padding:8px 12px 8px 0;border-bottom:1px solid #edf0ed;text-align:start;word-break:keep-all;overflow-wrap:anywhere}
+.ev-table :is(th,td):first-child {width:40%}
+.ev-table:has(tr>:nth-child(4)) :is(th,td):first-child {width:32%}
+.ev-table :is(th,td):nth-child(4) {width:28%}
+.ev-table :is(thead th,td):not(:first-child) {text-align:end}
+.ev-table :is(th,td):last-child {padding-inline-end:0}
 .ev-table thead th {font-size:13px;font-weight:500;color:var(--report-muted)}
 .ev-table tbody th {font-weight:500;color:var(--report-muted);white-space:normal}
 .ev-table td {font-weight:600}
@@ -483,20 +488,26 @@ body:has(.integrated-report) .demo-banner {padding-top:4px;padding-bottom:4px;fo
 .ev-reference>p,.ev-reference>a {font-size:13px;margin-top:4px;display:block}
 @media (max-width:700px) {
   .ev-big strong {font-size:20px}
-  .ev-table th,.ev-table td {padding-right:10px}
+  .ev-table :is(th,td):not(:last-child) {padding-inline-end:8px}
+  .ev-table:has(tr>:nth-child(4)) :is(th,td):first-child {width:40%}
+  .ev-table :is(th,td):nth-child(4) {width:23%}
 }
 .ev-big>span {color:var(--report-muted)}
 .ev-big strong+span {color:var(--report-ink)}
 .ev-more>summary {cursor:pointer;font-size:13px;color:var(--report-muted);padding:8px 0 0}
 .ev-more .ev-table thead {display:none}
 .integrated-evidence-card .table-scroll {border:0;border-radius:0;background:none;margin-top:4px}
-.integrated-evidence-card .ev-table {width:auto}
 .integrated-evidence-card .ev-table thead th {background:none}
 
 /* Detail cards: comparison on the left, the last two weeks day by day on the right. */
 .ev-split {display:grid;grid-template-columns:minmax(300px,420px) minmax(0,1fr);gap:12px 32px;align-items:start}
+/* Keep enough space for all 14 dates before putting the date table beside the summary. */
+.ev-split:has(>.ev-grid) {grid-template-columns:minmax(0,1fr)}
+@container stats-evidence (min-width:1066px) {
+  .ev-split:has(>.ev-grid) {grid-template-columns:minmax(300px,min(32%,420px)) minmax(0,1fr)}
+}
 .ev-main,.ev-grid,.ev-side {min-width:0}
-.ev-grid {margin-top:6px}
+.ev-grid {margin-top:6px;container:stats-date / inline-size}
 .ev-grid-title {margin:0 0 6px;font-size:13px;font-weight:600;color:var(--report-ink)}
 .ev-days {width:100%;border-collapse:collapse;table-layout:fixed;font-size:12px;font-variant-numeric:tabular-nums}
 .ev-days th,.ev-days td {padding:6px 2px;text-align:center;border-bottom:1px solid #edf0ed;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -515,6 +526,15 @@ body:has(.integrated-report) .demo-banner {padding-top:4px;padding-bottom:4px;fo
 .ev-grid-key i.before {background:#f3f6f4;border:1px solid #dfe6e1}
 .ev-grid-key i.recent {background:#e7f3ec;border:1px solid #cfe5d8}
 .ev-grid-short {display:none}
+@media (min-width:701px) {
+  .ev-days {min-width:692px}
+  [data-analysis-detail="weight"] .ev-days td {padding-inline:0;font-size:11px}
+  @container stats-date (max-width:760px) {
+    .ev-days tbody th,.ev-days thead th:first-child {width:68px}
+    .ev-days td {padding-inline:1px;font-size:11px}
+    [data-analysis-detail="weight"] .ev-days td {padding-inline:0;font-size:10.5px}
+  }
+}
 @media (max-width:860px) {
   .ev-split {grid-template-columns:1fr}
 }

@@ -3,5 +3,5 @@
   <nav aria-label="계정 메뉴">
     {% if room %}<a href="{% url 'members' room.id %}">구성원 관리</a><a href="{% url 'room_settings' room.id %}">반려동물 관리</a><a href="{% url 'preferences' room.id %}">설정</a>{% else %}<a href="{% url 'home' %}">반려동물 관리</a>{% endif %}
   </nav>
-  {% if user.is_authenticated or member %}{% include 'care/_sign_out.html' with button_class='pn-account-logout' %}{% endif %}
+  {% if user.is_authenticated or member %}{% include 'care/layout/_sign_out.html' with button_class='pn-account-logout' %}{% endif %}
 </div>

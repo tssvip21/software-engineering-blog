@@ -119,7 +119,7 @@ def preferences(request, room_id):
                 status = 503
         else:
             status = 422
-    return render(request, "care/notice_preferences.html", {"title": "내 알림 설정", "form": form,
+    return render(request, "care/space/notice_preferences.html", {"title": "내 알림 설정", "form": form,
                   "stale": status == 409, "active_tab": "preferences"}, status=status)
 
 

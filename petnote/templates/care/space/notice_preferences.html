@@ -1,5 +1,5 @@
 {% extends 'care/base.html' %}{% load static %}
-{% block stylesheets %}{{ block.super }}<link rel="stylesheet" href="{% static 'care/crosspet.css' %}">{% endblock %}
+{% block stylesheets %}{{ block.super }}<link rel="stylesheet" href="{% static 'care/workspace/crosspet.css' %}">{% endblock %}
 {% block content %}
 <header class="page-heading"><div><p class="eyebrow">{{ room.name }}</p><h1>내 알림 설정</h1></div><a href="{% url 'today' room.pk %}" class="quiet-link">오늘로 돌아가기</a></header>
 <section class="settings-standalone notice-choice-form"><p>이 공간의 내 오늘 화면과 모든 공간 요약에 적용돼요. 전체 알림을 꺼도 아래에서 선택한 종류는 기억해요.</p>

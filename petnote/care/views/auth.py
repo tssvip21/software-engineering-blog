@@ -31,7 +31,7 @@ def google_start(request):
         messages.error(request, "지금은 구글 로그인을 쓸 수 없어요.")
         return redirect("home")
     if not rate_limit(request, "google-start", 12, 60):
-        return render(request, "care/error.html", {"title": "잠시 후 다시 시도해 주세요", "detail": "로그인 시도가 여러 번 이어졌어요. 잠시 후 다시 시도해 주세요."}, status=429)
+        return render(request, "care/components/error.html", {"title": "잠시 후 다시 시도해 주세요", "detail": "로그인 시도가 여러 번 이어졌어요. 잠시 후 다시 시도해 주세요."}, status=429)
     state, nonce, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(32), secrets.token_urlsafe(64)
     request.session.cycle_key()
     request.session["google_login"] = {"state": state, "nonce": nonce, "verifier": verifier, "created": time.time()}
@@ -77,15 +77,15 @@ def google_callback(request):
     attempt = request.session.pop("google_login", None)
     state = request.GET.get("state", "")
     if not attempt or not state.isascii() or len(state) > 200 or not hmac.compare_digest(state, attempt.get("state", "")):
-        return render(request, "care/error.html", {"title": "로그인을 다시 시작해 주세요", "detail": "로그인을 시작한 화면을 확인하지 못했어요. 처음 화면에서 다시 로그인해 주세요."}, status=400)
+        return render(request, "care/components/error.html", {"title": "로그인을 다시 시작해 주세요", "detail": "로그인을 시작한 화면을 확인하지 못했어요. 처음 화면에서 다시 로그인해 주세요."}, status=400)
     if time.time() - attempt.get("created", 0) > 600 or not settings.GOOGLE_CONFIGURED:
-        return render(request, "care/error.html", {"title": "로그인할 수 있는 시간이 지났어요", "detail": "처음 화면으로 돌아가 구글 로그인을 다시 눌러 주세요."}, status=400)
+        return render(request, "care/components/error.html", {"title": "로그인할 수 있는 시간이 지났어요", "detail": "처음 화면으로 돌아가 구글 로그인을 다시 눌러 주세요."}, status=400)
     if request.GET.get("error"):
         messages.info(request, "로그인을 취소했어요.")
         return redirect("home")
     code = request.GET.get("code", "")
     if not code or len(code) > 4096:
-        return render(request, "care/error.html", {"title": "로그인 결과를 확인하지 못했어요", "detail": "구글 로그인을 다시 시작해 주세요."}, status=400)
+        return render(request, "care/components/error.html", {"title": "로그인 결과를 확인하지 못했어요", "detail": "구글 로그인을 다시 시작해 주세요."}, status=400)
     from care.services.google_identity import verified_claims
     try:
         claims = verified_claims(code, attempt["verifier"])
@@ -111,10 +111,10 @@ def google_callback(request):
         messages.success(request, "로그인했어요.")
         return redirect(reverse("home") + "#spaces")
     except PermissionDenied:
-        return render(request, "care/error.html", {"title": "계정 상태가 바뀌었어요",
+        return render(request, "care/components/error.html", {"title": "계정 상태가 바뀌었어요",
             "detail": "로그인을 완료하지 못했어요. 처음 화면에서 계정 상태를 확인해 주세요."}, status=409)
     except (ValueError, KeyError, TypeError):
-        return render(request, "care/error.html", {"title": "로그인하지 못했어요", "detail": "연결을 확인하고 다시 로그인해 주세요. 계속 안 되면 운영자에게 알려 주세요."}, status=400)
+        return render(request, "care/components/error.html", {"title": "로그인하지 못했어요", "detail": "연결을 확인하고 다시 로그인해 주세요. 계속 안 되면 운영자에게 알려 주세요."}, status=400)
 
 
 @require_POST
@@ -134,7 +134,7 @@ def demo_login(request):
         raise PermissionDenied()
     user = get_user_model().objects.filter(username="demo_" + role, is_active=True).first()
     if not user:
-        return render(request, "care/error.html", {"title": "시연 데이터를 준비해 주세요", "detail": "로컬 실행 스크립트를 --demo 옵션으로 다시 실행해 주세요."}, status=503)
+        return render(request, "care/components/error.html", {"title": "시연 데이터를 준비해 주세요", "detail": "로컬 실행 스크립트를 --demo 옵션으로 다시 실행해 주세요."}, status=503)
     logout(request)
     login(request, user, backend="django.contrib.auth.backends.ModelBackend")
     request.session["account_verified_at"] = time.time()
