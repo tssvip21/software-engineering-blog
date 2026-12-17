@@ -1,6 +1,13 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "django",
-  "regions": ["bom1"],
-  "buildCommand": "python deploy/vercel/build.py"
+  "regions": [
+    "bom1"
+  ],
+  "buildCommand": "python deploy/vercel/build.py",
+  "functions": {
+    "config/wsgi.py": {
+      "includeFiles": "templates/**"
+    }
+  }
 }
